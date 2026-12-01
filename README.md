@@ -107,6 +107,21 @@ All optimization jobs are stored in Supabase:
 - **Excel Export** - Multi-sheet XLSX with summary
 - **Copy to Clipboard** - CSV/TSV format
 
+## 📱 Install on a phone (no Play Store)
+The web app installs straight from the website as an app (PWA): own icon, opens full-screen,
+and updates itself with every deploy — nothing to download from a store.
+
+- **Android (Chrome):** open the site → tap **Install app** in the top bar (or ⋮ menu → *Install app*).
+- **iPhone / iPad (Safari):** open the site → **Share** → **Add to Home Screen**.
+  (The **Install app** button in the top bar shows these steps.)
+- **PC (Chrome / Edge):** the install icon in the address bar, or **Install app** in the top bar.
+
+How it works: `public/manifest.webmanifest` (name, icons, colours), `public/sw.js` (service
+worker: pages always loaded fresh from the network, built files cached, Supabase never cached),
+`src/lib/installPrompt.ts` (Install button), `src/lib/appHistory.ts` (phone back button steps
+back through pages and closes the menu). Icons are in `public/icons/`. The service worker is
+registered only in production builds; after changing `sw.js`, raise its `VERSION`.
+
 ## 🛠️ Development
 
 ```bash

@@ -8,7 +8,7 @@
         "build": "vite build",
         "preview": "vite preview --host",
         "typecheck": "tsc --noEmit",
-        "test": "vitest run tests/cellGrouping tests/vehicleService",
+        "test": "vitest run tests/cellGrouping tests/vehicleService tests/pwa",
         "test:parity": "vitest run tests/parity",
         "test:all": "vitest run",
         "fixtures": "python tests/fixtures/make_fixtures.py"

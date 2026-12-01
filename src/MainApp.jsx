@@ -18,6 +18,8 @@ import TechnicianDay from "./components/vehicleService/TechnicianDay";
 import ProblemSolving from "./components/vehicleService/ProblemSolving";
 import CustomerMeasures from "./components/vehicleService/CustomerMeasures";
 import { useRole } from "./hooks/useRole";
+import { recordView, syncView } from "./lib/appHistory";
+import { IOS_INSTALL_HELP, useInstallPrompt } from "./lib/installPrompt";
 import { useBranch } from "./hooks/useBranch";
 import { useCellGroupingAccess } from "./hooks/useCellGroupingAccess";
 import { useVehicleServiceAccess } from "./hooks/useVehicleServiceAccess";
@@ -48,6 +50,22 @@ const naReruns = {
 
 function MainApp() {
   const [currentView, setCurrentView] = useState("ah-balancer");
+  const { canInstall, needsIosHelp, install } = useInstallPrompt();
+
+  // Pages are history entries, so the phone's back button steps back through them
+  // (src/lib/appHistory.ts). Redirects below only replace the entry.
+  const openView = useCallback((view) => {
+    recordView(view);
+    setCurrentView(view);
+  }, []);
+  useEffect(() => {
+    syncView(currentView);
+  }, [currentView]);
+  useEffect(() => {
+    const onPop = (event) => setCurrentView(event.state?.view || "ah-balancer");
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState("");
   const { isAdmin, loading, canViewInventory, currentUser, userRole } = useRole();
@@ -243,11 +261,21 @@ function MainApp() {
       <GenieShell
         groups={navigationGroups}
         currentView={currentView}
-        onSelect={setCurrentView}
+        onSelect={openView}
         user={shellUser}
         onSignOut={handleSignOut}
         topBarRight={
           <div className="flex items-center gap-3">
+            {canInstall && (
+              <button
+                type="button"
+                className="genie-btn-secondary whitespace-nowrap"
+                title="Install Ah-Calculation on this device as an app"
+                onClick={() => (needsIosHelp ? alert(IOS_INSTALL_HELP) : install())}
+              >
+                Install app
+              </button>
+            )}
             {currentBranch && (
               <div className="hidden items-center gap-2 rounded-full bg-genie-muted px-4 py-2 text-sm md:flex">
                 <span className="text-xs font-medium text-genie-text-secondary">Branch</span>
@@ -369,7 +397,7 @@ function MainApp() {
                       <button
                         key={item.id}
                         onClick={() => {
-                          setCurrentView(item.id);
+                          openView(item.id);
                           handleCommandClose();
                         }}
                         className={`flex w-full flex-col items-start gap-1 rounded-xl px-4 py-3 text-left transition ${
