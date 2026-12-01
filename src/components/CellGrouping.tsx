@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { saveFile } from '../lib/saveFile.ts';
 import {
   applySteps,
   batchFileStem,
@@ -177,14 +178,9 @@ function summarizeRules(rules: RuleSet): string {
   return `${rules.steps.length} steps · default_action: ${rules.defaultAction} · ${describePreprocess(rules.preprocess)}`;
 }
 
+/** Browser download, or the share sheet in the mobile app (src/lib/saveFile.ts). */
 function downloadBytes(bytes: Uint8Array | string, filename: string, type = XLSX_MIME): void {
-  const blob = new Blob([bytes as BlobPart], { type });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+  saveFile(bytes, filename, type).catch((e) => alert(`Could not save ${filename}: ${(e as Error)?.message ?? e}`));
 }
 
 function IssueList({ title, issues, tone }: { title: string; issues: { path: string; message: string }[]; tone: 'error' | 'warn' }) {

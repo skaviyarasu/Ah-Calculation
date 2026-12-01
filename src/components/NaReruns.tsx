@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { saveFile } from '../lib/saveFile.ts';
 import { frameToCsv, parseRules, readCsv, rerunUnassigned, reportGroupColumn } from '../lib/cellGrouping/index.ts';
 import type { CellChange, PublishedRules } from '../lib/cellGrouping/index.ts';
 import type { RunRecord } from './CellGrouping';
@@ -29,13 +30,9 @@ interface Outcome {
 
 const formatDate = (iso: string) => new Date(iso).toLocaleString();
 
+/** Browser download, or the share sheet in the mobile app (src/lib/saveFile.ts). */
 function downloadText(text: string, name: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
+  saveFile(text, name, 'text/csv;charset=utf-8').catch((e) => alert(`Could not save ${name}: ${(e as Error)?.message ?? e}`));
 }
 
 /**

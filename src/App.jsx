@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState, useRef } from "react";
+import { saveFile } from "./lib/saveFile";
 import { motion } from "framer-motion";
 import * as XLSX from "xlsx";
 import { db, auth, supabase, rbac } from "./lib/supabase";
@@ -778,16 +779,12 @@ export default function App() {
         voltageDifference: rowVoltageExtremes.diff 
       }, metadata);
       const csv = aoa.map((row) => row.join(",")).join("\n");
-      const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
       const filename = `AH_Balancer_${jobCard || 'Job'}_${S}Sx${P}P.csv`;
-    a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-    a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 0);
+      // Browser download, or the share sheet in the mobile app
+      saveFile(csv, filename, "text/csv;charset=utf-8").catch((e) => {
+        console.error(e);
+        alert("CSV export failed. Please check browser download permissions.");
+      });
     } catch (e) {
       console.error(e);
       alert("CSV export failed. Please check browser download permissions.");
@@ -935,15 +932,12 @@ export default function App() {
       XLSX.utils.book_append_sheet(wb, wsSummary, "Summary");
 
       const xblob = XLSX.write(wb, { type: "array", bookType: "xlsx" });
-      const url = URL.createObjectURL(new Blob([xblob], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
-      const a = document.createElement("a");
       const filename = `AH_Balancer_${jobCard || 'Job'}_${S}Sx${P}P.xlsx`;
-    a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-    a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 0);
+      // Browser download, or the share sheet in the mobile app
+      saveFile(xblob, filename, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet").catch((e) => {
+        console.error(e);
+        alert("Excel export failed. Try the Copy buttons to transfer data.");
+      });
     } catch (e) {
       console.error(e);
       alert("Excel export failed. Try the Copy buttons to transfer data, or ensure 'xlsx' is installed.");

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { saveFile } from '../lib/saveFile.ts';
 import {
   actionableCells,
   applySuggestions,
@@ -46,14 +47,9 @@ function Kpi({ label, value, caption }: { label: string; value: React.ReactNode;
   );
 }
 
-/** Saves text as a file through the browser (it goes to the Downloads folder or where the user picks). */
+/** Saves text as a file: browser download, or the share sheet in the mobile app (src/lib/saveFile.ts). */
 function downloadText(text: string, name: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
+  saveFile(text, name, type).catch((e) => alert(`Could not save ${name}: ${(e as Error)?.message ?? e}`));
 }
 
 /** "GroupingRules-LFP.yaml" → "GroupingRules-LFP-2026-11-27.yaml" (the date the proposal was saved). */

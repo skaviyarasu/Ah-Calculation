@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useBackButton } from "../lib/backButton";
 import genieWordmark from "../assets/genie/genie-wordmark-reversed.png";
 
 /**
@@ -142,6 +143,8 @@ export function GenieTopBar({ breadcrumb, title, onMenu, children }) {
 /** Sidebar + top bar + scrolling content area. */
 export default function GenieShell({ groups, currentView, onSelect, user, onSignOut, topBarRight, children }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // Mobile app: the Android back button closes the menu first
+  useBackButton(drawerOpen, () => setDrawerOpen(false));
   const group = groups.find((g) => g.items.some((i) => i.id === currentView));
   const item = group?.items.find((i) => i.id === currentView);
   const select = (id) => {

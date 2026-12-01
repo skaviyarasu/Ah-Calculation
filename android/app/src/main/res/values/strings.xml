@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Ah-Calculation</string>
+    <string name="title_activity_main">Ah-Calculation</string>
+    <string name="package_name">com.duriyam.ahcalculation</string>
+    <string name="custom_url_scheme">com.duriyam.ahcalculation</string>
+</resources>

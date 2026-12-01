@@ -9,6 +9,7 @@ import GenieShell from "./components/GenieShell";
 import GradingHistory from "./components/GradingHistory";
 import UnassignedCells from "./components/UnassignedCells";
 import { useRole } from "./hooks/useRole";
+import { useBackButton } from "./lib/backButton";
 import { useBranch } from "./hooks/useBranch";
 import { useCellGroupingAccess } from "./hooks/useCellGroupingAccess";
 import { auth, cellGrouping } from "./lib/supabase";
@@ -40,6 +41,8 @@ function MainApp() {
   const [currentView, setCurrentView] = useState("ah-balancer");
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState("");
+  // Mobile app: back from any module returns to the Job Optimizer, then leaves the app
+  useBackButton(currentView !== "ah-balancer", () => setCurrentView("ah-balancer"));
   const { isAdmin, loading, canViewInventory, currentUser, userRole } = useRole();
   const {
     canManageRules,

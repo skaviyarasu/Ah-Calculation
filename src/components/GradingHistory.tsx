@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { saveFile, saveUrl } from '../lib/saveFile.ts';
 import { CHEMISTRIES } from '../lib/cellGrouping/index.ts';
 import iconChevronDown from '../assets/genie/icon-chevron-down.svg';
 
@@ -59,13 +60,9 @@ function csvField(v: unknown): string {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
+/** Browser download, or the share sheet in the mobile app (src/lib/saveFile.ts). */
 function download(data: string, name: string, type: string) {
-  const url = URL.createObjectURL(new Blob([data], { type }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
+  saveFile(data, name, type).catch((e) => alert(`Could not save ${name}: ${(e as Error)?.message ?? e}`));
 }
 
 export default function GradingHistory({ listRuns, fileUrl }: GradingHistoryProps) {
@@ -116,7 +113,7 @@ export default function GradingHistory({ listRuns, fileUrl }: GradingHistoryProp
   const openFile = async (path: string | null) => {
     if (!path) return;
     try {
-      window.location.assign(await fileUrl(path));
+      await saveUrl(await fileUrl(path), path.split('/').pop() || 'download');
     } catch (e) {
       setError(`Could not download the file: ${(e as Error).message}`);
     }
