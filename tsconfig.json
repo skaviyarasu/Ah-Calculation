@@ -17,5 +17,5 @@
     "resolveJsonModule": true,
     "types": ["node"]
   },
-  "include": ["src/vite-env.d.ts", "src/lib/cellGrouping/**/*.ts", "src/components/CellGrouping.tsx", "src/components/GradingHistory.tsx", "tests/**/*.ts"]
+  "include": ["src/vite-env.d.ts", "src/lib/cellGrouping/**/*.ts", "src/components/CellGrouping.tsx", "src/components/GradingHistory.tsx", "src/lib/vehicleService/**/*.ts", "src/components/vehicleService/**/*.tsx", "tests/**/*.ts"]
 }
