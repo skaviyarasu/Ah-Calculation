@@ -1,3 +1,9 @@
+// Capacitor plugins compile with a Java 21 toolchain (kotlin jvmToolchain(21)); Gradle downloads
+// it into ~/.gradle/jdks when no Java 21 is installed, so no manual JDK install is needed.
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
 include ':app'
 
 apply from: 'capacitor.settings.gradle'

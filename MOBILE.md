@@ -39,6 +39,13 @@ Configuration: `capacitor.config.ts` (app id `com.duriyam.ahcalculation`, name `
 After any web change: `npm run mobile:sync` (or `mobile:android` again), then Run.
 
 ## Build an APK to share (testing)
+From the command line, Gradle needs a Java and the SDK location (Android Studio does both itself):
+- `android/local.properties` (not committed): `sdk.dir=C:/Users/<you>/AppData/Local/Android/Sdk` —
+  use forward slashes; a single backslash is an escape character in this file.
+- `JAVA_HOME` = Android Studio's bundled Java, e.g. `C:\Program Files\Android\Android Studio\jbr`.
+  The plugins compile with Java 21; if it is not installed, Gradle downloads it once into
+  `~/.gradle/jdks` (foojay resolver in `android/settings.gradle`).
+
 ```
 npm run mobile:sync
 cd android
