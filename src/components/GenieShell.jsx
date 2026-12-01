@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { closeDrawerEntry, recordDrawerOpen } from "../lib/appHistory";
 import genieWordmark from "../assets/genie/genie-wordmark-reversed.png";
 
 /**
@@ -144,8 +145,24 @@ export default function GenieShell({ groups, currentView, onSelect, user, onSign
   const [drawerOpen, setDrawerOpen] = useState(false);
   const group = groups.find((g) => g.items.some((i) => i.id === currentView));
   const item = group?.items.find((i) => i.id === currentView);
+  // The open menu is a history entry, so the phone's back button closes it (src/lib/appHistory.ts).
+  useEffect(() => {
+    const onPop = (event) => {
+      if (!event.state?.drawer) setDrawerOpen(false);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  const openDrawer = () => {
+    recordDrawerOpen();
+    setDrawerOpen(true);
+  };
+  const closeDrawer = () => {
+    setDrawerOpen(false);
+    closeDrawerEntry();
+  };
   const select = (id) => {
-    onSelect(id);
+    onSelect(id); // replaces the menu's history entry with the page
     setDrawerOpen(false);
   };
 
@@ -159,11 +176,11 @@ export default function GenieShell({ groups, currentView, onSelect, user, onSign
           <div className="h-full">
             <GenieSidebar groups={groups} currentView={currentView} onSelect={select} user={user} onSignOut={onSignOut} />
           </div>
-          <button type="button" aria-label="Close navigation" className="flex-1 bg-[rgba(0,11,109,0.4)]" onClick={() => setDrawerOpen(false)} />
+          <button type="button" aria-label="Close navigation" className="flex-1 bg-[rgba(0,11,109,0.4)]" onClick={closeDrawer} />
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <GenieTopBar breadcrumb={group ? `${group.breadcrumb} / ${item?.label ?? ""}` : ""} title={item?.label ?? ""} onMenu={() => setDrawerOpen(true)}>
+        <GenieTopBar breadcrumb={group ? `${group.breadcrumb} / ${item?.label ?? ""}` : ""} title={item?.label ?? ""} onMenu={openDrawer}>
           {topBarRight}
         </GenieTopBar>
         <main className="flex-1 p-8">{children}</main>

@@ -51,6 +51,14 @@ function Root() {
   }
 }
 
+// Installable web app (PWA): the service worker lets phones install the app and open it
+// offline. Production builds only, so `npm run dev` is never served from a cache.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((error) => console.warn('Service worker not registered:', error));
+  });
+}
+
 // Render with error handling
 const rootElement = document.getElementById('root');
 if (!rootElement) {
