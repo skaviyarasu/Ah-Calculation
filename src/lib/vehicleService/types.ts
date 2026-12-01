@@ -29,7 +29,12 @@ export interface JobCard {
   vehicle_make_model: string | null;
   odometer_km: number | null;
   received_at: string;
-  promised_at: string | null;
+  /** Delivery promised when the vehicle came in (database/27_job_card_delivery_dates.sql). */
+  expected_delivery_at: string | null;
+  /** Latest revised promise; set only through reviseDelivery. */
+  revised_delivery_at: string | null;
+  /** When the vehicle was handed over; set only through recordDelivery. */
+  delivered_at: string | null;
   status: JobCardStatus;
   notes: string | null;
   completed_at: string | null;
@@ -40,7 +45,7 @@ export interface JobCard {
 /** Fields the service advisor fills in on a job card. */
 export type JobCardInput = Pick<
   JobCard,
-  'customer_name' | 'customer_phone' | 'vehicle_reg_no' | 'vehicle_make_model' | 'odometer_km' | 'received_at' | 'promised_at' | 'notes'
+  'customer_name' | 'customer_phone' | 'vehicle_reg_no' | 'vehicle_make_model' | 'odometer_km' | 'received_at' | 'expected_delivery_at' | 'notes'
 > & { branch_id?: string | null };
 
 export interface Problem {
@@ -86,8 +91,18 @@ export interface Labour {
   amount: number;
 }
 
+export interface DeliveryRevision {
+  id: string;
+  job_card_id: string;
+  previous_delivery_at: string | null;
+  revised_delivery_at: string;
+  reason: string;
+  revised_at: string;
+}
+
 export interface JobCardBundle {
   card: JobCard;
+  revisions: DeliveryRevision[];
   problems: Problem[];
   stageLogs: StageLog[];
   spares: Spare[];
@@ -122,6 +137,9 @@ export interface VehicleServiceApi {
   completeJobCard(id: string): Promise<void>;
   closeJobCard(id: string): Promise<void>;
   reopenJobCard(id: string): Promise<string>;
+  reviseDelivery(id: string, revisedAt: string, reason: string): Promise<void>;
+  /** null clears a delivery recorded by mistake. */
+  recordDelivery(id: string, deliveredAt: string | null): Promise<void>;
 
   addProblem(jobCardId: string, problem: Pick<Problem, 'description' | 'diagnosis' | 'technician_id' | 'sort_order'>): Promise<void>;
   updateProblem(id: string, changes: Partial<Pick<Problem, 'description' | 'diagnosis' | 'technician_id' | 'status'>>): Promise<void>;

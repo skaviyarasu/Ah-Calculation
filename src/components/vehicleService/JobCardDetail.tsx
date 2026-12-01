@@ -15,6 +15,8 @@ import {
   canEditService,
   canReopen,
   chargeTotals,
+  currentExpected,
+  deliveryInfo,
   closeBlocker,
   completeBlocker,
   formatMinutes,
@@ -23,7 +25,7 @@ import {
   spareAmount,
   summarizeDurations,
 } from '../../lib/vehicleService/index.ts';
-import { JobCardForm, jobCardInputError } from './JobCards.tsx';
+import { DeliveryBadge, JobCardForm, jobCardInputError } from './JobCards.tsx';
 import { ErrorBox, Field, LinkButton, StatusPill, errorText, field, formatDateTime, fromLocalInput, toLocalInput } from './ui.tsx';
 
 export interface JobCardDetailProps {
@@ -123,6 +125,7 @@ export default function JobCardDetail({ api, access, jobCardId, onBack }: JobCar
           </button>
           <h3 className="genie-card-title">{card.job_card_no}</h3>
           <StatusPill status={card.status} />
+          <DeliveryBadge card={card} now={now} />
           <span className="text-sm text-genie-text-secondary">
             {card.vehicle_reg_no}
             {card.vehicle_make_model ? ` · ${card.vehicle_make_model}` : ''} · {card.customer_name}
@@ -188,7 +191,12 @@ export default function JobCardDetail({ api, access, jobCardId, onBack }: JobCar
         <ErrorBox message={error} />
       </section>
 
-      {tab === 'details' && <DetailsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} />}
+      {tab === 'details' && (
+        <>
+          <DeliverySection bundle={bundle} access={access} busy={busy} run={run} api={api} now={now} />
+          <DetailsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} />
+        </>
+      )}
       {tab === 'problems' && <ProblemsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} technicians={technicians} />}
       {tab === 'stages' && (
         <StagesTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} stages={stages} technicians={technicians} now={now} lookups={lookups} />
@@ -221,7 +229,7 @@ function DetailsTab({ bundle, editable, busy, run, api }: TabProps) {
       vehicle_make_model: card.vehicle_make_model,
       odometer_km: card.odometer_km,
       received_at: card.received_at,
-      promised_at: card.promised_at,
+      expected_delivery_at: card.expected_delivery_at,
       notes: card.notes,
     }),
     [card],
@@ -235,7 +243,7 @@ function DetailsTab({ bundle, editable, busy, run, api }: TabProps) {
     <section className="genie-card">
       <h3 className="genie-card-title">Customer and vehicle</h3>
       <ReadOnlyNote show={!editable}>Read-only: only a service advisor can change details while the job card is open.</ReadOnlyNote>
-      <JobCardForm value={value} onChange={setValue} disabled={!editable} />
+      <JobCardForm value={value} onChange={setValue} disabled={!editable} expectedLocked={bundle.revisions.length > 0} />
       <div className="flex flex-wrap gap-6 text-xs text-genie-text-secondary">
         <span>Created {formatDateTime(card.created_at)}</span>
         {card.completed_at && <span>Completed {formatDateTime(card.completed_at)}</span>}
@@ -261,6 +269,195 @@ function DetailsTab({ bundle, editable, busy, run, api }: TabProps) {
               Undo changes
             </button>
           )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+function DeliverySection({ bundle, access, busy, run, api, now }: Omit<TabProps, 'editable'> & { access: VehicleServiceAccess; now: Date }) {
+  const { card, revisions } = bundle;
+  const info = deliveryInfo(card, now);
+  const canManage = access.canManageJobCards;
+  const canRevise = canManage && !card.delivered_at && card.status !== 'closed' && card.expected_delivery_at !== null;
+  const canDeliver = canManage && card.status !== 'open';
+  const [revising, setRevising] = useState(false);
+  const [revisedAt, setRevisedAt] = useState('');
+  const [reason, setReason] = useState('');
+  const [delivering, setDelivering] = useState(false);
+  const [deliveredAt, setDeliveredAt] = useState('');
+
+  const reviseError = !revisedAt
+    ? 'Enter the revised date.'
+    : Date.parse(fromLocalInput(revisedAt) ?? '') === Date.parse(currentExpected(card) ?? '')
+      ? 'Same as the current date.'
+      : !reason.trim()
+        ? 'Enter the reason.'
+        : null;
+  const deliverIso = fromLocalInput(deliveredAt);
+  const deliverError = !deliverIso
+    ? 'Enter when the vehicle was delivered.'
+    : Date.parse(deliverIso) < Date.parse(card.received_at)
+      ? 'Before the vehicle was received.'
+      : Date.parse(deliverIso) > Date.now() + 5 * 60000
+        ? 'Cannot be in the future.'
+        : null;
+
+  const versus = (minutes: number | null) => {
+    if (minutes === null) return '';
+    const m = Math.round(minutes);
+    if (m === 0) return 'exactly on time';
+    return m > 0 ? `${formatMinutes(m)} after` : `${formatMinutes(-m)} before`;
+  };
+
+  return (
+    <section className="genie-card">
+      <h3 className="genie-card-title">Delivery</h3>
+      <div className="flex flex-wrap gap-8 text-sm">
+        <div>
+          <p className="genie-label">Expected delivery</p>
+          <p className="text-genie-text">{formatDateTime(card.expected_delivery_at)}</p>
+        </div>
+        <div>
+          <p className="genie-label">Revised expected delivery</p>
+          <p className="text-genie-text">
+            {formatDateTime(card.revised_delivery_at)}
+            {revisions.length > 1 && <span className="ml-1 text-xs text-genie-text-secondary">({revisions.length} revisions)</span>}
+          </p>
+        </div>
+        <div>
+          <p className="genie-label">Actual delivered</p>
+          <p className="text-genie-text">{formatDateTime(card.delivered_at)}</p>
+        </div>
+      </div>
+      {card.delivered_at && (
+        <p className="text-xs text-genie-text-secondary">
+          Delivered {versus(info.vsCurrent)} the {card.revised_delivery_at ? 'revised' : 'expected'} date
+          {card.revised_delivery_at && card.expected_delivery_at ? `; ${versus(info.vsOriginal)} the original expected date` : ''}.
+        </p>
+      )}
+      {!card.delivered_at && card.status === 'open' && canManage && (
+        <p className="text-xs text-genie-text-secondary">The actual delivery can be recorded once the job card is marked completed.</p>
+      )}
+
+      {(canRevise || canDeliver) && !revising && !delivering && (
+        <div className="flex flex-wrap gap-3">
+          {canRevise && (
+            <button
+              type="button"
+              className="genie-btn-secondary"
+              disabled={busy}
+              onClick={() => {
+                setRevisedAt(toLocalInput(currentExpected(card)));
+                setReason('');
+                setRevising(true);
+              }}
+            >
+              Revise delivery date
+            </button>
+          )}
+          {canDeliver && (
+            <button
+              type="button"
+              className={card.delivered_at ? 'genie-btn-secondary' : 'genie-btn-primary'}
+              disabled={busy}
+              onClick={() => {
+                setDeliveredAt(toLocalInput(card.delivered_at ?? new Date().toISOString()));
+                setDelivering(true);
+              }}
+            >
+              {card.delivered_at ? 'Correct delivery' : 'Record delivery'}
+            </button>
+          )}
+        </div>
+      )}
+
+      {revising && (
+        <div className="flex flex-wrap items-end gap-4 rounded-genie-md border border-genie-border p-4">
+          <Field label="Revised expected delivery">
+            <input type="datetime-local" className={field} value={revisedAt} onChange={(e) => setRevisedAt(e.target.value)} />
+          </Field>
+          <Field label="Reason" className="min-w-[260px] flex-1">
+            <input className={field} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Spare part awaited from supplier" />
+          </Field>
+          <button
+            type="button"
+            className="genie-btn-primary"
+            disabled={busy || reviseError !== null}
+            title={reviseError ?? ''}
+            onClick={async () => {
+              const iso = fromLocalInput(revisedAt);
+              if (iso && (await run(() => api.reviseDelivery(card.id, iso, reason.trim())))) setRevising(false);
+            }}
+          >
+            Save revision
+          </button>
+          <button type="button" className="genie-btn-secondary" onClick={() => setRevising(false)}>
+            Cancel
+          </button>
+        </div>
+      )}
+
+      {delivering && (
+        <div className="flex flex-wrap items-end gap-4 rounded-genie-md border border-genie-border p-4">
+          <Field label="Delivered at">
+            <input type="datetime-local" className={field} value={deliveredAt} onChange={(e) => setDeliveredAt(e.target.value)} />
+          </Field>
+          <button
+            type="button"
+            className="genie-btn-primary"
+            disabled={busy || deliverError !== null}
+            title={deliverError ?? ''}
+            onClick={async () => {
+              if (deliverIso && (await run(() => api.recordDelivery(card.id, deliverIso)))) setDelivering(false);
+            }}
+          >
+            Save delivery
+          </button>
+          {card.delivered_at && (
+            <button
+              type="button"
+              className="genie-btn-secondary"
+              disabled={busy}
+              onClick={async () => {
+                if (window.confirm('Clear the recorded delivery (vehicle not delivered yet)?') && (await run(() => api.recordDelivery(card.id, null)))) setDelivering(false);
+              }}
+            >
+              Clear delivery
+            </button>
+          )}
+          <button type="button" className="genie-btn-secondary" onClick={() => setDelivering(false)}>
+            Cancel
+          </button>
+          {deliverError && deliveredAt && <span className="text-xs text-genie-danger-fg">{deliverError}</span>}
+        </div>
+      )}
+
+      {revisions.length > 0 && (
+        <div className="w-full overflow-x-auto">
+          <p className="mb-1 text-sm font-medium text-genie-text">Revision history</p>
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="text-genie-text-secondary">
+                {['Revised on', 'From', 'To', 'Reason'].map((h) => (
+                  <th key={h} className="whitespace-nowrap py-1 pr-4 font-medium">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {revisions.map((r) => (
+                <tr key={r.id} className="border-t border-genie-border">
+                  <td className="whitespace-nowrap py-1 pr-4">{formatDateTime(r.revised_at)}</td>
+                  <td className="whitespace-nowrap py-1 pr-4">{formatDateTime(r.previous_delivery_at)}</td>
+                  <td className="whitespace-nowrap py-1 pr-4">{formatDateTime(r.revised_delivery_at)}</td>
+                  <td className="py-1 pr-4">{r.reason}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </section>

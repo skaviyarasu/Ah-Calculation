@@ -2426,16 +2426,18 @@ export const vehicleService = {
   },
 
   async getJobCard(id) {
-    const [card, problems, stageLogs, spares, labour] = await Promise.all([
+    const [card, revisions, problems, stageLogs, spares, labour] = await Promise.all([
       supabase.from('job_cards').select('*').eq('id', id).single(),
+      supabase.from('job_card_delivery_revisions').select('*').eq('job_card_id', id).order('revised_at'),
       supabase.from('job_card_problems').select('*').eq('job_card_id', id).order('sort_order').order('created_at'),
       supabase.from('job_card_stage_logs').select('*').eq('job_card_id', id).order('started_at'),
       supabase.from('job_card_spares').select('*, inventory_items(item_name, item_code)').eq('job_card_id', id).order('created_at'),
       supabase.from('job_card_labour').select('*').eq('job_card_id', id).order('created_at')
     ])
-    for (const r of [card, problems, stageLogs, spares, labour]) vsCheck(r)
+    for (const r of [card, revisions, problems, stageLogs, spares, labour]) vsCheck(r)
     return {
       card: card.data,
+      revisions: revisions.data || [],
       problems: problems.data || [],
       stageLogs: stageLogs.data || [],
       spares: (spares.data || []).map(({ inventory_items: item, ...s }) => ({ ...s, item_name: item?.item_name, item_code: item?.item_code })),
@@ -2465,6 +2467,15 @@ export const vehicleService = {
     const { data, error } = await supabase.rpc('reopen_job_card', { p_job_card: id })
     if (error) throw error
     return data
+  },
+
+  // Delivery dates (database/27_job_card_delivery_dates.sql)
+  async reviseDelivery(id, revisedAt, reason) {
+    vsCheck(await supabase.rpc('revise_job_card_delivery', { p_job_card: id, p_revised_at: revisedAt, p_reason: reason }))
+  },
+
+  async recordDelivery(id, deliveredAt) {
+    vsCheck(await supabase.rpc('record_job_card_delivery', { p_job_card: id, p_delivered_at: deliveredAt }))
   },
 
   async addProblem(jobCardId, problem) {

@@ -6,6 +6,8 @@ import {
   canEditService,
   canReopen,
   completeBlocker,
+  currentExpected,
+  deliveryInfo,
   formatMinutes,
   logMinutes,
   summarizeDurations,
@@ -130,5 +132,37 @@ describe('status rules', () => {
     expect(closeBlocker({ card: card('completed') }, accounts)).toBeNull();
     expect(closeBlocker({ card: card('open') }, accounts)).toMatch(/completed/);
     expect(closeBlocker({ card: card('completed') }, advisor)).toMatch(/Accounts/);
+  });
+});
+
+describe('delivery dates', () => {
+  const now = new Date('2026-12-05T12:00:00Z');
+  const card = (expected: string | null, revised: string | null, delivered: string | null) => ({
+    expected_delivery_at: expected,
+    revised_delivery_at: revised,
+    delivered_at: delivered,
+  });
+
+  it('uses the latest revision as the current promise', () => {
+    expect(currentExpected(card('2026-12-03T10:00:00Z', '2026-12-06T10:00:00Z', null))).toBe('2026-12-06T10:00:00Z');
+    expect(currentExpected(card('2026-12-03T10:00:00Z', null, null))).toBe('2026-12-03T10:00:00Z');
+  });
+
+  it('is due or overdue before delivery', () => {
+    expect(deliveryInfo(card('2026-12-06T10:00:00Z', null, null), now).state).toBe('due');
+    expect(deliveryInfo(card('2026-12-03T10:00:00Z', null, null), now)).toMatchObject({ state: 'overdue', vsCurrent: 2 * 24 * 60 + 120 });
+    expect(deliveryInfo(card(null, null, null), now).state).toBe('not_set');
+  });
+
+  it('judges a delivery against the revised promise, and still reports the slip from the original', () => {
+    const d = deliveryInfo(card('2026-12-03T10:00:00Z', '2026-12-06T10:00:00Z', '2026-12-05T10:00:00Z'), now);
+    expect(d.state).toBe('on_time');
+    expect(d.vsCurrent).toBe(-24 * 60);
+    expect(d.vsOriginal).toBe(2 * 24 * 60);
+    expect(d.slipped).toBe(true);
+  });
+
+  it('is late when delivered after the current promise', () => {
+    expect(deliveryInfo(card('2026-12-03T10:00:00Z', null, '2026-12-03T11:30:00Z'), now)).toMatchObject({ state: 'late', vsCurrent: 90, slipped: false });
   });
 });
