@@ -1,0 +1,874 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import type {
+  JobCardBundle,
+  JobCardInput,
+  Problem,
+  ServiceStage,
+  StageLog,
+  StockOption,
+  Technician,
+  VehicleServiceAccess,
+  VehicleServiceApi,
+} from '../../lib/vehicleService/index.ts';
+import {
+  canEditCharges,
+  canEditService,
+  canReopen,
+  chargeTotals,
+  closeBlocker,
+  completeBlocker,
+  formatMinutes,
+  formatMoney,
+  logMinutes,
+  spareAmount,
+  summarizeDurations,
+} from '../../lib/vehicleService/index.ts';
+import { JobCardForm, jobCardInputError } from './JobCards.tsx';
+import { ErrorBox, Field, LinkButton, StatusPill, errorText, field, formatDateTime, fromLocalInput, toLocalInput } from './ui.tsx';
+
+export interface JobCardDetailProps {
+  api: VehicleServiceApi;
+  access: VehicleServiceAccess;
+  jobCardId: string;
+  onBack: () => void;
+}
+
+type Tab = 'details' | 'problems' | 'stages' | 'charges';
+
+const PROBLEM_STATUS: Record<Problem['status'], string> = { open: 'Open', fixed: 'Fixed', not_fixed: 'Not fixed' };
+
+export default function JobCardDetail({ api, access, jobCardId, onBack }: JobCardDetailProps) {
+  const [bundle, setBundle] = useState<JobCardBundle | null>(null);
+  const [stages, setStages] = useState<ServiceStage[]>([]);
+  const [technicians, setTechnicians] = useState<Technician[]>([]);
+  const [tab, setTab] = useState<Tab>('stages');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+
+  const reload = useCallback(async () => {
+    try {
+      setBundle(await api.getJobCard(jobCardId));
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }, [api, jobCardId]);
+
+  useEffect(() => {
+    reload();
+    // Inactive stages/technicians are still needed to show old entries.
+    Promise.all([api.listStages(true), api.listTechnicians(true)])
+      .then(([s, t]) => {
+        setStages(s);
+        setTechnicians(t);
+      })
+      .catch((e) => setError(errorText(e)));
+  }, [api, reload]);
+
+  // Running stages count up.
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 30000);
+    return () => clearInterval(t);
+  }, []);
+
+  /** Runs a change, then reloads; shows the database's message on failure. */
+  const run = useCallback(
+    async (action: () => Promise<unknown>) => {
+      setBusy(true);
+      setError(null);
+      try {
+        await action();
+        await reload();
+        return true;
+      } catch (e) {
+        setError(errorText(e));
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [reload],
+  );
+
+  if (!bundle) {
+    return (
+      <section className="genie-card">
+        <button type="button" className="genie-btn-secondary self-start" onClick={onBack}>
+          ← Job cards
+        </button>
+        {error ? <ErrorBox message={error} /> : <p className="text-sm text-genie-text-secondary">Loading…</p>}
+      </section>
+    );
+  }
+
+  const { card } = bundle;
+  const editService = canEditService(card.status, access);
+  const editCharges = canEditCharges(card.status, access);
+  const stageName = (id: string | null) => stages.find((s) => s.id === id)?.name ?? '—';
+  const techName = (id: string | null) => technicians.find((t) => t.id === id)?.name ?? '—';
+  const problemName = (id: string | null) => {
+    const i = bundle.problems.findIndex((p) => p.id === id);
+    return i < 0 ? '—' : `${i + 1}. ${bundle.problems[i].description}`;
+  };
+  const completeWhy = completeBlocker(bundle, access);
+  const closeWhy = closeBlocker(bundle, access);
+  const lookups = { stageName, techName, problemName };
+
+  return (
+    <div className="flex flex-col gap-6">
+      <section className="genie-card">
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className="genie-btn-secondary" onClick={onBack}>
+            ← Job cards
+          </button>
+          <h3 className="genie-card-title">{card.job_card_no}</h3>
+          <StatusPill status={card.status} />
+          <span className="text-sm text-genie-text-secondary">
+            {card.vehicle_reg_no}
+            {card.vehicle_make_model ? ` · ${card.vehicle_make_model}` : ''} · {card.customer_name}
+          </span>
+          <div className="ml-auto flex flex-wrap gap-3">
+            {card.status === 'open' && access.canManageJobCards && (
+              <button
+                type="button"
+                className="genie-btn-primary"
+                disabled={busy || completeWhy !== null}
+                title={completeWhy ?? 'Service work is done; Accounts can add spares and labour'}
+                onClick={() => window.confirm('Mark this job card completed? Service entries become read-only.') && run(() => api.completeJobCard(card.id))}
+              >
+                Mark completed
+              </button>
+            )}
+            {card.status === 'completed' && access.canRecordCharges && (
+              <button
+                type="button"
+                className="genie-btn-primary"
+                disabled={busy || closeWhy !== null}
+                title={closeWhy ?? 'Lock the job card'}
+                onClick={() => window.confirm('Close this job card? Nothing can be changed afterwards.') && run(() => api.closeJobCard(card.id))}
+              >
+                Close job card
+              </button>
+            )}
+            {canReopen(card.status, access) && (
+              <button
+                type="button"
+                className="genie-btn-secondary"
+                disabled={busy}
+                onClick={() =>
+                  window.confirm(card.status === 'closed' ? 'Reopen for Accounts (back to Completed)?' : 'Reopen for the service advisor (back to Open)?') &&
+                  run(() => api.reopenJobCard(card.id))
+                }
+              >
+                Reopen
+              </button>
+            )}
+          </div>
+        </div>
+        {card.status === 'open' && access.canManageJobCards && completeWhy && <p className="text-xs text-genie-text-secondary">To complete: {completeWhy}</p>}
+        <div className="flex flex-wrap gap-2 border-b border-genie-border">
+          {(
+            [
+              ['details', 'Details'],
+              ['problems', `Problems (${bundle.problems.length})`],
+              ['stages', 'Stages & time'],
+              ['charges', 'Spares & labour'],
+            ] as Array<[Tab, string]>
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === id ? 'border-genie-primary font-medium text-genie-text' : 'border-transparent text-genie-text-secondary hover:text-genie-text'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <ErrorBox message={error} />
+      </section>
+
+      {tab === 'details' && <DetailsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} />}
+      {tab === 'problems' && <ProblemsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} technicians={technicians} />}
+      {tab === 'stages' && (
+        <StagesTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} stages={stages} technicians={technicians} now={now} lookups={lookups} />
+      )}
+      {tab === 'charges' && <ChargesTab bundle={bundle} editable={editCharges} busy={busy} run={run} api={api} access={access} />}
+    </div>
+  );
+}
+
+interface TabProps {
+  bundle: JobCardBundle;
+  editable: boolean;
+  busy: boolean;
+  run: (action: () => Promise<unknown>) => Promise<boolean>;
+  api: VehicleServiceApi;
+}
+
+function ReadOnlyNote({ show, children }: { show: boolean; children: React.ReactNode }) {
+  return show ? <p className="text-xs text-genie-text-secondary">{children}</p> : null;
+}
+
+// ---------------------------------------------------------------------------------------
+function DetailsTab({ bundle, editable, busy, run, api }: TabProps) {
+  const { card } = bundle;
+  const initial = useMemo<JobCardInput>(
+    () => ({
+      customer_name: card.customer_name,
+      customer_phone: card.customer_phone,
+      vehicle_reg_no: card.vehicle_reg_no,
+      vehicle_make_model: card.vehicle_make_model,
+      odometer_km: card.odometer_km,
+      received_at: card.received_at,
+      promised_at: card.promised_at,
+      notes: card.notes,
+    }),
+    [card],
+  );
+  const [value, setValue] = useState(initial);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => setValue(initial), [initial]);
+  const dirty = JSON.stringify(value) !== JSON.stringify(initial);
+
+  return (
+    <section className="genie-card">
+      <h3 className="genie-card-title">Customer and vehicle</h3>
+      <ReadOnlyNote show={!editable}>Read-only: only a service advisor can change details while the job card is open.</ReadOnlyNote>
+      <JobCardForm value={value} onChange={setValue} disabled={!editable} />
+      <div className="flex flex-wrap gap-6 text-xs text-genie-text-secondary">
+        <span>Created {formatDateTime(card.created_at)}</span>
+        {card.completed_at && <span>Completed {formatDateTime(card.completed_at)}</span>}
+        {card.closed_at && <span>Closed {formatDateTime(card.closed_at)}</span>}
+      </div>
+      <ErrorBox message={problem} />
+      {editable && (
+        <div className="flex gap-3">
+          <button
+            type="button"
+            className="genie-btn-primary"
+            disabled={busy || !dirty}
+            onClick={() => {
+              const why = jobCardInputError(value);
+              setProblem(why);
+              if (!why) run(() => api.updateJobCard(card.id, value));
+            }}
+          >
+            Save details
+          </button>
+          {dirty && (
+            <button type="button" className="genie-btn-secondary" onClick={() => setValue(initial)}>
+              Undo changes
+            </button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+function TechnicianSelect({ technicians, value, onChange, disabled }: { technicians: Technician[]; value: string | null; onChange: (id: string | null) => void; disabled?: boolean }) {
+  return (
+    <select className={field} value={value ?? ''} disabled={disabled} onChange={(e) => onChange(e.target.value || null)}>
+      <option value="">— Not assigned —</option>
+      {technicians
+        .filter((t) => t.active || t.id === value)
+        .map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.name}
+            {t.active ? '' : ' (inactive)'}
+          </option>
+        ))}
+    </select>
+  );
+}
+
+function ProblemsTab({ bundle, editable, busy, run, api, technicians }: TabProps & { technicians: Technician[] }) {
+  const [description, setDescription] = useState('');
+  const [technician, setTechnician] = useState<string | null>(null);
+
+  const add = async () => {
+    if (!description.trim()) return;
+    const ok = await run(() =>
+      api.addProblem(bundle.card.id, { description: description.trim(), diagnosis: null, technician_id: technician, sort_order: bundle.problems.length + 1 }),
+    );
+    if (ok) {
+      setDescription('');
+      setTechnician(null);
+    }
+  };
+
+  return (
+    <section className="genie-card">
+      <h3 className="genie-card-title">Problems</h3>
+      <ReadOnlyNote show={!editable}>Read-only: only a service advisor can change problems while the job card is open.</ReadOnlyNote>
+      {bundle.problems.length === 0 && <p className="text-sm text-genie-text-secondary">No problems recorded yet.</p>}
+      <div className="flex flex-col gap-4">
+        {bundle.problems.map((p, i) => (
+          <ProblemRow key={p.id} index={i} problem={p} editable={editable} busy={busy} run={run} api={api} technicians={technicians} />
+        ))}
+      </div>
+      {editable && (
+        <div className="flex flex-wrap items-end gap-4 border-t border-genie-border pt-4">
+          <Field label="New problem (customer complaint)" className="min-w-[280px] flex-1">
+            <input className={field} value={description} onChange={(e) => setDescription(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="e.g. Battery drains overnight" />
+          </Field>
+          <Field label="Technician">
+            <TechnicianSelect technicians={technicians} value={technician} onChange={setTechnician} />
+          </Field>
+          <button type="button" className="genie-btn-primary" disabled={busy || !description.trim()} onClick={add}>
+            Add problem
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ProblemRow({ index, problem, editable, busy, run, api, technicians }: Omit<TabProps, 'bundle'> & { index: number; problem: Problem; technicians: Technician[] }) {
+  const [description, setDescription] = useState(problem.description);
+  const [diagnosis, setDiagnosis] = useState(problem.diagnosis ?? '');
+  useEffect(() => {
+    setDescription(problem.description);
+    setDiagnosis(problem.diagnosis ?? '');
+  }, [problem]);
+  const dirty = description !== problem.description || diagnosis !== (problem.diagnosis ?? '');
+
+  return (
+    <div className="rounded-genie-md border border-genie-border p-4">
+      <div className="flex flex-wrap items-end gap-4">
+        <span className="pb-2 text-sm font-medium text-genie-text">{index + 1}.</span>
+        <Field label="Problem" className="min-w-[240px] flex-1">
+          <input className={field} value={description} disabled={!editable} onChange={(e) => setDescription(e.target.value)} />
+        </Field>
+        <Field label="Diagnosis / work done" className="min-w-[240px] flex-1">
+          <input className={field} value={diagnosis} disabled={!editable} onChange={(e) => setDiagnosis(e.target.value)} />
+        </Field>
+        <Field label="Technician" className="basis-48">
+          <TechnicianSelect technicians={technicians} value={problem.technician_id} disabled={!editable || busy} onChange={(id) => run(() => api.updateProblem(problem.id, { technician_id: id }))} />
+        </Field>
+        <Field label="Result" className="basis-36">
+          <select className={field} value={problem.status} disabled={!editable || busy} onChange={(e) => run(() => api.updateProblem(problem.id, { status: e.target.value as Problem['status'] }))}>
+            {Object.entries(PROBLEM_STATUS).map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+      {editable && (
+        <div className="mt-3 text-sm">
+          <LinkButton disabled={busy || !dirty || !description.trim()} onClick={() => run(() => api.updateProblem(problem.id, { description: description.trim(), diagnosis: diagnosis.trim() || null }))}>
+            Save
+          </LinkButton>
+          <LinkButton danger disabled={busy} onClick={() => window.confirm('Delete this problem? Its stage logs stay, without a problem.') && run(() => api.deleteProblem(problem.id))}>
+            Delete
+          </LinkButton>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+interface Lookups {
+  stageName: (id: string | null) => string;
+  techName: (id: string | null) => string;
+  problemName: (id: string | null) => string;
+}
+
+function StagesTab({
+  bundle,
+  editable,
+  busy,
+  run,
+  api,
+  stages,
+  technicians,
+  now,
+  lookups,
+}: TabProps & { stages: ServiceStage[]; technicians: Technician[]; now: Date; lookups: Lookups }) {
+  const activeStages = stages.filter((s) => s.active);
+  const nextStage = useMemo(() => {
+    const last = bundle.stageLogs[bundle.stageLogs.length - 1];
+    const i = last ? activeStages.findIndex((s) => s.id === last.stage_id) : -1;
+    return activeStages[Math.min(i + 1, activeStages.length - 1)]?.id ?? '';
+  }, [bundle.stageLogs, activeStages]);
+  const [stageId, setStageId] = useState('');
+  const [technician, setTechnician] = useState<string | null>(null);
+  const [problemId, setProblemId] = useState<string | null>(null);
+  const [stopOthers, setStopOthers] = useState(true);
+  const [editing, setEditing] = useState<string | null>(null);
+  useEffect(() => setStageId(nextStage), [nextStage]);
+
+  const summary = summarizeDurations(bundle.stageLogs, now);
+  const running = summary.running;
+
+  const start = () =>
+    run(async () => {
+      if (stopOthers) {
+        const end = new Date().toISOString();
+        for (const l of running) await api.updateStageLog(l.id, { ended_at: end });
+      }
+      await api.startStage(bundle.card.id, { stage_id: stageId, technician_id: technician, problem_id: problemId, notes: null });
+    });
+
+  const breakdown = (title: string, rows: typeof summary.byStage, name: (id: string | null) => string) => (
+    <div className="min-w-[220px] flex-1">
+      <p className="mb-1 text-sm font-medium text-genie-text">{title}</p>
+      {rows.length === 0 ? (
+        <p className="text-sm text-genie-text-secondary">—</p>
+      ) : (
+        <table className="w-full text-sm">
+          <tbody>
+            {rows.map((r) => (
+              <tr key={String(r.key)} className="border-t border-genie-border">
+                <td className="py-1 pr-4">
+                  {r.key === null ? <span className="text-genie-text-secondary">Not set</span> : name(r.key)}
+                  {r.running && <span className="ml-2 text-xs text-genie-info-fg">running</span>}
+                </td>
+                <td className="py-1 text-right tabular-nums">{formatMinutes(r.minutes)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+
+  return (
+    <>
+      {editable && (
+        <section className="genie-card">
+          <h3 className="genie-card-title">Start a stage</h3>
+          {running.length > 0 && (
+            <p className="text-sm text-genie-text">
+              Running: {running.map((l) => `${lookups.stageName(l.stage_id)} (${lookups.techName(l.technician_id)}, ${formatMinutes(logMinutes(l, now))})`).join('; ')}
+            </p>
+          )}
+          <div className="flex flex-wrap items-end gap-4">
+            <Field label="Stage" className="basis-52">
+              <select className={field} value={stageId} onChange={(e) => setStageId(e.target.value)}>
+                {activeStages.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Technician" className="basis-52">
+              <TechnicianSelect technicians={technicians} value={technician} onChange={setTechnician} />
+            </Field>
+            <Field label="Problem (optional)" className="basis-64">
+              <select className={field} value={problemId ?? ''} onChange={(e) => setProblemId(e.target.value || null)}>
+                <option value="">— Whole job card —</option>
+                {bundle.problems.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {lookups.problemName(p.id)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <button type="button" className="genie-btn-primary" disabled={busy || !stageId} onClick={start}>
+              Start
+            </button>
+          </div>
+          {running.length > 0 && (
+            <label className="flex items-center gap-2 text-sm text-genie-text-secondary">
+              <input type="checkbox" checked={stopOthers} onChange={(e) => setStopOthers(e.target.checked)} />
+              Stop the running stage{running.length > 1 ? 's' : ''} now (untick when two technicians work at the same time)
+            </label>
+          )}
+        </section>
+      )}
+
+      <section className="genie-card">
+        <div className="flex flex-wrap items-baseline gap-3">
+          <h3 className="genie-card-title">Time taken</h3>
+          <span className="text-sm text-genie-text-secondary">Total {formatMinutes(summary.total)}</span>
+        </div>
+        <div className="flex flex-wrap gap-8">
+          {breakdown('Per stage', summary.byStage, lookups.stageName)}
+          {breakdown('Per technician', summary.byTechnician, lookups.techName)}
+          {breakdown('Per problem', summary.byProblem, lookups.problemName)}
+        </div>
+      </section>
+
+      <section className="genie-card">
+        <h3 className="genie-card-title">Stage log</h3>
+        <ReadOnlyNote show={!editable}>Read-only: only a service advisor can change stages while the job card is open.</ReadOnlyNote>
+        {bundle.stageLogs.length === 0 ? (
+          <p className="text-sm text-genie-text-secondary">No stages logged yet.</p>
+        ) : (
+          <div className="w-full overflow-x-auto">
+            <table className="w-full text-left text-sm leading-[1.4]">
+              <thead>
+                <tr className="text-genie-text-secondary">
+                  {['Stage', 'Technician', 'Problem', 'Started', 'Ended', 'Time', ''].map((h) => (
+                    <th key={h} className="whitespace-nowrap py-2 pr-4 font-medium">
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {bundle.stageLogs.map((l) =>
+                  editing === l.id ? (
+                    <StageLogEditor
+                      key={l.id}
+                      log={l}
+                      bundle={bundle}
+                      stages={stages}
+                      technicians={technicians}
+                      lookups={lookups}
+                      busy={busy}
+                      onCancel={() => setEditing(null)}
+                      onSave={async (changes) => (await run(() => api.updateStageLog(l.id, changes))) && setEditing(null)}
+                    />
+                  ) : (
+                    <tr key={l.id} className="border-t border-genie-border text-genie-text">
+                      <td className="py-2 pr-4 font-medium">{lookups.stageName(l.stage_id)}</td>
+                      <td className="py-2 pr-4">{lookups.techName(l.technician_id)}</td>
+                      <td className="max-w-[240px] truncate py-2 pr-4" title={lookups.problemName(l.problem_id)}>
+                        {lookups.problemName(l.problem_id)}
+                      </td>
+                      <td className="whitespace-nowrap py-2 pr-4">{formatDateTime(l.started_at)}</td>
+                      <td className="whitespace-nowrap py-2 pr-4">{l.ended_at ? formatDateTime(l.ended_at) : <span className="text-genie-info-fg">running</span>}</td>
+                      <td className="whitespace-nowrap py-2 pr-4 tabular-nums">{formatMinutes(logMinutes(l, now))}</td>
+                      <td className="whitespace-nowrap py-2">
+                        {editable && (
+                          <>
+                            {!l.ended_at && (
+                              <LinkButton disabled={busy} onClick={() => run(() => api.updateStageLog(l.id, { ended_at: new Date().toISOString() }))}>
+                                Stop
+                              </LinkButton>
+                            )}
+                            <LinkButton disabled={busy} onClick={() => setEditing(l.id)}>
+                              Edit
+                            </LinkButton>
+                            <LinkButton danger disabled={busy} onClick={() => window.confirm('Delete this stage entry?') && run(() => api.deleteStageLog(l.id))}>
+                              Delete
+                            </LinkButton>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  ),
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </>
+  );
+}
+
+function StageLogEditor({
+  log,
+  bundle,
+  stages,
+  technicians,
+  lookups,
+  busy,
+  onCancel,
+  onSave,
+}: {
+  log: StageLog;
+  bundle: JobCardBundle;
+  stages: ServiceStage[];
+  technicians: Technician[];
+  lookups: Lookups;
+  busy: boolean;
+  onCancel: () => void;
+  onSave: (changes: Partial<StageLog>) => void;
+}) {
+  const [v, setV] = useState({ stage_id: log.stage_id, technician_id: log.technician_id, problem_id: log.problem_id, started: toLocalInput(log.started_at), ended: toLocalInput(log.ended_at) });
+  const startIso = fromLocalInput(v.started);
+  const endIso = fromLocalInput(v.ended);
+  const invalid = !startIso ? 'Enter the start time.' : endIso && endIso < startIso ? 'The end is before the start.' : null;
+  return (
+    <tr className="border-t border-genie-border bg-genie-muted">
+      <td className="py-2 pr-2">
+        <select className={field} value={v.stage_id} onChange={(e) => setV({ ...v, stage_id: e.target.value })}>
+          {stages
+            .filter((s) => s.active || s.id === log.stage_id)
+            .map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+        </select>
+      </td>
+      <td className="py-2 pr-2">
+        <TechnicianSelect technicians={technicians} value={v.technician_id} onChange={(id) => setV({ ...v, technician_id: id })} />
+      </td>
+      <td className="py-2 pr-2">
+        <select className={field} value={v.problem_id ?? ''} onChange={(e) => setV({ ...v, problem_id: e.target.value || null })}>
+          <option value="">— Whole job card —</option>
+          {bundle.problems.map((p) => (
+            <option key={p.id} value={p.id}>
+              {lookups.problemName(p.id)}
+            </option>
+          ))}
+        </select>
+      </td>
+      <td className="py-2 pr-2">
+        <input type="datetime-local" className={field} value={v.started} onChange={(e) => setV({ ...v, started: e.target.value })} />
+      </td>
+      <td className="py-2 pr-2">
+        <input type="datetime-local" className={field} value={v.ended} onChange={(e) => setV({ ...v, ended: e.target.value })} />
+      </td>
+      <td className="py-2 pr-2 text-xs text-genie-danger-fg">{invalid}</td>
+      <td className="whitespace-nowrap py-2">
+        <LinkButton
+          disabled={busy || invalid !== null}
+          onClick={() => onSave({ stage_id: v.stage_id, technician_id: v.technician_id, problem_id: v.problem_id, started_at: startIso ?? log.started_at, ended_at: endIso })}
+        >
+          Save
+        </LinkButton>
+        <LinkButton onClick={onCancel}>Cancel</LinkButton>
+      </td>
+    </tr>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+function ChargesTab({ bundle, editable, busy, run, api, access }: TabProps & { access: VehicleServiceAccess }) {
+  const [stock, setStock] = useState<StockOption[]>([]);
+  const [stockError, setStockError] = useState<string | null>(null);
+  const totals = chargeTotals(bundle.spares, bundle.labour);
+
+  useEffect(() => {
+    if (!editable) return;
+    api
+      .stockOptions(bundle.card.branch_id)
+      .then(setStock)
+      .catch((e) => setStockError(errorText(e)));
+  }, [api, editable, bundle.card.branch_id, bundle.spares.length]);
+
+  const note =
+    bundle.card.status === 'open'
+      ? 'Spares and labour are entered by Accounts after the service advisor marks the job card completed.'
+      : bundle.card.status === 'closed'
+        ? 'The job card is closed; charges are read-only.'
+        : !access.canRecordCharges
+          ? 'Read-only: Accounts enter spares and labour.'
+          : null;
+
+  return (
+    <>
+      <section className="genie-card">
+        <div className="flex flex-wrap items-baseline gap-6">
+          <h3 className="genie-card-title">Charges</h3>
+          <span className="text-sm text-genie-text-secondary">
+            Spares <span className="font-medium text-genie-text">{formatMoney(totals.spares)}</span>
+          </span>
+          <span className="text-sm text-genie-text-secondary">
+            Labour <span className="font-medium text-genie-text">{formatMoney(totals.labour)}</span>
+          </span>
+          <span className="text-sm text-genie-text-secondary">
+            Total <span className="text-base font-semibold text-genie-text">{formatMoney(totals.total)}</span>
+          </span>
+        </div>
+        {note && <p className="text-xs text-genie-text-secondary">{note}</p>}
+        <ErrorBox message={stockError} />
+      </section>
+      {bundle.problems.length === 0 && (
+        <section className="genie-card">
+          <p className="text-sm text-genie-text-secondary">No problems on this job card.</p>
+        </section>
+      )}
+      {bundle.problems.map((p, i) => (
+        <ProblemCharges
+          key={p.id}
+          index={i}
+          problem={p}
+          bundle={bundle}
+          stock={stock}
+          editable={editable}
+          busy={busy}
+          run={run}
+          api={api}
+          subtotal={totals.byProblem.get(p.id)?.total ?? 0}
+        />
+      ))}
+    </>
+  );
+}
+
+function ProblemCharges({
+  index,
+  problem,
+  bundle,
+  stock,
+  editable,
+  busy,
+  run,
+  api,
+  subtotal,
+}: TabProps & { index: number; problem: Problem; stock: StockOption[]; subtotal: number }) {
+  const spares = bundle.spares.filter((s) => s.problem_id === problem.id);
+  const labour = bundle.labour.filter((l) => l.problem_id === problem.id);
+  const [stockKey, setStockKey] = useState('');
+  const [qty, setQty] = useState('1');
+  const [price, setPrice] = useState('');
+  const [labourText, setLabourText] = useState('');
+  const [hours, setHours] = useState('');
+  const [amount, setAmount] = useState('');
+  const option = stock.find((o) => `${o.item_id}|${o.location_id}` === stockKey);
+  const qtyNum = Math.floor(Number(qty));
+  const spareInvalid = !option ? 'Pick a spare.' : !(qtyNum > 0) ? 'Quantity must be at least 1.' : qtyNum > option.quantity ? `Only ${option.quantity} in stock.` : price !== '' && !(Number(price) >= 0) ? 'Enter a valid price.' : null;
+  const labourInvalid = !labourText.trim() ? 'Describe the labour.' : !(amount !== '' && Number(amount) >= 0) ? 'Enter the amount.' : hours !== '' && !(Number(hours) >= 0) ? 'Enter valid hours.' : null;
+
+  const addSpare = async () => {
+    if (!option || spareInvalid) return;
+    const ok = await run(() => api.addSpare(problem.id, option.item_id, option.location_id, qtyNum, price === '' ? null : Number(price)));
+    if (ok) {
+      setStockKey('');
+      setQty('1');
+      setPrice('');
+    }
+  };
+  const addLabour = async () => {
+    if (labourInvalid) return;
+    const ok = await run(() => api.addLabour(bundle.card.id, problem.id, { description: labourText.trim(), hours: hours === '' ? null : Number(hours), amount: Number(amount) }));
+    if (ok) {
+      setLabourText('');
+      setHours('');
+      setAmount('');
+    }
+  };
+
+  return (
+    <section className="genie-card">
+      <div className="flex flex-wrap items-baseline gap-3">
+        <h3 className="genie-card-title">
+          {index + 1}. {problem.description}
+        </h3>
+        <span className="ml-auto text-sm text-genie-text-secondary">
+          Subtotal <span className="font-medium text-genie-text">{formatMoney(subtotal)}</span>
+        </span>
+      </div>
+      {problem.diagnosis && <p className="text-sm text-genie-text-secondary">{problem.diagnosis}</p>}
+
+      <p className="text-sm font-medium text-genie-text">Spares</p>
+      {spares.length === 0 ? (
+        <p className="text-sm text-genie-text-secondary">No spares.</p>
+      ) : (
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr className="text-genie-text-secondary">
+              <th className="py-1 pr-4 font-medium">Item</th>
+              <th className="py-1 pr-4 text-right font-medium">Qty</th>
+              <th className="py-1 pr-4 text-right font-medium">Unit price</th>
+              <th className="py-1 pr-4 text-right font-medium">Amount</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {spares.map((s) => (
+              <tr key={s.id} className="border-t border-genie-border">
+                <td className="py-1 pr-4">
+                  {s.item_name ?? s.item_id}
+                  {s.item_code && <span className="ml-2 text-xs text-genie-text-secondary">{s.item_code}</span>}
+                </td>
+                <td className="py-1 pr-4 text-right tabular-nums">{s.quantity}</td>
+                <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(Number(s.unit_price))}</td>
+                <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(spareAmount(s))}</td>
+                <td className="py-1 text-right">
+                  {editable && (
+                    <LinkButton danger disabled={busy} onClick={() => window.confirm('Remove this spare? Its stock is put back.') && run(() => api.removeSpare(s.id))}>
+                      Remove
+                    </LinkButton>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {editable && (
+        <div className="flex flex-wrap items-end gap-4">
+          <Field label="Spare (from branch stock)" className="min-w-[280px] flex-1">
+            <select
+              className={field}
+              value={stockKey}
+              onChange={(e) => {
+                setStockKey(e.target.value);
+                const o = stock.find((x) => `${x.item_id}|${x.location_id}` === e.target.value);
+                setPrice(o?.selling_price != null ? String(o.selling_price) : '');
+              }}
+            >
+              <option value="">— Pick a spare —</option>
+              {stock.map((o) => (
+                <option key={`${o.item_id}|${o.location_id}`} value={`${o.item_id}|${o.location_id}`}>
+                  {o.item_name} ({o.item_code}) · {o.location_name} · {o.quantity} {o.unit} in stock
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Qty" className="basis-24">
+            <input className={field} type="number" min={1} step={1} value={qty} onChange={(e) => setQty(e.target.value)} />
+          </Field>
+          <Field label="Unit price" className="basis-32">
+            <input className={field} type="number" min={0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="Selling price" />
+          </Field>
+          <button type="button" className="genie-btn-secondary" disabled={busy || spareInvalid !== null} title={spareInvalid ?? ''} onClick={addSpare}>
+            Add spare
+          </button>
+        </div>
+      )}
+
+      <p className="text-sm font-medium text-genie-text">Labour</p>
+      {labour.length === 0 ? (
+        <p className="text-sm text-genie-text-secondary">No labour.</p>
+      ) : (
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr className="text-genie-text-secondary">
+              <th className="py-1 pr-4 font-medium">Work</th>
+              <th className="py-1 pr-4 text-right font-medium">Hours</th>
+              <th className="py-1 pr-4 text-right font-medium">Amount</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {labour.map((l) => (
+              <tr key={l.id} className="border-t border-genie-border">
+                <td className="py-1 pr-4">{l.description}</td>
+                <td className="py-1 pr-4 text-right tabular-nums">{l.hours ?? '—'}</td>
+                <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(Number(l.amount))}</td>
+                <td className="py-1 text-right">
+                  {editable && (
+                    <LinkButton danger disabled={busy} onClick={() => window.confirm('Delete this labour line?') && run(() => api.deleteLabour(l.id))}>
+                      Delete
+                    </LinkButton>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {editable && (
+        <div className="flex flex-wrap items-end gap-4">
+          <Field label="Labour" className="min-w-[280px] flex-1">
+            <input className={field} value={labourText} onChange={(e) => setLabourText(e.target.value)} placeholder="e.g. Battery pack rewiring" />
+          </Field>
+          <Field label="Hours" className="basis-24">
+            <input className={field} type="number" min={0} step="0.25" value={hours} onChange={(e) => setHours(e.target.value)} />
+          </Field>
+          <Field label="Amount" className="basis-32">
+            <input className={field} type="number" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          </Field>
+          <button type="button" className="genie-btn-secondary" disabled={busy || labourInvalid !== null} title={labourInvalid ?? ''} onClick={addLabour}>
+            Add labour
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}

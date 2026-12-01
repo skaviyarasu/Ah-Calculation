@@ -23,6 +23,10 @@ export const ROLE_METADATA = {
     label: 'Accountant',
     description: 'Manages day-to-day accounting functions such as contacts, sales, purchases, banking, and statutory compliance.'
   },
+  service_advisor: {
+    label: 'Service Advisor',
+    description: 'Creates vehicle service job cards and records problems, stages, time taken and technicians.'
+  },
   operator: {
     label: 'Operator',
     description: 'Processes cell grading reports with the grouping rules published by an administrator.'
@@ -131,6 +135,34 @@ export const PERMISSION_MATRIX = [
           others: [
             makeEntry('process_grading_reports', 'cell_grouping', 'Process grading reports', 'Upload grading-machine reports and group cells with the published rules.')
           ]
+        }
+      }
+    ]
+  },
+  {
+    module: 'Vehicle Service',
+    description: 'Workshop job cards: stages, time taken, technicians, spares and labour.',
+    rows: [
+      {
+        key: 'vehicle_service_job_cards',
+        label: 'Job Cards',
+        actions: {
+          view: [makeEntry('view_job_cards', 'vehicle_service', 'View job cards', 'See job cards, their stages, time taken and charges.')],
+          create: [makeEntry('manage_job_cards', 'vehicle_service', 'Manage job cards', 'Create job cards and record problems, stages and technicians while open.')]
+        }
+      },
+      {
+        key: 'vehicle_service_charges',
+        label: 'Spares & Labour',
+        actions: {
+          others: [makeEntry('record_job_charges', 'vehicle_service', 'Record job charges', 'Record spares (reduces stock) and labour on completed job cards, and close them.')]
+        }
+      },
+      {
+        key: 'vehicle_service_setup',
+        label: 'Service Set-up',
+        actions: {
+          others: [makeEntry('manage_service_setup', 'vehicle_service', 'Manage service set-up', 'Maintain the service stages and the technician list.')]
         }
       }
     ]

@@ -97,6 +97,28 @@ Stores individual cell capacity (mAh) and voltage (V) measurements for each seri
 
 > **Tip:** The Admin Panel now exposes these permissions in a Zoho-style matrix so administrators can tailor access per role.
 
+### Vehicle Service *(added via `26_vehicle_service.sql`)*
+Role `service_advisor`; permissions on resource `vehicle_service`:
+
+| Permission | Roles | Allows |
+|---|---|---|
+| `view_job_cards` | admin, service_advisor, accountant | Read job cards and everything on them |
+| `manage_job_cards` | admin, service_advisor | Create job cards; edit details, problems and stage logs while **open**; mark completed |
+| `record_job_charges` | admin, accountant | Spares and labour while **completed**; close |
+| `manage_service_setup` | admin | Stage list and technician list |
+
+| Table | Holds |
+|---|---|
+| `service_stages` | Admin-editable stage list (name, sort_order, active) |
+| `service_technicians` | Technicians (no login) |
+| `job_cards` | One per vehicle visit; `job_card_no` JC-YYYY-0001; status open → completed → closed; never deleted |
+| `job_card_problems` | Problems reported, diagnosis, technician, result |
+| `job_card_stage_logs` | Stage, technician, optional problem, started/ended, `minutes` (generated) |
+| `job_card_spares` | Spares per problem; written only by `add_job_card_spare` / `remove_job_card_spare`, which post `inventory_transactions` (`reference_type = 'job_card'`) |
+| `job_card_labour` | Labour lines per problem |
+
+RPCs: `complete_job_card`, `close_job_card`, `reopen_job_card` (admin, one step back), `add_job_card_spare`, `remove_job_card_spare`, `vehicle_service_can`.
+
 ## 📊 Indexes
 
 1. **`battery_optimization_jobs_user_id_idx`** - User job queries
