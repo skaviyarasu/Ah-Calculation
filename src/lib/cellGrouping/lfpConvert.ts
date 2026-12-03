@@ -433,9 +433,14 @@ export function channelBase(cellId: string): string | null {
   return m ? m[1] : null;
 }
 
-/** What a step's samples do, from the current: charge (> 0), discharge (< 0), rest (about 0). */
+/**
+ * What a step's samples do: rest when no capacity is counted (an Idle step can still show the
+ * previous step's current in its first row), otherwise charge or discharge by the sign of the
+ * strongest current. Not the median: a top-up of an already-full cell can be a few rows, most at 0 mA.
+ */
 function kindOf(samples: Sample[], c: LfpConstants = LFP_CONSTANTS): StepKind {
-  const i = median(samples.map((s) => s.i));
+  if (maxQ(samples) <= 0) return 'rest';
+  const i = samples.reduce((m, s) => (Math.abs(s.i) > Math.abs(m) ? s.i : m), 0);
   return i > c.idleCurrent ? 'charge' : i < -c.idleCurrent ? 'discharge' : 'rest';
 }
 
