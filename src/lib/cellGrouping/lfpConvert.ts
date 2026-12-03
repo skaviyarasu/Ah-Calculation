@@ -433,11 +433,19 @@ export function channelBase(cellId: string): string | null {
   return m ? m[1] : null;
 }
 
+/** What a step's samples do, from the current: charge (> 0), discharge (< 0), rest (about 0). */
+function kindOf(samples: Sample[], c: LfpConstants = LFP_CONSTANTS): StepKind {
+  const i = median(samples.map((s) => s.i));
+  return i > c.idleCurrent ? 'charge' : i < -c.idleCurrent ? 'discharge' : 'rest';
+}
+
 /**
  * One test split over several files by a power cut, joined in recorded order (by start time).
  * The power-off gap is left out of the time line. When a part resumes the step the previous part
  * stopped in, the tester counts that step's capacity from 0 again, so the capacity reached before
- * the cut is added to the resumed samples of that step. Parts without data rows are ignored.
+ * the cut is added to the resumed samples of that step. A part whose step numbers start again (the
+ * tester restarted with a shorter program, e.g. charge-only to finish an interrupted step 5 charge) is
+ * renumbered from the interrupted step when its step kinds match. Parts without data rows are ignored.
  */
 export function mergeParts(parts: Array<{ fileName: string; parsed: ParsedReport; table?: TableCell[][] }>): {
   parsed: ParsedReport;
@@ -453,12 +461,23 @@ export function mergeParts(parts: Array<{ fileName: string; parsed: ParsedReport
   for (let p = 1; p < ordered.length; p++) {
     const part = ordered[p];
     const prev = samples[samples.length - 1];
-    const next = part.parsed.samples;
+    let next = part.parsed.samples;
     if (next[0].step < prev.step) {
-      return {
-        parsed: { ...ordered[0].parsed, samples },
-        error: `Part ${part.fileName} starts at step ${next[0].step}, but an earlier part already reached step ${prev.step}`,
-      };
+      // The tester was restarted with a shorter program (e.g. a charge-only program to finish an
+      // interrupted step 5 charge, or a discharge-only one after a cut in step 3), so its step
+      // numbers start again from 1. When every step of the part does what the step it lands on
+      // (counted from the interrupted step) does — charge, rest or discharge, read from the current —
+      // it is the rest of the test: renumber it. Otherwise (e.g. a whole test run again) it cannot be merged.
+      const shift = prev.step - next[0].step;
+      const steps = [...new Set(next.map((s) => s.step))];
+      const continues = steps.every((n) => STEP_KINDS[n + shift] !== undefined && STEP_KINDS[n + shift] === kindOf(next.filter((s) => s.step === n)));
+      if (!continues) {
+        return {
+          parsed: { ...ordered[0].parsed, samples },
+          error: `Part ${part.fileName} starts at step ${next[0].step}, but an earlier part already reached step ${prev.step}`,
+        };
+      }
+      next = next.map((s) => ({ ...s, step: s.step + shift }));
     }
     let offset = 0;
     if (next[0].step === prev.step && next[0].q < prev.q) {
@@ -479,8 +498,9 @@ export function mergeParts(parts: Array<{ fileName: string; parsed: ParsedReport
 
 /**
  * The merged raw file in the per-cell layout of the first part: one row per merged sample with the
- * part's original values, except Capacity(mAh) (added up across the cut) and Time (continuous, the
- * power-off gap removed), so converting this file alone gives the same row as the merged parts.
+ * part's original values, except Capacity(mAh) (added up across the cut), Time (continuous, the
+ * power-off gap removed) and Current Step (renumbered when a part's step numbers started again),
+ * so converting this file alone gives the same row as the merged parts.
  * Two columns are added: "Original Time" (as recorded) and "Source File" (the part it came from).
  */
 function mergedTable(
@@ -499,6 +519,7 @@ function mergedTable(
     return idx >= 0 ? idx : c;
   }));
   const qi = columnIndex(header, ['Capacity(mAh)'], 2);
+  const si = columnIndex(header, ['Current Step', 'Step'], 4);
   const ti = columnIndex(header, ['Time', 'Date Time', 'DateTime'], 7);
   const firstTime = parts[0].table[parts[0].parsed.rows![0]][maps[0][ti]];
   const kind = firstTime instanceof Date ? 'date' : typeof firstTime === 'number' ? 'number' : 'text';
@@ -511,6 +532,8 @@ function mergedTable(
     const row: TableCell[] = maps[part].map((c) => src[c] ?? null);
     const at = start + s.t;
     row[qi] = s.q;
+    // a part whose step numbers restarted is written with the renumbered step
+    if (toNumber(row[si]) !== s.step) row[si] = typeof row[si] === 'number' ? s.step : String(s.step);
     row[ti] = kind === 'number' ? at / 86400 : timeText(at, kind);
     row.push(original(src[maps[part][ti]]), parts[part].fileName);
     out.push(row);
