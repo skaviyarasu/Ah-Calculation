@@ -534,6 +534,26 @@ describe('tests split by a power cut', () => {
       expect(b.reports[0].error).toBeNull();
       expect(named(0, b)['5Capacity(mAh)']).toBe(String(13967 + 1263));
     });
+
+    // the recorded 0-8-2 files: _1 is the whole test, _2 the charge-only top-up of an already-full cell (4 rows)
+    const real2 = ['0-8-2_1.xlsx', '0-8-2_2.xlsx'].map((f) => `${dir}/${f}`);
+    it.skipIf(!dir || !real2.every((f) => existsSync(f)))('converts the recorded 0-8-2 files (whole test, then a 15 mAh top-up as step 1)', () => {
+      const b = convertBatch(readReportInputs(real2.map((f) => ({ name: f.split('/').pop()!, data: new Uint8Array(readFileSync(f)) }))));
+      expect(b.reports[0].error).toBeNull();
+      expect(named(0, b)['5Capacity(mAh)']).toBe(String(15171 + 15));
+    });
+
+    it('a top-up of a few rows, most at 0 mA, after a finished step 5 is still a charge', () => {
+      const t = full.at(-1)![TIME];
+      const row = (i: number, q: number, s: number) => ['3600', String(i), String(q), '0:0:0', '1', '0', 'CC&CV Charge', shift(t, 7200 + s)];
+      const topUp = [HEADER, row(0, 0, 0), row(5531, 7, 11), row(0, 15, 19), row(0, 15, 20)];
+      const b = convertBatch([
+        { fileName: '0-8-2_1.csv', table: full },
+        { fileName: '0-8-2_2.csv', table: topUp },
+      ]);
+      expect(b.reports[0].error).toBeNull();
+      expect(named(0, b)['5Capacity(mAh)']).toBe(String(Number(named(0, unsplit)['5Capacity(mAh)']) + 15));
+    });
   });
 
   it('names the part that cannot be read', () => {
