@@ -2,7 +2,44 @@
 
 This directory contains all database schema files for the AH Balancer application.
 
-## 📁 Files
+## Atlas (from KAN-78, Dec 2026)
+
+The `public` schema is managed with [Atlas](https://atlasgo.io) (versioned workflow). Run every
+`atlas` command from this directory. Supabase's own schemas (`auth`, `storage`, ...) are not managed.
+
+| Path | What it is |
+|------|------------|
+| `atlas.hcl` | Atlas project: env `local`, dev database `postgres:17` with `dev-baseline.sql` |
+| `schema/` | **The desired state.** One SQL file per table, view, function, trigger, policy; `schema/main.sql` imports them |
+| `migrations/` | Versioned migrations. `20261207113121_baseline.sql` = the schema as built by `01`–`25` |
+| `dev-baseline.sql` | Stubs of the Supabase objects the schema uses (roles, `auth.users`, `auth.uid()`, pgcrypto), for Atlas's sandbox only |
+| `seed.sql` | Seed rows (roles, permissions, default organization/branch) for a **new** local database |
+| `storage-setup.sql` | The `cell-grouping-runs` bucket and its 3 `storage.objects` policies (Supabase owns `storage`) |
+
+Atlas needs Docker running and `atlas login` (org `duriyam-motors`).
+
+**Changing the schema**
+
+1. Edit or add files in `schema/`. A new file needs an `-- atlas:import <path>` line in the block at the top of `schema/main.sql`.
+2. `atlas migrate diff --env local <short_name>` writes the next migration file. Review it.
+3. `atlas migrate lint --env local --latest 1`, then open a PR with both the `schema/` change and the migration.
+4. Never edit a migration that has been applied. After editing an unapplied one: `atlas migrate hash --env local`.
+
+**New local database** (with `supabase start`, `LOCAL_DATABASE_URL` set to its database URL):
+
+```bash
+supabase db reset                       # empty local database
+atlas migrate apply --env local         # schema
+psql "$LOCAL_DATABASE_URL" -f seed.sql  # seed rows
+psql "$LOCAL_DATABASE_URL" -f storage-setup.sql
+```
+
+The hosted Supabase project is still updated by hand until Atlas deployments are set up (epic KAN-77).
+The numbered files `01_`–`25_` below are **history only**: do not add new numbered files, and do not
+run them on a new database (`11_` fails on an empty database because `estimates` references
+`invoices` before it is created; the baseline migration has the right order).
+
+## 📁 Files (history, before Atlas)
 
 - **`01_battery_optimization_schema.sql`** - Complete database schema (tables, indexes, policies, triggers)
 - **`02_add_serial_number_migration.sql`** - Migration to add serial_number column to existing databases
