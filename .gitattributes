@@ -1,0 +1,8 @@
+# Atlas: store these byte-for-byte, with no line-ending conversion.
+# atlas.sum is a checksum of the exact bytes of each migration file, and some
+# function bodies in the live database contain \r (written on Windows), which
+# the exported schema must keep to match it.
+database/schema/** -text
+database/migrations/** -text
+database/*.sql text eol=lf
+database/*.hcl text eol=lf
