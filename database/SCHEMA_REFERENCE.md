@@ -97,7 +97,7 @@ Stores individual cell capacity (mAh) and voltage (V) measurements for each seri
 
 > **Tip:** The Admin Panel now exposes these permissions in a Zoho-style matrix so administrators can tailor access per role.
 
-### Vehicle Service *(Atlas migrations `20261209092601_vehicle_service.sql` KAN-58/82, `20261209093040_job_card_inspection.sql` KAN-81, `20261209110000_service_types.sql` KAN-84)*
+### Vehicle Service *(Atlas migrations `20261209092601_vehicle_service.sql` KAN-58/82, `20261209093040_job_card_inspection.sql` KAN-81, `20261209110000_service_types.sql` KAN-84, `20261209120000_vehicle_unit_register.sql` KAN-85)*
 Role `service_advisor`; permissions on resource `vehicle_service`:
 
 | Permission | Roles | Allows |
@@ -109,12 +109,15 @@ Role `service_advisor`; permissions on resource `vehicle_service`:
 
 | Table | Holds |
 |---|---|
-| `vs_service_types` | Vehicle service (VS), Electronics service (ES), Battery service (BS): number prefix `code`, `phases` used (ordered subset of inspection → in_service), `needs_vehicle` / `needs_serial`, active |
+| `vs_service_types` | Vehicle service (VS), Electronics service (ES), Battery service (BS): number prefix `code`, `phases` used (ordered subset of inspection → in_service), `needs_vehicle` (a vehicle) / `needs_serial` (a unit), active |
 | `vs_service_type_counters` | Last job card number per service type and year (written only by the insert trigger; no policies) |
 | `vs_stages` | Admin-editable stage list per service type (name unique within the type, sort_order, active) |
 | `vs_technicians` | Technicians (no login); `vs_technician_service_types` says which service types each works on |
 | `vs_problem_types` / `vs_checklist_items` | Problem catalog per service type with checklists; checklist items with `problem_type_id` NULL and `service_type_id` set are that type's general checklist |
-| `vs_job_cards` | One per visit; `service_type_id` (fixed once created); `job_card_no` per type and year, e.g. VS-2026-0001 (older cards keep JC-…); `vehicle_reg_no` required when the type needs a vehicle, `unit_serial_no` / `unit_description` when it needs a serial; `phase` within the type's phases; status open → completed → closed; never deleted |
+| `vs_vehicles` | Vehicle register: `registration_type` registered (RTO `reg_no`) or unregistered (`chassis_no` only); numbers stored upper case without spaces or dashes, each unique; make / model |
+| `vs_units` | Unit register (battery pack, controller, charger, motor, other): `tag_no` on our QR sticker, never changes — app-generated `U-000001` or the number of a pre-printed sticker; optional `manufacturer_serial`; `vehicle_id` it came from; `label_printed_at` (null = app sticker not printed yet; pre-printed tags count as printed) |
+| `vs_unit_tag_counter` | Last app-generated tag number (one row, no policies; written by the `vs_units` trigger, skipping numbers taken by pre-printed tags) |
+| `vs_job_cards` | One per visit; `service_type_id` (fixed once created); `job_card_no` per type and year, e.g. VS-2026-0001 (older cards keep JC-…); `vehicle_id` required when the type needs a vehicle, `unit_id` when it needs a unit; `phase` within the type's phases; status open → completed → closed; never deleted |
 | `vs_job_card_problems` | Problems reported, diagnosis, technician, result |
 | `vs_job_card_stage_logs` | Stage, technician, optional problem, started/ended, `minutes` (generated) |
 | `vs_job_card_spares` | Spares per problem; written only by `vs_add_job_card_spare` / `vs_remove_job_card_spare`, which post `inventory_transactions` (`reference_type = 'job_card'`) |

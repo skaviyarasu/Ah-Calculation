@@ -19,5 +19,9 @@ CREATE TABLE "vs_service_types" (
 CREATE UNIQUE INDEX "vs_service_types_name_idx" ON "vs_service_types" ((lower(name)));
 -- set comment to table: "vs_service_types"
 COMMENT ON TABLE "vs_service_types" IS 'Kinds of job card (vehicle / electronics / battery service): number prefix, phases used, what identifies the item.';
+-- set comment to column: "needs_vehicle" on table: "vs_service_types"
+COMMENT ON COLUMN "vs_service_types"."needs_vehicle" IS 'The job card needs a vehicle (vs_vehicles).';
+-- set comment to column: "needs_serial" on table: "vs_service_types"
+COMMENT ON COLUMN "vs_service_types"."needs_serial" IS 'The job card needs a unit (vs_units, identified by its sticker tag).';
 -- enable row-level security for "vs_service_types" table
 ALTER TABLE "vs_service_types" ENABLE ROW LEVEL SECURITY;

@@ -1,7 +1,8 @@
-h1:/GhR12ltq2/dx044elPH0hOKEEJ8HsL21jf+/XmomCU=
+h1:sAZvuUJ8vFiSAtuhNmzYslMBBlzXm5ZL/E8w8jTh8M8=
 20261207113121_baseline.sql h1:4MPvfJVF34sxPbj3B5957a5EBvwDEpdtRRNfJRJCMS4=
 20261209082929_function_privileges.sql h1:t8c5i3m83bm+o3wn6BkXYhjtXIDoHkA8pLrNyyLjMF8=
 20261209092601_vehicle_service.sql h1:fKc/qzeBJIRWBGAk35bL1tE+qkIu2R8Wr6MXP7Mn3R0=
 20261209093040_job_card_inspection.sql h1:+gv2dyoYFDlYG4gHz9QWtccU0BswkQKLuXt7PSxwPOY=
 20261209094711_inventory_purchase_order_names.sql h1:7KTFKAQamKywG90AhuQIR1amVhy/xMHzi19dwZPP9W4=
 20261209110000_service_types.sql h1:Wuas7mvUpINOcQO1m8HTTaWxlLRlyOpjjltBlVq2U2U=
+20261209120000_vehicle_unit_register.sql h1:WE4ss5vjovnPTwtZ17x9rkeyHhSG/NdyPi3VHL5AIyw=

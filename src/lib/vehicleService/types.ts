@@ -7,6 +7,38 @@ export type JobCardPhase = 'inspection' | 'quotation' | 'planning' | 'scheduled'
 export type ProblemSource = 'customer' | 'inspection';
 export type CheckResult = 'ok' | 'not_ok' | 'na';
 
+export type RegistrationType = 'registered' | 'unregistered';
+export type UnitKind = 'battery_pack' | 'controller' | 'charger' | 'motor' | 'other';
+
+/** A vehicle: registered (RTO number) or unregistered (chassis number). Numbers are stored normalised. */
+export interface Vehicle {
+  id: string;
+  registration_type: RegistrationType;
+  reg_no: string | null;
+  chassis_no: string | null;
+  make_model: string | null;
+  notes: string | null;
+}
+
+/** A serviced unit (battery pack, controller, ...) identified by our sticker tag. */
+export interface Unit {
+  id: string;
+  /** U-000001 (app) or the number of a pre-printed sticker. Never changes. */
+  tag_no: string;
+  kind: UnitKind;
+  manufacturer_serial: string | null;
+  description: string | null;
+  /** The vehicle it came from, if any. */
+  vehicle_id: string | null;
+  notes: string | null;
+  /** null = the app-generated sticker has not been printed yet. */
+  label_printed_at: string | null;
+}
+
+/** Fields for a new vehicle or unit (the database fills in the rest). */
+export type VehicleDraft = Pick<Vehicle, 'registration_type' | 'reg_no' | 'chassis_no' | 'make_model'>;
+export type UnitDraft = Pick<Unit, 'kind' | 'manufacturer_serial' | 'description'> & { tag_no?: string | null; vehicle_id?: string | null };
+
 /** Kind of job card: vehicle / electronics / battery service (vs_service_types). */
 export interface ServiceType {
   id: string;
@@ -17,7 +49,7 @@ export interface ServiceType {
   phases: JobCardPhase[];
   /** The job card needs a vehicle registration number. */
   needs_vehicle: boolean;
-  /** The job card needs the serial number of the unit (battery pack, controller, ...). */
+  /** The job card needs a unit (vs_units, identified by its sticker tag). */
   needs_serial: boolean;
   sort_order: number;
   active: boolean;
@@ -86,12 +118,12 @@ export interface JobCard {
   customer_contact_id: string | null;
   customer_name: string;
   customer_phone: string | null;
-  vehicle_reg_no: string | null;
-  vehicle_make_model: string | null;
+  vehicle_id: string | null;
+  unit_id: string | null;
+  /** Embedded from vs_vehicles / vs_units by listJobCards and getJobCard. */
+  vehicle?: Vehicle | null;
+  unit?: Unit | null;
   odometer_km: number | null;
-  /** Unit serviced on electronics / battery job cards. */
-  unit_serial_no: string | null;
-  unit_description: string | null;
   received_at: string;
   /** Delivery promised when the vehicle came in. */
   expected_delivery_at: string | null;
@@ -112,15 +144,11 @@ export type JobCardInput = Pick<
   JobCard,
   | 'customer_name'
   | 'customer_phone'
-  | 'vehicle_reg_no'
-  | 'vehicle_make_model'
   | 'odometer_km'
-  | 'unit_serial_no'
-  | 'unit_description'
   | 'received_at'
   | 'expected_delivery_at'
   | 'notes'
-> & { branch_id?: string | null; service_type_id?: string };
+> & { branch_id?: string | null; service_type_id?: string; vehicle_id?: string | null; unit_id?: string | null };
 
 export interface Problem {
   id: string;
@@ -241,6 +269,17 @@ export interface VehicleServiceApi {
   removeSpare(id: string): Promise<void>;
   addLabour(jobCardId: string, problemId: string, labour: Pick<Labour, 'description' | 'hours' | 'amount'>): Promise<void>;
   deleteLabour(id: string): Promise<void>;
+
+  /** The vehicle with this registration (registered) or chassis (unregistered) number, if any. */
+  findVehicle(type: RegistrationType, number: string): Promise<Vehicle | null>;
+  saveVehicle(vehicle: Partial<Vehicle> & VehicleDraft): Promise<Vehicle>;
+  /** Units whose tag is this, or whose manufacturer serial contains it. */
+  findUnits(term: string): Promise<Unit[]>;
+  getUnitByTag(tag: string): Promise<Unit | null>;
+  saveUnit(unit: Partial<Omit<Unit, 'tag_no'>> & UnitDraft): Promise<Unit>;
+  markStickerPrinted(unitId: string): Promise<void>;
+  /** Job cards of a vehicle or a unit, newest first. */
+  jobCardsFor(filter: { vehicleId?: string; unitId?: string }): Promise<JobCard[]>;
 
   listServiceTypes(includeInactive?: boolean): Promise<ServiceType[]>;
   saveServiceType(type: Partial<ServiceType> & { name: string }): Promise<void>;

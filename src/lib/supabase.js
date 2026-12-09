@@ -2391,6 +2391,9 @@ const vsCheck = ({ error }) => {
   if (error) throw error
 }
 
+// Job cards with their vehicle and unit (vs_vehicles / vs_units, KAN-85).
+const VS_CARD_SELECT = '*, vehicle:vs_vehicles!vs_job_cards_vehicle_id_fkey(*), unit:vs_units!vs_job_cards_unit_id_fkey(*)'
+
 export const vehicleService = {
   /** Which vehicle service actions the signed-in user may take (checks all their roles). */
   async getAccess() {
@@ -2412,14 +2415,27 @@ export const vehicleService = {
   },
 
   async listJobCards({ status, serviceTypeId, search, from, to } = {}) {
-    let query = supabase.from('vs_job_cards').select('*').order('received_at', { ascending: false }).limit(500)
+    let query = supabase.from('vs_job_cards').select(VS_CARD_SELECT).order('received_at', { ascending: false }).limit(500)
     if (status) query = query.eq('status', status)
     if (serviceTypeId) query = query.eq('service_type_id', serviceTypeId)
     if (from) query = query.gte('received_at', from)
     if (to) query = query.lte('received_at', `${to}T23:59:59.999Z`)
     const term = search?.trim().replace(/[%,()]/g, ' ')
     if (term) {
-      query = query.or(`job_card_no.ilike.%${term}%,vehicle_reg_no.ilike.%${term}%,unit_serial_no.ilike.%${term}%,customer_name.ilike.%${term}%,customer_phone.ilike.%${term}%`)
+      // Vehicles (reg / chassis no.) and units (tag / manufacturer serial) matching the term.
+      const number = term.toUpperCase().replace(/[^A-Z0-9]/g, '')
+      const [vehicles, units] = await Promise.all([
+        number
+          ? supabase.from('vs_vehicles').select('id').or(`reg_no.ilike.%${number}%,chassis_no.ilike.%${number}%`).limit(200)
+          : Promise.resolve({ data: [] }),
+        supabase.from('vs_units').select('id').or(`tag_no.ilike.%${term}%,manufacturer_serial.ilike.%${term}%`).limit(200)
+      ])
+      if (vehicles.error) throw vehicles.error
+      if (units.error) throw units.error
+      const parts = [`job_card_no.ilike.%${term}%`, `customer_name.ilike.%${term}%`, `customer_phone.ilike.%${term}%`]
+      if (vehicles.data.length) parts.push(`vehicle_id.in.(${vehicles.data.map((v) => v.id).join(',')})`)
+      if (units.data.length) parts.push(`unit_id.in.(${units.data.map((u) => u.id).join(',')})`)
+      query = query.or(parts.join(','))
     }
     const { data, error } = await query
     if (error) throw error
@@ -2428,7 +2444,7 @@ export const vehicleService = {
 
   async getJobCard(id) {
     const [card, revisions, problems, checks, stageLogs, spares, labour] = await Promise.all([
-      supabase.from('vs_job_cards').select('*').eq('id', id).single(),
+      supabase.from('vs_job_cards').select(VS_CARD_SELECT).eq('id', id).single(),
       supabase.from('vs_job_card_delivery_revisions').select('*').eq('job_card_id', id).order('revised_at'),
       supabase.from('vs_job_card_problems').select('*').eq('job_card_id', id).order('sort_order').order('created_at'),
       supabase.from('vs_job_card_checks').select('*').eq('job_card_id', id).order('sort_order').order('created_at'),
@@ -2578,6 +2594,70 @@ export const vehicleService = {
 
   async deleteLabour(id) {
     vsCheck(await supabase.from('vs_job_card_labour').delete().eq('id', id))
+  },
+
+  // Vehicle and unit register (KAN-85)
+  async findVehicle(type, number) {
+    const value = (number || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+    if (!value) return null
+    const { data, error } = await supabase
+      .from('vs_vehicles')
+      .select('*')
+      .eq(type === 'registered' ? 'reg_no' : 'chassis_no', value)
+      .maybeSingle()
+    if (error) throw error
+    return data
+  },
+
+  async saveVehicle({ id, ...vehicle }) {
+    const { data, error } = id
+      ? await supabase.from('vs_vehicles').update(vehicle).eq('id', id).select().single()
+      : await supabase.from('vs_vehicles').insert([vehicle]).select().single()
+    if (error) throw error
+    return data
+  },
+
+  async findUnits(term) {
+    const value = (term || '').trim().replace(/[%,()]/g, ' ')
+    if (!value) return []
+    const tag = value.replace(/\s+/g, '').toUpperCase()
+    const { data, error } = await supabase
+      .from('vs_units')
+      .select('*')
+      .or(`tag_no.eq.${tag},manufacturer_serial.ilike.%${value}%`)
+      .order('created_at', { ascending: false })
+      .limit(20)
+    if (error) throw error
+    return data || []
+  },
+
+  async getUnitByTag(tag) {
+    const value = (tag || '').trim().replace(/\s+/g, '').toUpperCase()
+    if (!value) return null
+    const { data, error } = await supabase.from('vs_units').select('*').eq('tag_no', value).maybeSingle()
+    if (error) throw error
+    return data
+  },
+
+  async saveUnit({ id, ...unit }) {
+    const { data, error } = id
+      ? await supabase.from('vs_units').update(unit).eq('id', id).select().single()
+      : await supabase.from('vs_units').insert([unit]).select().single()
+    if (error) throw error
+    return data
+  },
+
+  async markStickerPrinted(unitId) {
+    vsCheck(await supabase.from('vs_units').update({ label_printed_at: new Date().toISOString() }).eq('id', unitId))
+  },
+
+  async jobCardsFor({ vehicleId, unitId }) {
+    let query = supabase.from('vs_job_cards').select(VS_CARD_SELECT).order('received_at', { ascending: false }).limit(100)
+    if (vehicleId) query = query.eq('vehicle_id', vehicleId)
+    if (unitId) query = query.eq('unit_id', unitId)
+    const { data, error } = await query
+    if (error) throw error
+    return data || []
   },
 
   async listServiceTypes(includeInactive = false) {

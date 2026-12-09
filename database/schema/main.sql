@@ -151,6 +151,8 @@
 -- atlas:import tables/vs_checklist_items.sql
 -- atlas:import policies/checklist_items_managed.sql
 -- atlas:import policies/checklist_items_readable.sql
+-- atlas:import tables/vs_vehicles.sql
+-- atlas:import tables/vs_units.sql
 -- atlas:import tables/vs_job_cards.sql
 -- atlas:import functions/vs_job_card_status.sql
 -- atlas:import tables/vs_technicians.sql
@@ -185,6 +187,12 @@
 -- atlas:import policies/technician_service_types_readable.sql
 -- atlas:import policies/technicians_managed.sql
 -- atlas:import policies/technicians_readable.sql
+-- atlas:import policies/units_added.sql
+-- atlas:import policies/units_edited.sql
+-- atlas:import policies/units_readable.sql
+-- atlas:import policies/vehicles_added.sql
+-- atlas:import policies/vehicles_edited.sql
+-- atlas:import policies/vehicles_readable.sql
 -- atlas:import functions/update_bank_account_balance.sql
 -- atlas:import triggers/bank_transactions_trigger_update_bank_account_balance.sql
 -- atlas:import functions/update_updated_at_column.sql
@@ -243,6 +251,12 @@
 -- atlas:import triggers/vs_service_types_vs_service_types_before_write.sql
 -- atlas:import functions/vs_service_types_after_update.sql
 -- atlas:import triggers/vs_service_types_vs_service_types_after_update.sql
+-- atlas:import tables/vs_unit_tag_counter.sql
+-- atlas:import functions/vs_units_before_write.sql
+-- atlas:import triggers/vs_units_vs_units_before_write.sql
+-- atlas:import functions/vs_normalize_number.sql
+-- atlas:import functions/vs_vehicles_before_write.sql
+-- atlas:import triggers/vs_vehicles_vs_vehicles_before_write.sql
 -- atlas:import functions/admin_get_all_users.sql
 -- atlas:import functions/allocate_cost_layers_on_sale.sql
 -- atlas:import functions/cell_grouping_device_approval_on.sql
