@@ -28,7 +28,8 @@ Atlas needs Docker running and `atlas login` (org `duriyam-motors`).
    never writes them. A new function that signed-out users must not call needs, in its migration:
    `REVOKE EXECUTE ON FUNCTION ... FROM PUBLIC, anon;` and `GRANT EXECUTE ... TO authenticated, service_role;`
    (see `migrations/20261209082929_function_privileges.sql`), then `atlas migrate hash --env local`.
-   Seed rows (roles, permissions) go in the migration too, and in `seed.sql`.
+   Rows every database needs (roles, permissions, default lists) are `INSERT ... ON CONFLICT DO NOTHING`
+   in the migration that adds the feature; `seed.sql` is only for a new local database.
 
 **New local database** (with `supabase start`, `LOCAL_DATABASE_URL` set to its database URL):
 
