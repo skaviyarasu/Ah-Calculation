@@ -8,4 +8,10 @@ C2R2,BB,C2 14950 - 15099.99,R2 4.51 - 5.5,
 C3R1,CA,C3 15100 - 15249.99,R1 0 - 4.5,
 C3R2,CB,C3 15100 - 15249.99,R2 4.51 - 5.5,
 (none; was NA),CC,C3 15100 - 15249.99,R3 5.51 - 6.5,new band R3
+(none; was NA),ZA,C0 14600 - 14799.99,R1 0 - 4.5,new band C0 (KAN-79)
+(none; was NA),ZB,C0 14600 - 14799.99,R2 4.51 - 5.5,new band C0 (KAN-79)
+(none; was NA),ZC,C0 14600 - 14799.99,R3 5.51 - 6.5,new band C0 (KAN-79)
+(none; was NA),YA,C-1 14400 - 14599.99,R1 0 - 4.5,new band C-1 (KAN-79)
+(none; was NA),YB,C-1 14400 - 14599.99,R2 4.51 - 5.5,new band C-1 (KAN-79)
+(none; was NA),YC,C-1 14400 - 14599.99,R3 5.51 - 6.5,new band C-1 (KAN-79)
 NA,NA,-,-,not graded: incomplete / not converted test or outside every band
