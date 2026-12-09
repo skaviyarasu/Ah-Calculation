@@ -1,0 +1,7 @@
+{
+  "workflow": "versioned",
+  "units": [
+    { "name": "app", "dir": "database", "repo": "app", "schemas": ["public"], "pilot": true }
+  ],
+  "deploy": { "target": "supabase", "jira_epic": "KAN-77" }
+}
