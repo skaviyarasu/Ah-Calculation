@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { ServiceStage, Technician, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
+import type { ChecklistItem, ProblemType, ServiceStage, Technician, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
 import { ErrorBox, Field, LinkButton, errorText, field } from './ui.tsx';
 
 export interface ServiceSetupProps {
@@ -8,10 +8,14 @@ export interface ServiceSetupProps {
   branchId: string | null;
 }
 
-/** Admin: the stage list (order, names, active) and the technician list. */
+/** Admin: the stage list (order, names, active), the problem catalog with checklists, the general checklist and the technician list. */
 export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
   const [stages, setStages] = useState<ServiceStage[]>([]);
   const [technicians, setTechnicians] = useState<Technician[]>([]);
+  const [types, setTypes] = useState<ProblemType[]>([]);
+  const [items, setItems] = useState<ChecklistItem[]>([]);
+  const [openType, setOpenType] = useState<string | null>(null);
+  const [newType, setNewType] = useState({ name: '', hours: '' });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [newStage, setNewStage] = useState('');
@@ -19,9 +23,11 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
 
   const load = useCallback(async () => {
     try {
-      const [s, t] = await Promise.all([api.listStages(true), api.listTechnicians(true)]);
+      const [s, t, pt, ci] = await Promise.all([api.listStages(true), api.listTechnicians(true), api.listProblemTypes(true), api.listChecklistItems(true)]);
       setStages(s);
       setTechnicians(t);
+      setTypes(pt);
+      setItems(ci);
     } catch (e) {
       setError(errorText(e));
     }
@@ -115,6 +121,86 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
       </section>
 
       <section className="genie-card">
+        <h3 className="genie-card-title">Problem types</h3>
+        <p className="text-xs text-genie-text-secondary">
+          The service advisor picks a type for each problem on a job card; the problem then gets the type’s checklist. Standard hours are the usual time to fix it.
+        </p>
+        {types.length === 0 && <p className="text-sm text-genie-text-secondary">No problem types yet.</p>}
+        <div className="flex flex-col gap-2">
+          {types.map((t) => {
+            const own = items.filter((i) => i.problem_type_id === t.id);
+            return (
+              <div key={t.id} className="rounded-genie-md border border-genie-border p-3">
+                <div className="flex flex-wrap items-center gap-3 text-sm">
+                  <span className={`font-medium ${t.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{t.name}</span>
+                  <span className="text-genie-text-secondary">
+                    {t.standard_hours === null ? 'no standard hours' : `${t.standard_hours} h`} · {own.filter((i) => i.active).length} checks
+                  </span>
+                  <span className="ml-auto whitespace-nowrap">
+                    <LinkButton disabled={busy} onClick={() => setOpenType(openType === t.id ? null : t.id)}>
+                      {openType === t.id ? 'Hide checklist' : 'Checklist'}
+                    </LinkButton>
+                    <LinkButton
+                      disabled={busy}
+                      onClick={() => {
+                        const name = rename(t, 'Problem type name');
+                        if (name) run(() => api.saveProblemType({ id: t.id, name }));
+                      }}
+                    >
+                      Rename
+                    </LinkButton>
+                    <LinkButton
+                      disabled={busy}
+                      onClick={() => {
+                        const value = window.prompt('Standard hours (empty = none)', t.standard_hours === null ? '' : String(t.standard_hours));
+                        if (value === null) return;
+                        const hours = value.trim() === '' ? null : Number(value);
+                        if (hours !== null && !(hours >= 0)) return setError('Standard hours must be a number of 0 or more.');
+                        run(() => api.saveProblemType({ id: t.id, name: t.name, standard_hours: hours }));
+                      }}
+                    >
+                      Hours
+                    </LinkButton>
+                    <LinkButton disabled={busy} danger={t.active} onClick={() => run(() => api.saveProblemType({ id: t.id, name: t.name, active: !t.active }))}>
+                      {t.active ? 'Deactivate' : 'Activate'}
+                    </LinkButton>
+                  </span>
+                </div>
+                {openType === t.id && <ChecklistEditor items={own} problemTypeId={t.id} api={api} busy={busy} run={run} />}
+              </div>
+            );
+          })}
+        </div>
+        <div className="flex flex-wrap items-end gap-4">
+          <Field label="New problem type" className="basis-72">
+            <input className={field} value={newType.name} onChange={(e) => setNewType({ ...newType, name: e.target.value })} placeholder="e.g. Battery not charging" />
+          </Field>
+          <Field label="Standard hours" className="basis-32">
+            <input className={field} type="number" min={0} step={0.25} value={newType.hours} onChange={(e) => setNewType({ ...newType, hours: e.target.value })} />
+          </Field>
+          <button
+            type="button"
+            className="genie-btn-primary"
+            disabled={busy || !newType.name.trim()}
+            onClick={async () => {
+              const hours = newType.hours.trim() === '' ? null : Number(newType.hours);
+              if (await run(() => api.saveProblemType({ name: newType.name.trim(), standard_hours: hours }))) setNewType({ name: '', hours: '' });
+            }}
+          >
+            Add problem type
+          </button>
+        </div>
+      </section>
+
+      <section className="genie-card">
+        <h3 className="genie-card-title">General checklist</h3>
+        <p className="text-xs text-genie-text-secondary">
+          Every new job card gets these checks, to find problems the customer did not mention. Changes apply to job cards created afterwards.
+        </p>
+        <ChecklistEditor items={items.filter((i) => i.problem_type_id === null)} problemTypeId={null} api={api} busy={busy} run={run} />
+      </section>
+
+      <section className="genie-card">
         <h3 className="genie-card-title">Technicians</h3>
         <p className="text-xs text-genie-text-secondary">Technicians do not need a login; the service advisor picks them on job cards.</p>
         {technicians.length === 0 ? (
@@ -164,6 +250,82 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
           </button>
         </div>
       </section>
+    </div>
+  );
+}
+
+/** Items of one checklist (a problem type's, or the general one): add, rename, reorder, deactivate. */
+function ChecklistEditor({
+  items,
+  problemTypeId,
+  api,
+  busy,
+  run,
+}: {
+  items: ChecklistItem[];
+  problemTypeId: string | null;
+  api: VehicleServiceApi;
+  busy: boolean;
+  run: (action: () => Promise<unknown>) => Promise<boolean>;
+}) {
+  const [label, setLabel] = useState('');
+  const ordered = [...items].sort((a, b) => a.sort_order - b.sort_order || a.label.localeCompare(b.label));
+  const move = (index: number, delta: number) =>
+    run(async () => {
+      const order = [...ordered];
+      const j = index + delta;
+      [order[index], order[j]] = [order[j], order[index]];
+      await Promise.all(order.map((it, k) => (it.sort_order === (k + 1) * 10 ? null : api.saveChecklistItem({ id: it.id, label: it.label, sort_order: (k + 1) * 10 }))));
+    });
+  const add = async () => {
+    const next = ordered.reduce((m, it) => Math.max(m, it.sort_order), 0) + 10;
+    if (await run(() => api.saveChecklistItem({ label: label.trim(), problem_type_id: problemTypeId, sort_order: next }))) setLabel('');
+  };
+
+  return (
+    <div className="mt-2 flex flex-col gap-2">
+      {ordered.length === 0 ? (
+        <p className="text-sm text-genie-text-secondary">No checks yet.</p>
+      ) : (
+        <table className="w-full text-left text-sm">
+          <tbody>
+            {ordered.map((it, i) => (
+              <tr key={it.id} className="border-t border-genie-border">
+                <td className="w-10 py-1.5 pr-2 text-genie-text-secondary">{i + 1}.</td>
+                <td className={`py-1.5 pr-4 ${it.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{it.label}</td>
+                <td className="whitespace-nowrap py-1.5 text-right">
+                  <LinkButton disabled={busy || i === 0} onClick={() => move(i, -1)}>
+                    ↑
+                  </LinkButton>
+                  <LinkButton disabled={busy || i === ordered.length - 1} onClick={() => move(i, 1)}>
+                    ↓
+                  </LinkButton>
+                  <LinkButton
+                    disabled={busy}
+                    onClick={() => {
+                      const value = window.prompt('Check', it.label)?.trim();
+                      if (value && value !== it.label) run(() => api.saveChecklistItem({ id: it.id, label: value }));
+                    }}
+                  >
+                    Rename
+                  </LinkButton>
+                  <LinkButton disabled={busy} danger={it.active} onClick={() => run(() => api.saveChecklistItem({ id: it.id, label: it.label, active: !it.active }))}>
+                    {it.active ? 'Deactivate' : 'Activate'}
+                  </LinkButton>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="New check" className="min-w-[260px] flex-1">
+          <input className={field} value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && label.trim() && add()} />
+        </Field>
+        <button type="button" className="genie-btn-secondary" disabled={busy || !label.trim()} onClick={add}>
+          Add check
+        </button>
+      </div>
     </div>
   );
 }

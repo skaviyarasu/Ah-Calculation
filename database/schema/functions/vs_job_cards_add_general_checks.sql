@@ -1,0 +1,13 @@
+-- atlas:import ../tables/vs_checklist_items.sql
+-- atlas:import ../tables/vs_job_card_checks.sql
+
+-- create "vs_job_cards_add_general_checks" function
+CREATE FUNCTION "vs_job_cards_add_general_checks" () RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  INSERT INTO vs_job_card_checks (job_card_id, checklist_item_id, label, sort_order)
+  SELECT NEW.id, i.id, i.label, i.sort_order
+  FROM vs_checklist_items i
+  WHERE i.problem_type_id IS NULL AND i.active;
+  RETURN NEW;
+END;
+$$;
