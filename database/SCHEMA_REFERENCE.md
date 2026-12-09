@@ -97,7 +97,7 @@ Stores individual cell capacity (mAh) and voltage (V) measurements for each seri
 
 > **Tip:** The Admin Panel now exposes these permissions in a Zoho-style matrix so administrators can tailor access per role.
 
-### Vehicle Service *(Atlas migration `20261209083148_vehicle_service.sql`, KAN-58)*
+### Vehicle Service *(Atlas migrations `20261209092601_vehicle_service.sql` KAN-58/82, `20261209093040_job_card_inspection.sql` KAN-81, `20261209110000_service_types.sql` KAN-84)*
 Role `service_advisor`; permissions on resource `vehicle_service`:
 
 | Permission | Roles | Allows |
@@ -105,17 +105,23 @@ Role `service_advisor`; permissions on resource `vehicle_service`:
 | `view_job_cards` | admin, service_advisor, accountant | Read job cards and everything on them |
 | `manage_job_cards` | admin, service_advisor | Create job cards; edit details, problems and stage logs while **open**; mark completed |
 | `record_job_charges` | admin, accountant | Spares and labour while **completed**; close |
-| `manage_service_setup` | admin | Stage list and technician list |
+| `manage_service_setup` | admin | Service types, and per type the stages, problem types, checklists and technicians |
 
 | Table | Holds |
 |---|---|
-| `vs_stages` | Admin-editable stage list (name, sort_order, active) |
-| `vs_technicians` | Technicians (no login) |
-| `vs_job_cards` | One per vehicle visit; `job_card_no` JC-YYYY-0001; status open → completed → closed; never deleted |
+| `vs_service_types` | Vehicle service (VS), Electronics service (ES), Battery service (BS): number prefix `code`, `phases` used (ordered subset of inspection → in_service), `needs_vehicle` / `needs_serial`, active |
+| `vs_service_type_counters` | Last job card number per service type and year (written only by the insert trigger; no policies) |
+| `vs_stages` | Admin-editable stage list per service type (name unique within the type, sort_order, active) |
+| `vs_technicians` | Technicians (no login); `vs_technician_service_types` says which service types each works on |
+| `vs_problem_types` / `vs_checklist_items` | Problem catalog per service type with checklists; checklist items with `problem_type_id` NULL and `service_type_id` set are that type's general checklist |
+| `vs_job_cards` | One per visit; `service_type_id` (fixed once created); `job_card_no` per type and year, e.g. VS-2026-0001 (older cards keep JC-…); `vehicle_reg_no` required when the type needs a vehicle, `unit_serial_no` / `unit_description` when it needs a serial; `phase` within the type's phases; status open → completed → closed; never deleted |
 | `vs_job_card_problems` | Problems reported, diagnosis, technician, result |
 | `vs_job_card_stage_logs` | Stage, technician, optional problem, started/ended, `minutes` (generated) |
 | `vs_job_card_spares` | Spares per problem; written only by `vs_add_job_card_spare` / `vs_remove_job_card_spare`, which post `inventory_transactions` (`reference_type = 'job_card'`) |
 | `vs_job_card_labour` | Labour lines per problem |
+| `vs_job_card_checks` | Inspection checks of a job card (general checklist, and each problem's type checklist) |
+
+Service types *(KAN-84)*: triggers refuse a stage, problem type or technician of another service type on a job card. `vs_set_job_card_phase` walks the type's own phases, and the inspection check (a problem, every check answered) applies when leaving Inspection. Taking a phase out of a type moves its open job cards to the next phase it uses (`vs_fit_phase`); so does reopening a card. The prefix cannot change once a type has job cards.
 
 RPCs: `vs_complete_job_card`, `vs_close_job_card`, `vs_reopen_job_card` (admin, one step back), `vs_add_job_card_spare`, `vs_remove_job_card_spare`, `vehicle_service_can`.
 

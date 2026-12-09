@@ -121,11 +121,11 @@ function MainApp() {
       },
       {
         id: "service",
-        label: "Vehicle service",
-        breadcrumb: "Vehicle service",
+        label: "Service",
+        breadcrumb: "Service",
         items: [
           ...(canViewJobCards ? [{ id: "job-cards", label: "Job cards", description: "Stages, time taken, technicians, spares and labour" }] : []),
-          ...(canManageServiceSetup ? [{ id: "service-setup", label: "Service set-up", description: "Service stages and technicians" }] : []),
+          ...(canManageServiceSetup ? [{ id: "service-setup", label: "Service set-up", description: "Service types, stages, problem types and technicians" }] : []),
         ],
       },
       {

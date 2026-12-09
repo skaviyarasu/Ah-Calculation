@@ -7,19 +7,38 @@ export type JobCardPhase = 'inspection' | 'quotation' | 'planning' | 'scheduled'
 export type ProblemSource = 'customer' | 'inspection';
 export type CheckResult = 'ok' | 'not_ok' | 'na';
 
+/** Kind of job card: vehicle / electronics / battery service (vs_service_types). */
+export interface ServiceType {
+  id: string;
+  name: string;
+  /** Number prefix: VS-2026-0001. */
+  code: string;
+  /** Phases this type goes through, in process order. */
+  phases: JobCardPhase[];
+  /** The job card needs a vehicle registration number. */
+  needs_vehicle: boolean;
+  /** The job card needs the serial number of the unit (battery pack, controller, ...). */
+  needs_serial: boolean;
+  sort_order: number;
+  active: boolean;
+}
+
 /** Problem catalog entry: its checklist is in ChecklistItem (problem_type_id = id). */
 export interface ProblemType {
   id: string;
+  service_type_id: string;
   name: string;
   description: string | null;
   standard_hours: number | null;
   active: boolean;
 }
 
-/** Checklist item of a problem type; problem_type_id null = the general checklist. */
+/** Checklist item of a problem type; problem_type_id null = the general checklist of service_type_id. */
 export interface ChecklistItem {
   id: string;
   problem_type_id: string | null;
+  /** Set only on general checklist items. */
+  service_type_id: string | null;
   label: string;
   sort_order: number;
   active: boolean;
@@ -42,6 +61,7 @@ export interface JobCardCheck {
 
 export interface ServiceStage {
   id: string;
+  service_type_id: string;
   name: string;
   sort_order: number;
   active: boolean;
@@ -53,18 +73,25 @@ export interface Technician {
   phone: string | null;
   branch_id: string | null;
   active: boolean;
+  /** Service types the technician works on. */
+  service_type_ids: string[];
 }
 
 export interface JobCard {
   id: string;
   job_card_no: string;
+  /** Fixed once the job card is created. */
+  service_type_id: string;
   branch_id: string | null;
   customer_contact_id: string | null;
   customer_name: string;
   customer_phone: string | null;
-  vehicle_reg_no: string;
+  vehicle_reg_no: string | null;
   vehicle_make_model: string | null;
   odometer_km: number | null;
+  /** Unit serviced on electronics / battery job cards. */
+  unit_serial_no: string | null;
+  unit_description: string | null;
   received_at: string;
   /** Delivery promised when the vehicle came in. */
   expected_delivery_at: string | null;
@@ -83,8 +110,17 @@ export interface JobCard {
 /** Fields the service advisor fills in on a job card. */
 export type JobCardInput = Pick<
   JobCard,
-  'customer_name' | 'customer_phone' | 'vehicle_reg_no' | 'vehicle_make_model' | 'odometer_km' | 'received_at' | 'expected_delivery_at' | 'notes'
-> & { branch_id?: string | null };
+  | 'customer_name'
+  | 'customer_phone'
+  | 'vehicle_reg_no'
+  | 'vehicle_make_model'
+  | 'odometer_km'
+  | 'unit_serial_no'
+  | 'unit_description'
+  | 'received_at'
+  | 'expected_delivery_at'
+  | 'notes'
+> & { branch_id?: string | null; service_type_id?: string };
 
 export interface Problem {
   id: string;
@@ -164,6 +200,7 @@ export interface StockOption {
 
 export interface JobCardFilters {
   status?: JobCardStatus | '';
+  serviceTypeId?: string;
   search?: string;
   from?: string;
   to?: string;
@@ -189,8 +226,8 @@ export interface VehicleServiceApi {
   updateProblem(id: string, changes: Partial<Pick<Problem, 'description' | 'diagnosis' | 'technician_id' | 'status' | 'problem_type_id'>>): Promise<void>;
 
   answerCheck(id: string, changes: Partial<Pick<JobCardCheck, 'result' | 'notes'>>): Promise<void>;
-  /** Copies the active general checklist to a job card that has no general checks yet. */
-  addGeneralChecklist(jobCardId: string): Promise<void>;
+  /** Copies the service type's active general checklist to a job card that has no general checks yet. */
+  addGeneralChecklist(jobCardId: string, serviceTypeId: string): Promise<void>;
   /** A Not OK general check becomes a new problem; returns its id. */
   raiseProblemFromCheck(checkId: string): Promise<string>;
   deleteProblem(id: string): Promise<void>;
@@ -205,9 +242,13 @@ export interface VehicleServiceApi {
   addLabour(jobCardId: string, problemId: string, labour: Pick<Labour, 'description' | 'hours' | 'amount'>): Promise<void>;
   deleteLabour(id: string): Promise<void>;
 
+  listServiceTypes(includeInactive?: boolean): Promise<ServiceType[]>;
+  saveServiceType(type: Partial<ServiceType> & { name: string }): Promise<void>;
+  /** Stages, technicians, problem types and checklist items of every service type (filter by service_type_id). */
   listStages(includeInactive?: boolean): Promise<ServiceStage[]>;
   saveStage(stage: Partial<ServiceStage> & { name: string }): Promise<void>;
   listTechnicians(includeInactive?: boolean): Promise<Technician[]>;
+  /** service_type_ids, when given, replaces the technician's service types. */
   saveTechnician(tech: Partial<Technician> & { name: string }): Promise<void>;
   listProblemTypes(includeInactive?: boolean): Promise<ProblemType[]>;
   saveProblemType(type: Partial<ProblemType> & { name: string }): Promise<void>;

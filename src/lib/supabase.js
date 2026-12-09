@@ -2385,7 +2385,7 @@ export const adminUsers = {
   }
 }
 
-// Vehicle service job cards (database/schema; migration 20261209083148_vehicle_service).
+// Service job cards (vehicle / electronics / battery service types; database/schema, vs_* objects).
 // Status changes and spares go through RPCs; spares move inventory stock.
 const vsCheck = ({ error }) => {
   if (error) throw error
@@ -2411,14 +2411,15 @@ export const vehicleService = {
     return { canView, canManageJobCards, canRecordCharges, canManageSetup }
   },
 
-  async listJobCards({ status, search, from, to } = {}) {
+  async listJobCards({ status, serviceTypeId, search, from, to } = {}) {
     let query = supabase.from('vs_job_cards').select('*').order('received_at', { ascending: false }).limit(500)
     if (status) query = query.eq('status', status)
+    if (serviceTypeId) query = query.eq('service_type_id', serviceTypeId)
     if (from) query = query.gte('received_at', from)
     if (to) query = query.lte('received_at', `${to}T23:59:59.999Z`)
     const term = search?.trim().replace(/[%,()]/g, ' ')
     if (term) {
-      query = query.or(`job_card_no.ilike.%${term}%,vehicle_reg_no.ilike.%${term}%,customer_name.ilike.%${term}%,customer_phone.ilike.%${term}%`)
+      query = query.or(`job_card_no.ilike.%${term}%,vehicle_reg_no.ilike.%${term}%,unit_serial_no.ilike.%${term}%,customer_name.ilike.%${term}%,customer_phone.ilike.%${term}%`)
     }
     const { data, error } = await query
     if (error) throw error
@@ -2497,11 +2498,12 @@ export const vehicleService = {
     vsCheck(await supabase.from('vs_job_card_checks').update(changes).eq('id', id))
   },
 
-  async addGeneralChecklist(jobCardId) {
+  async addGeneralChecklist(jobCardId, serviceTypeId) {
     const { data: items, error } = await supabase
       .from('vs_checklist_items')
       .select('id, label, sort_order')
       .is('problem_type_id', null)
+      .eq('service_type_id', serviceTypeId)
       .eq('active', true)
     if (error) throw error
     if (!items?.length) return
@@ -2578,6 +2580,20 @@ export const vehicleService = {
     vsCheck(await supabase.from('vs_job_card_labour').delete().eq('id', id))
   },
 
+  async listServiceTypes(includeInactive = false) {
+    let query = supabase.from('vs_service_types').select('*').order('sort_order').order('name')
+    if (!includeInactive) query = query.eq('active', true)
+    const { data, error } = await query
+    if (error) throw error
+    return data || []
+  },
+
+  async saveServiceType({ id, ...type }) {
+    vsCheck(id
+      ? await supabase.from('vs_service_types').update(type).eq('id', id)
+      : await supabase.from('vs_service_types').insert([type]))
+  },
+
   async listStages(includeInactive = false) {
     let query = supabase.from('vs_stages').select('*').order('sort_order').order('name')
     if (!includeInactive) query = query.eq('active', true)
@@ -2593,17 +2609,37 @@ export const vehicleService = {
   },
 
   async listTechnicians(includeInactive = false) {
-    let query = supabase.from('vs_technicians').select('*').order('name')
+    let query = supabase.from('vs_technicians').select('*, vs_technician_service_types (service_type_id)').order('name')
     if (!includeInactive) query = query.eq('active', true)
     const { data, error } = await query
     if (error) throw error
-    return data || []
+    return (data || []).map(({ vs_technician_service_types: types, ...t }) => ({
+      ...t,
+      service_type_ids: (types || []).map((x) => x.service_type_id)
+    }))
   },
 
-  async saveTechnician({ id, ...tech }) {
-    vsCheck(id
-      ? await supabase.from('vs_technicians').update(tech).eq('id', id)
-      : await supabase.from('vs_technicians').insert([tech]))
+  async saveTechnician({ id, service_type_ids: typeIds, ...tech }) {
+    let techId = id
+    if (id) {
+      vsCheck(await supabase.from('vs_technicians').update(tech).eq('id', id))
+    } else {
+      const { data, error } = await supabase.from('vs_technicians').insert([tech]).select('id').single()
+      if (error) throw error
+      techId = data.id
+    }
+    if (!typeIds) return
+    const { data: current, error } = await supabase.from('vs_technician_service_types').select('service_type_id').eq('technician_id', techId)
+    if (error) throw error
+    const have = (current || []).map((x) => x.service_type_id)
+    const removed = have.filter((t) => !typeIds.includes(t))
+    const added = typeIds.filter((t) => !have.includes(t))
+    if (removed.length) {
+      vsCheck(await supabase.from('vs_technician_service_types').delete().eq('technician_id', techId).in('service_type_id', removed))
+    }
+    if (added.length) {
+      vsCheck(await supabase.from('vs_technician_service_types').insert(added.map((t) => ({ technician_id: techId, service_type_id: t }))))
+    }
   },
 
   // Problem catalog (admins)

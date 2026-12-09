@@ -1,5 +1,6 @@
 /**
- * Phases of an open job card (vs_job_cards.phase). They change only through vs_set_job_card_phase,
+ * Phases of an open job card (vs_job_cards.phase), limited to the phases its service type uses.
+ * They change only through vs_set_job_card_phase,
  * whose checks are mirrored here so the screens explain what is missing before the call.
  */
 import type { JobCardBundle, JobCardPhase, VehicleServiceAccess } from './types.ts';
@@ -24,17 +25,31 @@ export const PHASE_HINT: Record<JobCardPhase, string> = {
   in_service: 'Work is in progress; log stages until the job card can be completed.',
 };
 
-export const nextPhase = (phase: JobCardPhase): JobCardPhase | null => PHASES[PHASES.indexOf(phase) + 1] ?? null;
-export const previousPhase = (phase: JobCardPhase): JobCardPhase | null => PHASES[PHASES.indexOf(phase) - 1] ?? null;
+/** The phases a service type uses, in process order (vs_service_types.phases; default all). */
+export const phasesOf = (type: { phases: JobCardPhase[] } | null | undefined): JobCardPhase[] =>
+  type && type.phases.length ? PHASES.filter((p) => type.phases.includes(p)) : PHASES;
 
-/** Why the job card cannot move to the next phase (null = it can). */
-export function phaseBlocker(bundle: Pick<JobCardBundle, 'card' | 'problems' | 'checks'>, access: VehicleServiceAccess): string | null {
+export const nextPhase = (phase: JobCardPhase, phases: JobCardPhase[] = PHASES): JobCardPhase | null => {
+  const i = phases.indexOf(phase);
+  return i < 0 ? null : (phases[i + 1] ?? null);
+};
+export const previousPhase = (phase: JobCardPhase, phases: JobCardPhase[] = PHASES): JobCardPhase | null => {
+  const i = phases.indexOf(phase);
+  return i < 0 ? null : (phases[i - 1] ?? null);
+};
+
+/** Why the job card cannot move to the next phase of its service type (null = it can). */
+export function phaseBlocker(
+  bundle: Pick<JobCardBundle, 'card' | 'problems' | 'checks'>,
+  access: VehicleServiceAccess,
+  phases: JobCardPhase[] = PHASES,
+): string | null {
   const { card } = bundle;
   if (!access.canManageJobCards) return 'Only a service advisor can move a job card to the next phase.';
   if (card.status !== 'open') return 'The phase can only change while the job card is open.';
-  const next = nextPhase(card.phase);
+  const next = nextPhase(card.phase, phases);
   if (!next) return 'This is the last phase; mark the job card completed when the work is done.';
-  if (next === 'quotation') {
+  if (card.phase === 'inspection') {
     if (bundle.problems.length === 0) return 'Add at least one problem first.';
     const open = unansweredChecks(bundle.checks).length;
     if (open > 0) return `Answer every check first (${open} not answered).`;
@@ -42,6 +57,6 @@ export function phaseBlocker(bundle: Pick<JobCardBundle, 'card' | 'problems' | '
   return null;
 }
 
-/** Admins can move an open job card back one phase. */
-export const canMovePhaseBack = (bundle: Pick<JobCardBundle, 'card'>, access: VehicleServiceAccess): boolean =>
-  access.isAdmin && bundle.card.status === 'open' && previousPhase(bundle.card.phase) !== null;
+/** Admins can move an open job card back one phase (within its service type's phases). */
+export const canMovePhaseBack = (bundle: Pick<JobCardBundle, 'card'>, access: VehicleServiceAccess, phases: JobCardPhase[] = PHASES): boolean =>
+  access.isAdmin && bundle.card.status === 'open' && previousPhase(bundle.card.phase, phases) !== null;

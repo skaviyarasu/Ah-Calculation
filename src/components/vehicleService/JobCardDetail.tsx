@@ -2,11 +2,13 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   CheckResult,
   JobCardBundle,
+  JobCardPhase,
   JobCardCheck,
   JobCardInput,
   Problem,
   ProblemType,
   ServiceStage,
+  ServiceType,
   StageLog,
   StockOption,
   Technician,
@@ -15,7 +17,6 @@ import type {
 } from '../../lib/vehicleService/index.ts';
 import {
   CHECK_RESULT_LABEL,
-  PHASES,
   PHASE_HINT,
   PHASE_LABEL,
   canMovePhaseBack,
@@ -24,6 +25,7 @@ import {
   checksFor,
   nextPhase,
   phaseBlocker,
+  phasesOf,
   previousPhase,
   canEditCharges,
   canEditService,
@@ -58,6 +60,7 @@ export default function JobCardDetail({ api, access, jobCardId, onBack }: JobCar
   const [stages, setStages] = useState<ServiceStage[]>([]);
   const [technicians, setTechnicians] = useState<Technician[]>([]);
   const [problemTypes, setProblemTypes] = useState<ProblemType[]>([]);
+  const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
   /** null = the tab that fits the phase (Inspection while inspecting, else Stages). */
   const [chosenTab, setTab] = useState<Tab | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -75,11 +78,12 @@ export default function JobCardDetail({ api, access, jobCardId, onBack }: JobCar
   useEffect(() => {
     reload();
     // Inactive stages/technicians are still needed to show old entries.
-    Promise.all([api.listStages(true), api.listTechnicians(true), api.listProblemTypes(true)])
-      .then(([s, t, pt]) => {
+    Promise.all([api.listStages(true), api.listTechnicians(true), api.listProblemTypes(true), api.listServiceTypes(true)])
+      .then(([s, t, pt, st]) => {
         setStages(s);
         setTechnicians(t);
         setProblemTypes(pt);
+        setServiceTypes(st);
       })
       .catch((e) => setError(errorText(e)));
   }, [api, reload]);
@@ -121,6 +125,14 @@ export default function JobCardDetail({ api, access, jobCardId, onBack }: JobCar
   }
 
   const { card } = bundle;
+  // Only the job card's service type's stages, problem types and technicians are offered
+  // (plus technicians already on it, so their names still show in the pickers).
+  const serviceType = serviceTypes.find((t) => t.id === card.service_type_id) ?? null;
+  const phases = phasesOf(serviceType);
+  const assigned = new Set([...bundle.problems.map((p) => p.technician_id), ...bundle.stageLogs.map((l) => l.technician_id)]);
+  const typeStages = stages.filter((s) => s.service_type_id === card.service_type_id);
+  const typeTechnicians = technicians.filter((t) => t.service_type_ids.includes(card.service_type_id) || assigned.has(t.id));
+  const typeProblemTypes = problemTypes.filter((t) => t.service_type_id === card.service_type_id);
   const tab: Tab = chosenTab ?? (card.status === 'open' && card.phase === 'inspection' ? 'inspection' : 'stages');
   const progress = checkProgress(bundle.checks);
   const editService = canEditService(card.status, access);
@@ -143,11 +155,13 @@ export default function JobCardDetail({ api, access, jobCardId, onBack }: JobCar
             ← Job cards
           </button>
           <h3 className="genie-card-title">{card.job_card_no}</h3>
+          {serviceType && <span className="genie-pill border-genie-border text-genie-text-secondary">{serviceType.name}</span>}
           <StatusPill status={card.status} />
           <DeliveryBadge card={card} now={now} />
           <span className="text-sm text-genie-text-secondary">
-            {card.vehicle_reg_no}
-            {card.vehicle_make_model ? ` · ${card.vehicle_make_model}` : ''} · {card.customer_name}
+            {[card.unit_serial_no && `${card.unit_serial_no}${card.unit_description ? ` (${card.unit_description})` : ''}`, card.vehicle_reg_no, card.vehicle_make_model, card.customer_name]
+              .filter(Boolean)
+              .join(' · ')}
           </span>
           <div className="ml-auto flex flex-wrap gap-3">
             {card.status === 'open' && access.canManageJobCards && (
@@ -187,7 +201,7 @@ export default function JobCardDetail({ api, access, jobCardId, onBack }: JobCar
             )}
           </div>
         </div>
-        {card.status === 'open' && <PhaseBar bundle={bundle} access={access} busy={busy} run={run} api={api} />}
+        {card.status === 'open' && <PhaseBar bundle={bundle} access={access} busy={busy} run={run} api={api} phases={phases} />}
         {card.status === 'open' && access.canManageJobCards && completeWhy && <p className="text-xs text-genie-text-secondary">To complete: {completeWhy}</p>}
         <div className="flex flex-wrap gap-2 border-b border-genie-border">
           {(
@@ -215,13 +229,13 @@ export default function JobCardDetail({ api, access, jobCardId, onBack }: JobCar
       {tab === 'details' && (
         <>
           <DeliverySection bundle={bundle} access={access} busy={busy} run={run} api={api} now={now} />
-          <DetailsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} />
+          <DetailsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} serviceType={serviceType} />
         </>
       )}
-      {tab === 'problems' && <ProblemsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} technicians={technicians} problemTypes={problemTypes} />}
-      {tab === 'inspection' && <InspectionTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} problemTypes={problemTypes} />}
+      {tab === 'problems' && <ProblemsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} technicians={typeTechnicians} problemTypes={typeProblemTypes} />}
+      {tab === 'inspection' && <InspectionTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} problemTypes={typeProblemTypes} />}
       {tab === 'stages' && (
-        <StagesTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} stages={stages} technicians={technicians} now={now} lookups={lookups} />
+        <StagesTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} stages={typeStages} technicians={typeTechnicians} now={now} lookups={lookups} />
       )}
       {tab === 'charges' && <ChargesTab bundle={bundle} editable={editCharges} busy={busy} run={run} api={api} access={access} />}
     </div>
@@ -241,10 +255,12 @@ function ReadOnlyNote({ show, children }: { show: boolean; children: React.React
 }
 
 // ---------------------------------------------------------------------------------------
-function DetailsTab({ bundle, editable, busy, run, api }: TabProps) {
+function DetailsTab({ bundle, editable, busy, run, api, serviceType }: TabProps & { serviceType: ServiceType | null }) {
   const { card } = bundle;
   const initial = useMemo<JobCardInput>(
     () => ({
+      unit_serial_no: card.unit_serial_no,
+      unit_description: card.unit_description,
       customer_name: card.customer_name,
       customer_phone: card.customer_phone,
       vehicle_reg_no: card.vehicle_reg_no,
@@ -263,9 +279,9 @@ function DetailsTab({ bundle, editable, busy, run, api }: TabProps) {
 
   return (
     <section className="genie-card">
-      <h3 className="genie-card-title">Customer and vehicle</h3>
+      <h3 className="genie-card-title">Customer, vehicle and unit</h3>
       <ReadOnlyNote show={!editable}>Read-only: only a service advisor can change details while the job card is open.</ReadOnlyNote>
-      <JobCardForm value={value} onChange={setValue} disabled={!editable} expectedLocked={bundle.revisions.length > 0} />
+      <JobCardForm value={value} onChange={setValue} serviceType={serviceType} disabled={!editable} expectedLocked={bundle.revisions.length > 0} />
       <div className="flex flex-wrap gap-6 text-xs text-genie-text-secondary">
         <span>Created {formatDateTime(card.created_at)}</span>
         {card.completed_at && <span>Completed {formatDateTime(card.completed_at)}</span>}
@@ -279,7 +295,7 @@ function DetailsTab({ bundle, editable, busy, run, api }: TabProps) {
             className="genie-btn-primary"
             disabled={busy || !dirty}
             onClick={() => {
-              const why = jobCardInputError(value);
+              const why = jobCardInputError(value, serviceType);
               setProblem(why);
               if (!why) run(() => api.updateJobCard(card.id, value));
             }}
@@ -319,9 +335,9 @@ function DeliverySection({ bundle, access, busy, run, api, now }: Omit<TabProps,
         : null;
   const deliverIso = fromLocalInput(deliveredAt);
   const deliverError = !deliverIso
-    ? 'Enter when the vehicle was delivered.'
+    ? 'Enter when it was handed over.'
     : Date.parse(deliverIso) < Date.parse(card.received_at)
-      ? 'Before the vehicle was received.'
+      ? 'Before it was received.'
       : Date.parse(deliverIso) > Date.now() + 5 * 60000
         ? 'Cannot be in the future.'
         : null;
@@ -443,7 +459,7 @@ function DeliverySection({ bundle, access, busy, run, api, now }: Omit<TabProps,
               className="genie-btn-secondary"
               disabled={busy}
               onClick={async () => {
-                if (window.confirm('Clear the recorded delivery (vehicle not delivered yet)?') && (await run(() => api.recordDelivery(card.id, null)))) setDelivering(false);
+                if (window.confirm('Clear the recorded delivery (not handed over yet)?') && (await run(() => api.recordDelivery(card.id, null)))) setDelivering(false);
               }}
             >
               Clear delivery
@@ -1140,16 +1156,16 @@ function ProblemCharges({
 
 // ---------------------------------------------------------------------------------------
 /** The phases of an open job card, with the step to the next one (and back, for admins). */
-function PhaseBar({ bundle, access, busy, run, api }: Omit<TabProps, 'editable'> & { access: VehicleServiceAccess }) {
+function PhaseBar({ bundle, access, busy, run, api, phases }: Omit<TabProps, 'editable'> & { access: VehicleServiceAccess; phases: JobCardPhase[] }) {
   const { card } = bundle;
-  const current = PHASES.indexOf(card.phase);
-  const next = nextPhase(card.phase);
-  const back = previousPhase(card.phase);
-  const why = phaseBlocker(bundle, access);
+  const current = phases.indexOf(card.phase);
+  const next = nextPhase(card.phase, phases);
+  const back = previousPhase(card.phase, phases);
+  const why = phaseBlocker(bundle, access, phases);
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        {PHASES.map((ph, i) => (
+        {phases.map((ph, i) => (
           <React.Fragment key={ph}>
             {i > 0 && <span className="text-genie-text-secondary">→</span>}
             <span
@@ -1167,7 +1183,7 @@ function PhaseBar({ bundle, access, busy, run, api }: Omit<TabProps, 'editable'>
           </React.Fragment>
         ))}
         <span className="ml-auto flex flex-wrap gap-3">
-          {canMovePhaseBack(bundle, access) && back && (
+          {canMovePhaseBack(bundle, access, phases) && back && (
             <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => window.confirm(`Move back to ${PHASE_LABEL[back]}?`) && run(() => api.setPhase(card.id, back))}>
               ← {PHASE_LABEL[back]}
             </button>
@@ -1226,12 +1242,12 @@ function InspectionTab({ bundle, editable, busy, run, api, problemTypes }: TabPr
 
       <section className="genie-card">
         <h3 className="genie-card-title">General checklist</h3>
-        <p className="text-xs text-genie-text-secondary">Checks every vehicle gets, to find problems the customer did not mention. Raise a Not OK check as a problem to quote and fix it.</p>
+        <p className="text-xs text-genie-text-secondary">Checks every job card of this service type gets, to find problems the customer did not mention. Raise a Not OK check as a problem to quote and fix it.</p>
         {general.length === 0 ? (
           <div className="flex flex-wrap items-center gap-3 text-sm text-genie-text-secondary">
             No general checks on this job card.
             {editable && (
-              <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => run(() => api.addGeneralChecklist(bundle.card.id))}>
+              <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => run(() => api.addGeneralChecklist(bundle.card.id, bundle.card.service_type_id))}>
                 Load the general checklist
               </button>
             )}
