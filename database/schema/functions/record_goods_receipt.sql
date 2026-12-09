@@ -1,9 +1,9 @@
 -- atlas:import ensure_inventory_manager.sql
 -- atlas:import ../tables/goods_receipt_items.sql
 -- atlas:import ../tables/goods_receipts.sql
+-- atlas:import ../tables/inv_purchase_order_items.sql
+-- atlas:import ../tables/inv_purchase_orders.sql
 -- atlas:import ../tables/inventory_transactions.sql
--- atlas:import ../tables/purchase_order_items.sql
--- atlas:import ../tables/purchase_orders.sql
 
 -- create "record_goods_receipt" function
 CREATE FUNCTION "record_goods_receipt" ("gr_data" jsonb, "gr_items" jsonb) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER AS $$
@@ -56,7 +56,7 @@ BEGIN
   FROM jsonb_array_elements(gr_items) AS item;
 
   -- Update purchase order line receipts
-  UPDATE purchase_order_items poi
+  UPDATE inv_purchase_order_items poi
   SET received_quantity = COALESCE(received_quantity, 0) + src.quantity
   FROM (
     SELECT
@@ -97,10 +97,10 @@ BEGIN
 
   -- Update purchase order status
   IF po_id IS NOT NULL THEN
-    UPDATE purchase_orders
+    UPDATE inv_purchase_orders
     SET status = CASE
       WHEN NOT EXISTS (
-        SELECT 1 FROM purchase_order_items
+        SELECT 1 FROM inv_purchase_order_items
         WHERE purchase_order_id = po_id
           AND COALESCE(received_quantity, 0) < COALESCE(quantity, 0)
       ) THEN 'received'

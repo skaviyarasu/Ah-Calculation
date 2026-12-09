@@ -1,5 +1,5 @@
 -- atlas:import contacts.sql
--- atlas:import purchase_orders.sql
+-- atlas:import inv_purchase_orders.sql
 
 -- create "bills" table
 CREATE TABLE "bills" (
@@ -25,7 +25,7 @@ CREATE TABLE "bills" (
   PRIMARY KEY ("id"),
   CONSTRAINT "bills_bill_number_key" UNIQUE ("bill_number"),
   CONSTRAINT "bills_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
-  CONSTRAINT "bills_po_id_fkey" FOREIGN KEY ("po_id") REFERENCES "purchase_orders" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
+  CONSTRAINT "bills_po_id_fkey" FOREIGN KEY ("po_id") REFERENCES "inv_purchase_orders" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "bills_vendor_id_fkey" FOREIGN KEY ("vendor_id") REFERENCES "contacts" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "bills_status_check" CHECK (status = ANY (ARRAY['draft'::text, 'received'::text, 'paid'::text, 'partial'::text, 'overdue'::text, 'cancelled'::text]))
 );

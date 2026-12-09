@@ -1,8 +1,8 @@
 -- atlas:import branches.sql
 -- atlas:import goods_receipts.sql
+-- atlas:import inv_purchase_orders.sql
 -- atlas:import inventory_items.sql
 -- atlas:import inventory_locations.sql
--- atlas:import purchase_orders.sql
 
 -- create "inventory_transactions" table
 CREATE TABLE "inventory_transactions" (
@@ -27,7 +27,7 @@ CREATE TABLE "inventory_transactions" (
   CONSTRAINT "inventory_transactions_goods_receipt_id_fkey" FOREIGN KEY ("goods_receipt_id") REFERENCES "goods_receipts" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "inventory_transactions_item_id_fkey" FOREIGN KEY ("item_id") REFERENCES "inventory_items" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
   CONSTRAINT "inventory_transactions_location_id_fkey" FOREIGN KEY ("location_id") REFERENCES "inventory_locations" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
-  CONSTRAINT "inventory_transactions_purchase_order_id_fkey" FOREIGN KEY ("purchase_order_id") REFERENCES "purchase_orders" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "inventory_transactions_purchase_order_id_fkey" FOREIGN KEY ("purchase_order_id") REFERENCES "inv_purchase_orders" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "inventory_transactions_target_location_id_fkey" FOREIGN KEY ("target_location_id") REFERENCES "inventory_locations" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION
 );
 -- create index "idx_inventory_transactions_created_at" to table: "inventory_transactions"
