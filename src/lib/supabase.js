@@ -1287,7 +1287,7 @@ export const inventory = {
 
   async getPurchaseOrders(filters = {}) {
     let query = supabase
-      .from('purchase_orders')
+      .from('inv_purchase_orders')
       .select('*')
       .order('created_at', { ascending: false })
 
@@ -1302,8 +1302,8 @@ export const inventory = {
 
   async getPurchaseOrderById(id) {
     const { data, error } = await supabase
-      .from('purchase_orders')
-      .select(`*, purchase_order_items (id, item_id, quantity, unit_price, received_quantity, inventory_items (item_code, item_name, unit))`)
+      .from('inv_purchase_orders')
+      .select(`*, purchase_order_items:inv_purchase_order_items (id, item_id, quantity, unit_price, received_quantity, inventory_items (item_code, item_name, unit))`)
       .eq('id', id)
       .single()
     if (error) throw error
@@ -1808,7 +1808,7 @@ export const accounting = {
     }
 
     const { data, error } = await supabase
-      .from('purchase_orders')
+      .from('inv_purchase_orders')
       .insert([{
         ...poData,
         created_by: user.id
@@ -1821,7 +1821,7 @@ export const accounting = {
 
   async addPurchaseOrderItem(poId, itemData) {
     const { data, error } = await supabase
-      .from('purchase_order_items')
+      .from('inv_purchase_order_items')
       .insert([{
         ...itemData,
         po_id: poId
@@ -1834,7 +1834,7 @@ export const accounting = {
 
   async getAllPurchaseOrders(filters = {}) {
     let query = supabase
-      .from('purchase_orders')
+      .from('inv_purchase_orders')
       .select(`
         *,
         contacts (

@@ -41,6 +41,17 @@ psql "$LOCAL_DATABASE_URL" -f storage-setup.sql
 ```
 
 The hosted Supabase project is still updated by hand until Atlas deployments are set up (epic KAN-77).
+
+**Hosted is not the baseline** (found 9 Dec 2026). It never got the Inventory & Accounting module (files
+06–17), and it holds a separate job card system that is not in this repo (`job_cards`, `job_card_problems`,
+`purchase_orders`, `purchase_order_items`, `users`, `customers`, `vehicles`, `locations`, `problems`, `fn_*`
+functions...). So:
+- our purchase order tables are `inv_purchase_orders` / `inv_purchase_order_items`, and the vehicle service
+  objects start with `vs_`; new objects must not reuse that system's names;
+- one-off scripts for hosted live in `hosted/` (e.g. `hosted/20261209_install_inventory_accounting.sql`, run once
+  before the vehicle service migrations);
+- before running any migration on hosted, check first with a read-only query that the objects it creates are free
+  and the objects it needs exist; reference `auth.users` explicitly, never a bare `users`.
 The numbered files `01_`–`25_` below are **history only**: do not add new numbered files, and do not
 run them on a new database (`11_` fails on an empty database because `estimates` references
 `invoices` before it is created; the baseline migration has the right order).

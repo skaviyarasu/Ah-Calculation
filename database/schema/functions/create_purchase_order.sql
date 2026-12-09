@@ -1,6 +1,6 @@
 -- atlas:import ensure_inventory_manager.sql
--- atlas:import ../tables/purchase_order_items.sql
--- atlas:import ../tables/purchase_orders.sql
+-- atlas:import ../tables/inv_purchase_order_items.sql
+-- atlas:import ../tables/inv_purchase_orders.sql
 
 -- create "create_purchase_order" function
 CREATE FUNCTION "create_purchase_order" ("po_data" jsonb, "po_items" jsonb) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER AS $$
@@ -9,7 +9,7 @@ DECLARE
 BEGIN
   PERFORM ensure_inventory_manager();
 
-  INSERT INTO purchase_orders (
+  INSERT INTO inv_purchase_orders (
     branch_id,
     supplier_id,
     location_id,
@@ -34,7 +34,7 @@ BEGIN
     auth.uid()
   RETURNING id INTO new_po_id;
 
-  INSERT INTO purchase_order_items (purchase_order_id, item_id, quantity, unit_price, notes)
+  INSERT INTO inv_purchase_order_items (purchase_order_id, item_id, quantity, unit_price, notes)
   SELECT
     new_po_id,
     (item->>'item_id')::UUID,
@@ -43,10 +43,10 @@ BEGIN
     item->>'notes'
   FROM jsonb_array_elements(po_items) AS item;
 
-  UPDATE purchase_orders
+  UPDATE inv_purchase_orders
     SET total_amount = COALESCE((
       SELECT SUM(COALESCE(quantity, 0) * COALESCE(unit_price, 0))
-      FROM purchase_order_items
+      FROM inv_purchase_order_items
       WHERE purchase_order_id = new_po_id
     ), 0)
   WHERE id = new_po_id;
