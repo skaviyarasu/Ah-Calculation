@@ -25,7 +25,7 @@ export const ROLE_METADATA = {
   },
   service_advisor: {
     label: 'Service Advisor',
-    description: 'Creates vehicle service job cards and records problems, stages, time taken and technicians.'
+    description: 'Creates service job cards (vehicle, electronics, battery) and records problems, stages, time taken and technicians.'
   },
   operator: {
     label: 'Operator',
@@ -140,8 +140,8 @@ export const PERMISSION_MATRIX = [
     ]
   },
   {
-    module: 'Vehicle Service',
-    description: 'Workshop job cards: stages, time taken, technicians, spares and labour.',
+    module: 'Service',
+    description: 'Workshop job cards for vehicle, electronics and battery service: stages, time taken, technicians, spares and labour.',
     rows: [
       {
         key: 'vehicle_service_job_cards',
