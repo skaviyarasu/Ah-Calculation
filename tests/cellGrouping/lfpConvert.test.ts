@@ -473,6 +473,89 @@ describe('tests split by a power cut', () => {
     expect(b.reports[0].error).toBe('Part 01-2-1(1).csv starts at step 1, but an earlier part already reached step 3');
   });
 
+  describe('a part restarted with a shorter program (step numbers start again)', () => {
+    // cut inside the step 5 charge; the rest of that charge is run as a charge-only program, so the tester writes it as step 1
+    const cut5 = firstOfStep(5) + 120;
+    const restarted = () => part(cut5, dataRows, 3000).map((r, k) => (k === 0 ? r : [...r.slice(0, STEP), '1', ...r.slice(STEP + 1)]));
+
+    it('merges it as the rest of the interrupted step and adds the capacity up', () => {
+      const b = convertBatch([
+        { fileName: '0-8-1_1.csv', table: part(0, cut5) },
+        { fileName: '0-8-1_2.csv', table: restarted() },
+      ]);
+      const r = b.reports[0];
+      expect(r.error).toBeNull();
+      expect(r.parts).toEqual(['0-8-1_1.csv', '0-8-1_2.csv']);
+      const merged = named(0, b);
+      const whole = named(0, unsplit);
+      for (const col of ['1Capacity(mAh)', '3Capacity(mAh)', '5Capacity(mAh)', '5SOC_set(%)']) expect(merged[col], col).toBe(whole[col]);
+    });
+
+    it('writes the renumbered step in the merged raw file, which converts on its own', () => {
+      const b = convertBatch([
+        { fileName: '0-8-1_1.csv', table: part(0, cut5) },
+        { fileName: '0-8-1_2.csv', table: restarted() },
+      ]);
+      const table = b.reports[0].mergedTable!;
+      expect(table.at(-1)![STEP]).toBe('5');
+      expect(table.at(-1)!.at(-1)).toBe('0-8-1_2.csv');
+      expect(convertBatch([{ fileName: '0-8-1.xlsx', table }]).reports[0].values).toEqual(b.reports[0].values);
+    });
+
+    it('also after a cut in the step 3 discharge: the rest of the test restarted as steps 1, 2, 3', () => {
+      const renumbered = part(cutInDischarge, dataRows, 3000).map((r, k) => (k === 0 ? r : [...r.slice(0, STEP), String(Number(r[STEP]) - 2), ...r.slice(STEP + 1)]));
+      expect(renumbered[1][STEP]).toBe('1');
+      const b = convertBatch([
+        { fileName: '0-8-1_1.csv', table: part(0, cutInDischarge) },
+        { fileName: '0-8-1_2.csv', table: renumbered },
+      ]);
+      expect(b.reports[0].error).toBeNull();
+      const merged = named(0, b);
+      const whole = named(0, unsplit);
+      for (const col of ['1Capacity(mAh)', '3Capacity(mAh)', '5Capacity(mAh)', '5SOC_set(%)', 'CC_Ratio_Corr(%)']) expect(merged[col], col).toBe(whole[col]);
+    });
+
+    it('still rejects a restarted part whose steps do not match the remaining ones', () => {
+      // cut in step 5, then steps 1..2 (charge, rest): step 6 does not exist
+      const tooLong = [HEADER, ...restarted().slice(1), ...full.slice(1 + firstOfStep(2), 1 + firstOfStep(3)).map((r) => [...r.slice(0, TIME), shift(r[TIME], 99999)])];
+      const b = convertBatch([
+        { fileName: '0-8-1_1.csv', table: part(0, cut5) },
+        { fileName: '0-8-1_2.csv', table: tooLong },
+      ]);
+      expect(b.reports[0].error).toBe('Part 0-8-1_2.csv starts at step 1, but an earlier part already reached step 5');
+    });
+
+    // set LFP_RESTART_PARTS_DIR to the folder holding the recorded 0-8-1_1.xlsx and 0-8-1_2.xlsx to run
+    const dir = process.env.LFP_RESTART_PARTS_DIR;
+    const real = ['0-8-1_1.xlsx', '0-8-1_2.xlsx'].map((f) => `${dir}/${f}`);
+    it.skipIf(!dir || !real.every((f) => existsSync(f)))('converts the recorded 0-8-1 files (cut in step 5, finished as step 1)', () => {
+      const b = convertBatch(readReportInputs(real.map((f) => ({ name: f.split('/').pop()!, data: new Uint8Array(readFileSync(f)) }))));
+      expect(b.reports).toHaveLength(1);
+      expect(b.reports[0].error).toBeNull();
+      expect(named(0, b)['5Capacity(mAh)']).toBe(String(13967 + 1263));
+    });
+
+    // the recorded 0-8-2 files: _1 is the whole test, _2 the charge-only top-up of an already-full cell (4 rows)
+    const real2 = ['0-8-2_1.xlsx', '0-8-2_2.xlsx'].map((f) => `${dir}/${f}`);
+    it.skipIf(!dir || !real2.every((f) => existsSync(f)))('converts the recorded 0-8-2 files (whole test, then a 15 mAh top-up as step 1)', () => {
+      const b = convertBatch(readReportInputs(real2.map((f) => ({ name: f.split('/').pop()!, data: new Uint8Array(readFileSync(f)) }))));
+      expect(b.reports[0].error).toBeNull();
+      expect(named(0, b)['5Capacity(mAh)']).toBe(String(15171 + 15));
+    });
+
+    it('a top-up of a few rows, most at 0 mA, after a finished step 5 is still a charge', () => {
+      const t = full.at(-1)![TIME];
+      const row = (i: number, q: number, s: number) => ['3600', String(i), String(q), '0:0:0', '1', '0', 'CC&CV Charge', shift(t, 7200 + s)];
+      const topUp = [HEADER, row(0, 0, 0), row(5531, 7, 11), row(0, 15, 19), row(0, 15, 20)];
+      const b = convertBatch([
+        { fileName: '0-8-2_1.csv', table: full },
+        { fileName: '0-8-2_2.csv', table: topUp },
+      ]);
+      expect(b.reports[0].error).toBeNull();
+      expect(named(0, b)['5Capacity(mAh)']).toBe(String(Number(named(0, unsplit)['5Capacity(mAh)']) + 15));
+    });
+  });
+
   it('names the part that cannot be read', () => {
     const b = convertBatch([
       { fileName: '01-2-1.csv', table: part(0, cutInDischarge) },
