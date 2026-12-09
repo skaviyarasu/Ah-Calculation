@@ -1,7 +1,7 @@
--- atlas:import ../tables/job_card_delivery_revisions.sql
+-- atlas:import ../tables/vs_job_card_delivery_revisions.sql
 
--- create "job_cards_before_update" function
-CREATE FUNCTION "job_cards_before_update" () RETURNS trigger LANGUAGE plpgsql AS $$
+-- create "vs_job_cards_before_update" function
+CREATE FUNCTION "vs_job_cards_before_update" () RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF current_setting('vehicle_service.status_change', TRUE) IS DISTINCT FROM 'on' THEN
     IF NEW.status IS DISTINCT FROM OLD.status
@@ -17,7 +17,7 @@ BEGIN
       RAISE EXCEPTION 'Use "Record delivery" to set when the vehicle was delivered';
     END IF;
     IF NEW.expected_delivery_at IS DISTINCT FROM OLD.expected_delivery_at
-       AND EXISTS (SELECT 1 FROM job_card_delivery_revisions r WHERE r.job_card_id = OLD.id) THEN
+       AND EXISTS (SELECT 1 FROM vs_job_card_delivery_revisions r WHERE r.job_card_id = OLD.id) THEN
       RAISE EXCEPTION 'The expected delivery date has been revised; use "Revise delivery date" instead';
     END IF;
   END IF;
