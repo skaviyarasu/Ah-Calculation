@@ -27,7 +27,7 @@ const BATCH = `Number,3Capacity(mAh),4Fast_R(mOhm),CC_Ratio_Corr(%),Old
 X-C1-R1,14850,4.1,99.5,C1R1
 X-C1-R2,14900,5.5,99.5,C1R2
 X-C2-R2,15000,4.51,99,C2R2
-X-low-capacity,14500,4.0,99.9,NA
+X-low-capacity,14300,4.0,99.9,NA
 X-high-resistance,15100,6.6,99.9,NA
 X-low-cc-ratio,15100,4.0,97.5,NA
 0-8-1-dec9,14618,4.3,99.66,NA
@@ -35,6 +35,11 @@ X-low-cc-ratio,15100,4.0,97.5,NA
 X-Z-low-edge,14600,5.0,99,NA
 X-Z-high-edge,14799.99,6.0,99,NA
 X-below-Z,14599.99,4.0,99.9,NA
+0-8-8-dec9,14475,3.8,99.82,NA
+0-8-9-dec9,14579,2.1,99.71,NA
+X-Y-low-edge,14400,5.0,99,NA
+X-Y-high-edge,14599.99,6.0,99,NA
+X-below-Y,14399.99,4.0,99.9,NA
 `;
 
 describe('LFP grouping rules with NMC-style codes', () => {
@@ -42,7 +47,7 @@ describe('LFP grouping rules with NMC-style codes', () => {
 
   it('is a valid rules file with the preprocessing of the machine layout', () => {
     expect(parsed.errors).toEqual([]);
-    expect(parsed.rules!.steps.map((s) => s.name)).toEqual(['AA', 'AB', 'AC', 'BA', 'BB', 'BC', 'CA', 'CB', 'CC', 'ZA', 'ZB', 'ZC', 'NA']);
+    expect(parsed.rules!.steps.map((s) => s.name)).toEqual(['AA', 'AB', 'AC', 'BA', 'BB', 'BC', 'CA', 'CB', 'CC', 'ZA', 'ZB', 'ZC', 'YA', 'YB', 'YC', 'NA']);
     expect(parsed.rules!.preprocess!.header).toHaveLength(62);
     expect(parsed.rules!.preprocess!.header!.slice(-3)).toEqual(['4Fast_R(mOhm)', 'CC_Ratio_Corr(%)', '5SOC_set(%)']);
   });
@@ -64,7 +69,7 @@ describe('LFP grouping rules with NMC-style codes', () => {
   });
 
   it('keeps NA for an incomplete test and for values outside every band', () => {
-    for (const cell of ['0-8-18', 'X-low-capacity', 'X-high-resistance', 'X-low-cc-ratio', 'X-below-Z']) expect(category[cell], cell).toBe('NA');
+    for (const cell of ['0-8-18', 'X-low-capacity', 'X-high-resistance', 'X-low-cc-ratio', 'X-below-Y']) expect(category[cell], cell).toBe('NA');
   });
 
   it('groups 14600 - 14799.99 mAh cells (was NA) in the new capacity band Z', () => {
@@ -72,6 +77,14 @@ describe('LFP grouping rules with NMC-style codes', () => {
     expect(category['0-8-10-dec9']).toBe('ZA');
     expect(category['X-Z-low-edge']).toBe('ZB');
     expect(category['X-Z-high-edge']).toBe('ZC');
+  });
+
+  it('groups 14400 - 14599.99 mAh cells (was NA) in the new capacity band Y', () => {
+    expect(category['0-8-8-dec9']).toBe('YA');
+    expect(category['0-8-9-dec9']).toBe('YA');
+    expect(category['X-below-Z']).toBe('YA');
+    expect(category['X-Y-low-edge']).toBe('YB');
+    expect(category['X-Y-high-edge']).toBe('YC');
   });
 
   it('maps every old name once, and every new code exists in the rules', () => {
