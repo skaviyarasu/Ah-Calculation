@@ -72,10 +72,13 @@ preprocess:
 # ---------------------------------------------------------------------------
 # LFP grouping rules with NMC-style group codes (two letters).
 #   1st letter = capacity band, 3Capacity(mAh):
+#     Z = C0 14600 - 14799.99 (new, 9 Dec 2026)
 #     A = C1 14800 - 14949.99    B = C2 14950 - 15099.99    C = C3 15100 - 15249.99
 #   2nd letter = resistance band, 4Fast_R(mOhm):
 #     A = R1 0 - 4.5             B = R2 4.51 - 5.5          C = R3 5.51 - 6.5 (new)
 #   Every group also needs CC_Ratio_Corr(%) 98 - 100.
+#   Z band (new): ZA / ZB / ZC = 14600 - 14799.99 mAh with resistance band A / B / C.
+#   Cells below 14600 mAh stay NA.
 #
 # Old (provisional C/R names) -> new code, for relabelling cells graded before this change:
 #   C1R1 -> AA    C1R2 -> AB    (C1R3 -> AC, new)
@@ -167,6 +170,33 @@ steps:
     filter:
       all:
         - { col: "3Capacity(mAh)",   between: [15100, 15249.99] }
+        - { col: "4Fast_R(mOhm)",    between: [5.51, 6.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "ZA"   # C0R1 (new)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)",   between: [14600, 14799.99] }
+        - { col: "4Fast_R(mOhm)",    between: [0, 4.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "ZB"   # C0R2 (new)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)",   between: [14600, 14799.99] }
+        - { col: "4Fast_R(mOhm)",    between: [4.51, 5.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "ZC"   # C0R3 (new)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)",   between: [14600, 14799.99] }
         - { col: "4Fast_R(mOhm)",    between: [5.51, 6.5] }
         - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
     then:
