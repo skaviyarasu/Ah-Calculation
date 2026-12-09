@@ -1,15 +1,15 @@
 -- atlas:import vehicle_service_can.sql
--- atlas:import ../tables/job_cards.sql
+-- atlas:import ../tables/vs_job_cards.sql
 
--- create "record_job_card_delivery" function
-CREATE FUNCTION "record_job_card_delivery" ("p_job_card" uuid, "p_delivered_at" timestamptz) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET "search_path" = public AS $$
+-- create "vs_record_job_card_delivery" function
+CREATE FUNCTION "vs_record_job_card_delivery" ("p_job_card" uuid, "p_delivered_at" timestamptz) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET "search_path" = public AS $$
 DECLARE
-  card job_cards%ROWTYPE;
+  card vs_job_cards%ROWTYPE;
 BEGIN
   IF NOT vehicle_service_can('manage_job_cards') THEN
     RAISE EXCEPTION 'You are not allowed to record deliveries';
   END IF;
-  SELECT * INTO card FROM job_cards WHERE id = p_job_card FOR UPDATE;
+  SELECT * INTO card FROM vs_job_cards WHERE id = p_job_card FOR UPDATE;
   IF card.id IS NULL THEN RAISE EXCEPTION 'Job card not found'; END IF;
   IF card.status = 'open' THEN RAISE EXCEPTION 'Mark the job card completed before recording the delivery'; END IF;
   IF p_delivered_at IS NOT NULL AND p_delivered_at < card.received_at THEN
@@ -20,7 +20,7 @@ BEGIN
   END IF;
 
   PERFORM set_config('vehicle_service.status_change', 'on', TRUE);
-  UPDATE job_cards
+  UPDATE vs_job_cards
      SET delivered_at = p_delivered_at,
          delivered_by = CASE WHEN p_delivered_at IS NULL THEN NULL ELSE auth.uid() END
    WHERE id = card.id;

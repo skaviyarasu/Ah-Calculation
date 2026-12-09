@@ -109,17 +109,17 @@ Role `service_advisor`; permissions on resource `vehicle_service`:
 
 | Table | Holds |
 |---|---|
-| `service_stages` | Admin-editable stage list (name, sort_order, active) |
-| `service_technicians` | Technicians (no login) |
-| `job_cards` | One per vehicle visit; `job_card_no` JC-YYYY-0001; status open → completed → closed; never deleted |
-| `job_card_problems` | Problems reported, diagnosis, technician, result |
-| `job_card_stage_logs` | Stage, technician, optional problem, started/ended, `minutes` (generated) |
-| `job_card_spares` | Spares per problem; written only by `add_job_card_spare` / `remove_job_card_spare`, which post `inventory_transactions` (`reference_type = 'job_card'`) |
-| `job_card_labour` | Labour lines per problem |
+| `vs_stages` | Admin-editable stage list (name, sort_order, active) |
+| `vs_technicians` | Technicians (no login) |
+| `vs_job_cards` | One per vehicle visit; `job_card_no` JC-YYYY-0001; status open → completed → closed; never deleted |
+| `vs_job_card_problems` | Problems reported, diagnosis, technician, result |
+| `vs_job_card_stage_logs` | Stage, technician, optional problem, started/ended, `minutes` (generated) |
+| `vs_job_card_spares` | Spares per problem; written only by `vs_add_job_card_spare` / `vs_remove_job_card_spare`, which post `inventory_transactions` (`reference_type = 'job_card'`) |
+| `vs_job_card_labour` | Labour lines per problem |
 
-RPCs: `complete_job_card`, `close_job_card`, `reopen_job_card` (admin, one step back), `add_job_card_spare`, `remove_job_card_spare`, `vehicle_service_can`.
+RPCs: `vs_complete_job_card`, `vs_close_job_card`, `vs_reopen_job_card` (admin, one step back), `vs_add_job_card_spare`, `vs_remove_job_card_spare`, `vehicle_service_can`.
 
-Delivery dates *(same migration)*: `job_cards.expected_delivery_at` (original promise; editable only until the first revision), `revised_delivery_at` (latest revision), `delivered_at` / `delivered_by`. Every revision is kept in `job_card_delivery_revisions` (previous date, new date, reason, who, when). RPCs: `revise_job_card_delivery` (until delivered, not on closed cards), `record_job_card_delivery` (completed or closed cards; NULL clears it).
+Delivery dates *(same migration)*: `vs_job_cards.expected_delivery_at` (original promise; editable only until the first revision), `revised_delivery_at` (latest revision), `delivered_at` / `delivered_by`. Every revision is kept in `vs_job_card_delivery_revisions` (previous date, new date, reason, who, when). RPCs: `vs_revise_job_card_delivery` (until delivered, not on closed cards), `vs_record_job_card_delivery` (completed or closed cards; NULL clears it).
 
 ## 📊 Indexes
 

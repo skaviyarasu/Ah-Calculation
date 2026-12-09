@@ -3,14 +3,14 @@
 -- atlas:import ../tables/inventory_locations.sql
 -- atlas:import ../tables/inventory_stock_levels.sql
 -- atlas:import ../tables/inventory_transactions.sql
--- atlas:import ../tables/job_card_problems.sql
--- atlas:import ../tables/job_card_spares.sql
--- atlas:import ../tables/job_cards.sql
+-- atlas:import ../tables/vs_job_card_problems.sql
+-- atlas:import ../tables/vs_job_card_spares.sql
+-- atlas:import ../tables/vs_job_cards.sql
 
--- create "add_job_card_spare" function
-CREATE FUNCTION "add_job_card_spare" ("p_problem" uuid, "p_item" uuid, "p_location" uuid, "p_quantity" integer, "p_unit_price" numeric DEFAULT NULL::numeric) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET "search_path" = public AS $$
+-- create "vs_add_job_card_spare" function
+CREATE FUNCTION "vs_add_job_card_spare" ("p_problem" uuid, "p_item" uuid, "p_location" uuid, "p_quantity" integer, "p_unit_price" numeric DEFAULT NULL::numeric) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET "search_path" = public AS $$
 DECLARE
-  card job_cards%ROWTYPE;
+  card vs_job_cards%ROWTYPE;
   location_branch UUID;
   on_hand NUMERIC;
   price NUMERIC;
@@ -24,8 +24,8 @@ BEGIN
     RAISE EXCEPTION 'Quantity must be at least 1';
   END IF;
 
-  SELECT jc.* INTO card FROM job_cards jc
-    JOIN job_card_problems p ON p.job_card_id = jc.id
+  SELECT jc.* INTO card FROM vs_job_cards jc
+    JOIN vs_job_card_problems p ON p.job_card_id = jc.id
     WHERE p.id = p_problem
     FOR UPDATE OF jc;
   IF card.id IS NULL THEN RAISE EXCEPTION 'Problem not found'; END IF;
@@ -54,7 +54,7 @@ BEGIN
           'Spare used on job card ' || card.job_card_no, auth.uid(), location_branch, p_location)
   RETURNING id INTO tx_id;
 
-  INSERT INTO job_card_spares (job_card_id, problem_id, item_id, location_id, quantity, unit_price, inventory_transaction_id, entered_by)
+  INSERT INTO vs_job_card_spares (job_card_id, problem_id, item_id, location_id, quantity, unit_price, inventory_transaction_id, entered_by)
   VALUES (card.id, p_problem, p_item, p_location, p_quantity, price, tx_id, auth.uid())
   RETURNING id INTO spare_id;
 
