@@ -1,0 +1,35 @@
+-- atlas:import inventory_items.sql
+-- atlas:import inventory_locations.sql
+-- atlas:import inventory_transactions.sql
+-- atlas:import job_card_problems.sql
+-- atlas:import job_cards.sql
+
+-- create "job_card_spares" table
+CREATE TABLE "job_card_spares" (
+  "id" uuid NOT NULL DEFAULT gen_random_uuid(),
+  "job_card_id" uuid NOT NULL,
+  "problem_id" uuid NOT NULL,
+  "item_id" uuid NOT NULL,
+  "location_id" uuid NOT NULL,
+  "quantity" integer NOT NULL,
+  "unit_price" numeric NOT NULL DEFAULT 0,
+  "amount" numeric NULL GENERATED ALWAYS AS ((quantity)::numeric * unit_price) STORED,
+  "inventory_transaction_id" uuid NULL,
+  "entered_by" uuid NOT NULL DEFAULT auth.uid(),
+  "created_at" timestamptz NOT NULL DEFAULT timezone('utc'::text, now()),
+  PRIMARY KEY ("id"),
+  CONSTRAINT "job_card_spares_entered_by_fkey" FOREIGN KEY ("entered_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "job_card_spares_inventory_transaction_id_fkey" FOREIGN KEY ("inventory_transaction_id") REFERENCES "inventory_transactions" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "job_card_spares_item_id_fkey" FOREIGN KEY ("item_id") REFERENCES "inventory_items" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "job_card_spares_job_card_id_fkey" FOREIGN KEY ("job_card_id") REFERENCES "job_cards" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "job_card_spares_location_id_fkey" FOREIGN KEY ("location_id") REFERENCES "inventory_locations" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "job_card_spares_problem_id_fkey" FOREIGN KEY ("problem_id") REFERENCES "job_card_problems" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "job_card_spares_quantity_check" CHECK (quantity > 0),
+  CONSTRAINT "job_card_spares_unit_price_check" CHECK (unit_price >= (0)::numeric)
+);
+-- create index "job_card_spares_card_idx" to table: "job_card_spares"
+CREATE INDEX "job_card_spares_card_idx" ON "job_card_spares" ("job_card_id");
+-- set comment to table: "job_card_spares"
+COMMENT ON TABLE "job_card_spares" IS 'Spares used per problem; written only by add_job_card_spare / remove_job_card_spare, which move inventory stock.';
+-- enable row-level security for "job_card_spares" table
+ALTER TABLE "job_card_spares" ENABLE ROW LEVEL SECURITY;

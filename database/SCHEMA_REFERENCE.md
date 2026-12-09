@@ -97,7 +97,7 @@ Stores individual cell capacity (mAh) and voltage (V) measurements for each seri
 
 > **Tip:** The Admin Panel now exposes these permissions in a Zoho-style matrix so administrators can tailor access per role.
 
-### Vehicle Service *(added via `26_vehicle_service.sql`)*
+### Vehicle Service *(Atlas migration `20261209083148_vehicle_service.sql`, KAN-58)*
 Role `service_advisor`; permissions on resource `vehicle_service`:
 
 | Permission | Roles | Allows |
@@ -119,7 +119,7 @@ Role `service_advisor`; permissions on resource `vehicle_service`:
 
 RPCs: `complete_job_card`, `close_job_card`, `reopen_job_card` (admin, one step back), `add_job_card_spare`, `remove_job_card_spare`, `vehicle_service_can`.
 
-Delivery dates *(added via `27_job_card_delivery_dates.sql`)*: `job_cards.expected_delivery_at` (original promise; editable only until the first revision), `revised_delivery_at` (latest revision), `delivered_at` / `delivered_by`. Every revision is kept in `job_card_delivery_revisions` (previous date, new date, reason, who, when). RPCs: `revise_job_card_delivery` (until delivered, not on closed cards), `record_job_card_delivery` (completed or closed cards; NULL clears it).
+Delivery dates *(same migration)*: `job_cards.expected_delivery_at` (original promise; editable only until the first revision), `revised_delivery_at` (latest revision), `delivered_at` / `delivered_by`. Every revision is kept in `job_card_delivery_revisions` (previous date, new date, reason, who, when). RPCs: `revise_job_card_delivery` (until delivered, not on closed cards), `record_job_card_delivery` (completed or closed cards; NULL clears it).
 
 ## 📊 Indexes
 

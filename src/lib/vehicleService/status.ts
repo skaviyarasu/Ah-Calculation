@@ -1,6 +1,6 @@
 /**
  * Who may change what on a job card, by status. Mirrors the RLS policies and RPCs of
- * database/26_vehicle_service.sql so the screens only offer what the database allows.
+ * the vehicle service policies and RPCs (database/schema) so the screens only offer what the database allows.
  */
 import type { JobCardBundle, JobCardStatus, VehicleServiceAccess } from './types.ts';
 

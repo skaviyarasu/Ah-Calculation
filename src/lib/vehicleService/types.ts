@@ -1,4 +1,4 @@
-/** Rows of the vehicle service tables (database/26_vehicle_service.sql). */
+/** Rows of the vehicle service tables (database/schema/tables). */
 
 export type JobCardStatus = 'open' | 'completed' | 'closed';
 export type ProblemStatus = 'open' | 'fixed' | 'not_fixed';
@@ -29,7 +29,7 @@ export interface JobCard {
   vehicle_make_model: string | null;
   odometer_km: number | null;
   received_at: string;
-  /** Delivery promised when the vehicle came in (database/27_job_card_delivery_dates.sql). */
+  /** Delivery promised when the vehicle came in. */
   expected_delivery_at: string | null;
   /** Latest revised promise; set only through reviseDelivery. */
   revised_delivery_at: string | null;

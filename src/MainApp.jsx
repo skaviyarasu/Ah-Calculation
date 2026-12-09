@@ -80,7 +80,7 @@ function MainApp() {
     }
   }, [currentView, canUseCellGrouping, groupingLoading]);
 
-  // Redirect away from vehicle service views without access (database/26_vehicle_service.sql)
+  // Redirect away from vehicle service views without access (vehicle_service permissions)
   useEffect(() => {
     if (serviceLoading) return;
     if ((currentView === "job-cards" && !canViewJobCards) || (currentView === "service-setup" && !canManageServiceSetup)) {

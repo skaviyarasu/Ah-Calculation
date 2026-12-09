@@ -2385,7 +2385,7 @@ export const adminUsers = {
   }
 }
 
-// Vehicle service job cards (database/26_vehicle_service.sql).
+// Vehicle service job cards (database/schema; migration 20261209083148_vehicle_service).
 // Status changes and spares go through RPCs; spares move inventory stock.
 const vsCheck = ({ error }) => {
   if (error) throw error
@@ -2469,7 +2469,7 @@ export const vehicleService = {
     return data
   },
 
-  // Delivery dates (database/27_job_card_delivery_dates.sql)
+  // Delivery dates (revise_job_card_delivery / record_job_card_delivery)
   async reviseDelivery(id, revisedAt, reason) {
     vsCheck(await supabase.rpc('revise_job_card_delivery', { p_job_card: id, p_revised_at: revisedAt, p_reason: reason }))
   },

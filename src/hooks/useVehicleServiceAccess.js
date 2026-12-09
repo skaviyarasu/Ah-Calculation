@@ -4,12 +4,12 @@ import { vehicleService } from '../lib/supabase';
 const NONE = { canView: false, canManageJobCards: false, canRecordCharges: false, canManageSetup: false };
 
 /**
- * Vehicle service access for the signed-in user (database/26_vehicle_service.sql):
+ * Vehicle service access for the signed-in user (database/schema, migration 20261209083148_vehicle_service):
  *   canView            - see job cards (service advisor, accountant, admin)
  *   canManageJobCards  - create job cards, problems and stage logs (service advisor, admin)
  *   canRecordCharges   - spares and labour, close (accountant, admin)
  *   canManageSetup     - stages and technicians (admin)
- * Admins always get all of them, even before migration 26 has been run.
+ * Admins always get all of them, even before the vehicle service migration has been applied.
  */
 export function useVehicleServiceAccess(isAdmin, roleLoading) {
   const [access, setAccess] = useState(NONE);
