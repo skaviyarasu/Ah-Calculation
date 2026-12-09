@@ -2384,3 +2384,195 @@ export const adminUsers = {
     return data
   }
 }
+
+// Vehicle service job cards (database/schema; migration 20261209083148_vehicle_service).
+// Status changes and spares go through RPCs; spares move inventory stock.
+const vsCheck = ({ error }) => {
+  if (error) throw error
+}
+
+export const vehicleService = {
+  /** Which vehicle service actions the signed-in user may take (checks all their roles). */
+  async getAccess() {
+    const check = async (permission) => {
+      const { data, error } = await supabase.rpc('vehicle_service_can', { p_permission: permission })
+      if (error) {
+        console.error(`Error checking ${permission}:`, error)
+        return false
+      }
+      return Boolean(data)
+    }
+    const [canView, canManageJobCards, canRecordCharges, canManageSetup] = await Promise.all([
+      check('view_job_cards'),
+      check('manage_job_cards'),
+      check('record_job_charges'),
+      check('manage_service_setup')
+    ])
+    return { canView, canManageJobCards, canRecordCharges, canManageSetup }
+  },
+
+  async listJobCards({ status, search, from, to } = {}) {
+    let query = supabase.from('job_cards').select('*').order('received_at', { ascending: false }).limit(500)
+    if (status) query = query.eq('status', status)
+    if (from) query = query.gte('received_at', from)
+    if (to) query = query.lte('received_at', `${to}T23:59:59.999Z`)
+    const term = search?.trim().replace(/[%,()]/g, ' ')
+    if (term) {
+      query = query.or(`job_card_no.ilike.%${term}%,vehicle_reg_no.ilike.%${term}%,customer_name.ilike.%${term}%,customer_phone.ilike.%${term}%`)
+    }
+    const { data, error } = await query
+    if (error) throw error
+    return data || []
+  },
+
+  async getJobCard(id) {
+    const [card, revisions, problems, stageLogs, spares, labour] = await Promise.all([
+      supabase.from('job_cards').select('*').eq('id', id).single(),
+      supabase.from('job_card_delivery_revisions').select('*').eq('job_card_id', id).order('revised_at'),
+      supabase.from('job_card_problems').select('*').eq('job_card_id', id).order('sort_order').order('created_at'),
+      supabase.from('job_card_stage_logs').select('*').eq('job_card_id', id).order('started_at'),
+      supabase.from('job_card_spares').select('*, inventory_items(item_name, item_code)').eq('job_card_id', id).order('created_at'),
+      supabase.from('job_card_labour').select('*').eq('job_card_id', id).order('created_at')
+    ])
+    for (const r of [card, revisions, problems, stageLogs, spares, labour]) vsCheck(r)
+    return {
+      card: card.data,
+      revisions: revisions.data || [],
+      problems: problems.data || [],
+      stageLogs: stageLogs.data || [],
+      spares: (spares.data || []).map(({ inventory_items: item, ...s }) => ({ ...s, item_name: item?.item_name, item_code: item?.item_code })),
+      labour: labour.data || []
+    }
+  },
+
+  async createJobCard(input) {
+    const { data, error } = await supabase.from('job_cards').insert([input]).select().single()
+    if (error) throw error
+    return data
+  },
+
+  async updateJobCard(id, changes) {
+    vsCheck(await supabase.from('job_cards').update(changes).eq('id', id))
+  },
+
+  async completeJobCard(id) {
+    vsCheck(await supabase.rpc('complete_job_card', { p_job_card: id }))
+  },
+
+  async closeJobCard(id) {
+    vsCheck(await supabase.rpc('close_job_card', { p_job_card: id }))
+  },
+
+  async reopenJobCard(id) {
+    const { data, error } = await supabase.rpc('reopen_job_card', { p_job_card: id })
+    if (error) throw error
+    return data
+  },
+
+  // Delivery dates (revise_job_card_delivery / record_job_card_delivery)
+  async reviseDelivery(id, revisedAt, reason) {
+    vsCheck(await supabase.rpc('revise_job_card_delivery', { p_job_card: id, p_revised_at: revisedAt, p_reason: reason }))
+  },
+
+  async recordDelivery(id, deliveredAt) {
+    vsCheck(await supabase.rpc('record_job_card_delivery', { p_job_card: id, p_delivered_at: deliveredAt }))
+  },
+
+  async addProblem(jobCardId, problem) {
+    vsCheck(await supabase.from('job_card_problems').insert([{ ...problem, job_card_id: jobCardId }]))
+  },
+
+  async updateProblem(id, changes) {
+    vsCheck(await supabase.from('job_card_problems').update(changes).eq('id', id))
+  },
+
+  async deleteProblem(id) {
+    vsCheck(await supabase.from('job_card_problems').delete().eq('id', id))
+  },
+
+  async startStage(jobCardId, entry) {
+    vsCheck(await supabase.from('job_card_stage_logs').insert([{ ...entry, job_card_id: jobCardId }]))
+  },
+
+  async updateStageLog(id, changes) {
+    vsCheck(await supabase.from('job_card_stage_logs').update(changes).eq('id', id))
+  },
+
+  async deleteStageLog(id) {
+    vsCheck(await supabase.from('job_card_stage_logs').delete().eq('id', id))
+  },
+
+  /** Inventory items with stock at the branch's locations (all branches when branchId is empty). */
+  async stockOptions(branchId) {
+    let levels = supabase
+      .from('inventory_stock_levels')
+      .select('item_id, location_id, quantity, inventory_locations!inner(name, branch_id), inventory_items!inner(item_code, item_name, unit, selling_price, status)')
+      .gt('quantity', 0)
+    if (branchId) levels = levels.eq('inventory_locations.branch_id', branchId)
+    const { data, error } = await levels
+    if (error) throw error
+    return (data || [])
+      .filter((r) => (r.inventory_items?.status ?? 'active') === 'active')
+      .map((r) => ({
+        item_id: r.item_id,
+        item_code: r.inventory_items.item_code,
+        item_name: r.inventory_items.item_name,
+        unit: r.inventory_items.unit,
+        selling_price: r.inventory_items.selling_price,
+        location_id: r.location_id,
+        location_name: r.inventory_locations.name,
+        quantity: Number(r.quantity)
+      }))
+      .sort((a, b) => a.item_name.localeCompare(b.item_name))
+  },
+
+  async addSpare(problemId, itemId, locationId, quantity, unitPrice) {
+    vsCheck(await supabase.rpc('add_job_card_spare', {
+      p_problem: problemId,
+      p_item: itemId,
+      p_location: locationId,
+      p_quantity: quantity,
+      p_unit_price: unitPrice
+    }))
+  },
+
+  async removeSpare(id) {
+    vsCheck(await supabase.rpc('remove_job_card_spare', { p_spare: id }))
+  },
+
+  async addLabour(jobCardId, problemId, labour) {
+    vsCheck(await supabase.from('job_card_labour').insert([{ ...labour, job_card_id: jobCardId, problem_id: problemId }]))
+  },
+
+  async deleteLabour(id) {
+    vsCheck(await supabase.from('job_card_labour').delete().eq('id', id))
+  },
+
+  async listStages(includeInactive = false) {
+    let query = supabase.from('service_stages').select('*').order('sort_order').order('name')
+    if (!includeInactive) query = query.eq('active', true)
+    const { data, error } = await query
+    if (error) throw error
+    return data || []
+  },
+
+  async saveStage({ id, ...stage }) {
+    vsCheck(id
+      ? await supabase.from('service_stages').update(stage).eq('id', id)
+      : await supabase.from('service_stages').insert([stage]))
+  },
+
+  async listTechnicians(includeInactive = false) {
+    let query = supabase.from('service_technicians').select('*').order('name')
+    if (!includeInactive) query = query.eq('active', true)
+    const { data, error } = await query
+    if (error) throw error
+    return data || []
+  },
+
+  async saveTechnician({ id, ...tech }) {
+    vsCheck(id
+      ? await supabase.from('service_technicians').update(tech).eq('id', id)
+      : await supabase.from('service_technicians').insert([tech]))
+  }
+}

@@ -8,10 +8,13 @@ import CellGrouping from "./components/CellGrouping";
 import GenieShell from "./components/GenieShell";
 import GradingHistory from "./components/GradingHistory";
 import UnassignedCells from "./components/UnassignedCells";
+import JobCards from "./components/vehicleService/JobCards";
+import ServiceSetup from "./components/vehicleService/ServiceSetup";
 import { useRole } from "./hooks/useRole";
 import { useBranch } from "./hooks/useBranch";
 import { useCellGroupingAccess } from "./hooks/useCellGroupingAccess";
-import { auth, cellGrouping } from "./lib/supabase";
+import { useVehicleServiceAccess } from "./hooks/useVehicleServiceAccess";
+import { auth, cellGrouping, vehicleService } from "./lib/supabase";
 import { ROLE_METADATA } from "./constants/rolePermissionMatrix";
 
 // Office-network restriction for Group cells (database/20_cell_grouping_office_network.sql)
@@ -51,6 +54,17 @@ function MainApp() {
     currentBranch,
     loading: branchLoading,
   } = useBranch();
+  const {
+    canView: canViewJobCards,
+    canManageJobCards,
+    canRecordCharges,
+    canManageSetup: canManageServiceSetup,
+    loading: serviceLoading,
+  } = useVehicleServiceAccess(isAdmin, loading);
+  const serviceAccess = useMemo(
+    () => ({ canView: canViewJobCards, canManageJobCards, canRecordCharges, canManageSetup: canManageServiceSetup, isAdmin }),
+    [canViewJobCards, canManageJobCards, canRecordCharges, canManageServiceSetup, isAdmin]
+  );
 
   // Redirect away from admin-only views if user is not admin
   useEffect(() => {
@@ -65,6 +79,14 @@ function MainApp() {
       setCurrentView("ah-balancer");
     }
   }, [currentView, canUseCellGrouping, groupingLoading]);
+
+  // Redirect away from vehicle service views without access (vehicle_service permissions)
+  useEffect(() => {
+    if (serviceLoading) return;
+    if ((currentView === "job-cards" && !canViewJobCards) || (currentView === "service-setup" && !canManageServiceSetup)) {
+      setCurrentView("ah-balancer");
+    }
+  }, [currentView, canViewJobCards, canManageServiceSetup, serviceLoading]);
 
   // Redirect away from inventory/accounting views if user doesn't have permission
   useEffect(() => {
@@ -98,6 +120,15 @@ function MainApp() {
         ],
       },
       {
+        id: "service",
+        label: "Vehicle service",
+        breadcrumb: "Vehicle service",
+        items: [
+          ...(canViewJobCards ? [{ id: "job-cards", label: "Job cards", description: "Stages, time taken, technicians, spares and labour" }] : []),
+          ...(canManageServiceSetup ? [{ id: "service-setup", label: "Service set-up", description: "Service stages and technicians" }] : []),
+        ],
+      },
+      {
         id: "stores",
         label: "Inventory & accounts",
         breadcrumb: "Inventory & accounts",
@@ -115,7 +146,7 @@ function MainApp() {
         items: isAdmin ? [{ id: "admin", label: "Admin Studio", description: "Roles & Access Governance" }] : [],
       },
     ].filter((group) => group.items.length > 0)
-  ), [canViewInventory, isAdmin, canUseCellGrouping]);
+  ), [canViewInventory, isAdmin, canUseCellGrouping, canViewJobCards, canManageServiceSetup]);
 
   const navigationItems = useMemo(() => navigationGroups.flatMap((group) => group.items), [navigationGroups]);
 
@@ -241,6 +272,12 @@ function MainApp() {
                 loadRules={cellGrouping.getPublishedRules}
                 publishRules={canManageRules ? cellGrouping.publishRules : undefined}
               />
+            )}
+            {currentView === "job-cards" && canViewJobCards && (
+              <JobCards api={vehicleService} access={serviceAccess} branchId={currentBranch?.id ?? null} />
+            )}
+            {currentView === "service-setup" && canManageServiceSetup && (
+              <ServiceSetup api={vehicleService} branchId={currentBranch?.id ?? null} />
             )}
             {currentView === "inventory" && <InventoryManagement />}
             {currentView === "accounting" && <AccountingDashboard />}

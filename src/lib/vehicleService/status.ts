@@ -1,0 +1,38 @@
+/**
+ * Who may change what on a job card, by status. Mirrors the RLS policies and RPCs of
+ * the vehicle service policies and RPCs (database/schema) so the screens only offer what the database allows.
+ */
+import type { JobCardBundle, JobCardStatus, VehicleServiceAccess } from './types.ts';
+
+export const STATUS_LABEL: Record<JobCardStatus, string> = {
+  open: 'Open',
+  completed: 'Completed',
+  closed: 'Closed',
+};
+
+/** Service entries: details, problems, stage logs. */
+export const canEditService = (status: JobCardStatus, access: VehicleServiceAccess): boolean =>
+  status === 'open' && access.canManageJobCards;
+
+/** Spares and labour. */
+export const canEditCharges = (status: JobCardStatus, access: VehicleServiceAccess): boolean =>
+  status === 'completed' && access.canRecordCharges;
+
+export const canReopen = (status: JobCardStatus, access: VehicleServiceAccess): boolean =>
+  status !== 'open' && access.isAdmin;
+
+/** Why the job card cannot be marked completed yet (null = it can). */
+export function completeBlocker(bundle: Pick<JobCardBundle, 'card' | 'problems' | 'stageLogs'>, access: VehicleServiceAccess): string | null {
+  if (!access.canManageJobCards) return 'Only a service advisor can complete a job card.';
+  if (bundle.card.status !== 'open') return `The job card is already ${STATUS_LABEL[bundle.card.status].toLowerCase()}.`;
+  if (bundle.problems.length === 0) return 'Add at least one problem first.';
+  if (bundle.stageLogs.some((l) => !l.ended_at)) return 'Stop the running stage first.';
+  return null;
+}
+
+/** Why the job card cannot be closed yet (null = it can). */
+export function closeBlocker(bundle: Pick<JobCardBundle, 'card'>, access: VehicleServiceAccess): string | null {
+  if (!access.canRecordCharges) return 'Only Accounts can close a job card.';
+  if (bundle.card.status !== 'completed') return 'The job card must be completed by the service advisor first.';
+  return null;
+}

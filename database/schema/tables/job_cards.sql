@@ -1,0 +1,48 @@
+-- atlas:import branches.sql
+-- atlas:import contacts.sql
+
+-- create "job_cards" table
+CREATE TABLE "job_cards" (
+  "id" uuid NOT NULL DEFAULT gen_random_uuid(),
+  "job_card_no" text NULL,
+  "branch_id" uuid NULL,
+  "customer_contact_id" uuid NULL,
+  "customer_name" text NOT NULL,
+  "customer_phone" text NULL,
+  "vehicle_reg_no" text NOT NULL,
+  "vehicle_make_model" text NULL,
+  "odometer_km" numeric NULL,
+  "received_at" timestamptz NOT NULL DEFAULT timezone('utc'::text, now()),
+  "expected_delivery_at" timestamptz NULL,
+  "status" text NOT NULL DEFAULT 'open',
+  "notes" text NULL,
+  "completed_at" timestamptz NULL,
+  "completed_by" uuid NULL,
+  "closed_at" timestamptz NULL,
+  "closed_by" uuid NULL,
+  "created_by" uuid NOT NULL DEFAULT auth.uid(),
+  "created_at" timestamptz NOT NULL DEFAULT timezone('utc'::text, now()),
+  "updated_at" timestamptz NOT NULL DEFAULT timezone('utc'::text, now()),
+  "revised_delivery_at" timestamptz NULL,
+  "delivered_at" timestamptz NULL,
+  "delivered_by" uuid NULL,
+  PRIMARY KEY ("id"),
+  CONSTRAINT "job_cards_job_card_no_key" UNIQUE ("job_card_no"),
+  CONSTRAINT "job_cards_branch_id_fkey" FOREIGN KEY ("branch_id") REFERENCES "branches" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
+  CONSTRAINT "job_cards_closed_by_fkey" FOREIGN KEY ("closed_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "job_cards_completed_by_fkey" FOREIGN KEY ("completed_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "job_cards_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "job_cards_customer_contact_id_fkey" FOREIGN KEY ("customer_contact_id") REFERENCES "contacts" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
+  CONSTRAINT "job_cards_delivered_by_fkey" FOREIGN KEY ("delivered_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "job_cards_status_check" CHECK (status = ANY (ARRAY['open'::text, 'completed'::text, 'closed'::text]))
+);
+-- create index "job_cards_delivery_idx" to table: "job_cards"
+CREATE INDEX "job_cards_delivery_idx" ON "job_cards" ("delivered_at", "expected_delivery_at");
+-- create index "job_cards_reg_idx" to table: "job_cards"
+CREATE INDEX "job_cards_reg_idx" ON "job_cards" ((upper(vehicle_reg_no)));
+-- create index "job_cards_status_idx" to table: "job_cards"
+CREATE INDEX "job_cards_status_idx" ON "job_cards" ("status", "received_at" DESC);
+-- set comment to table: "job_cards"
+COMMENT ON TABLE "job_cards" IS 'Vehicle service job cards: open (advisor) -> completed (accounts add charges) -> closed (read-only). Never deleted.';
+-- enable row-level security for "job_cards" table
+ALTER TABLE "job_cards" ENABLE ROW LEVEL SECURITY;
