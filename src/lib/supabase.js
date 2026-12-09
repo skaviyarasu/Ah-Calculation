@@ -2426,19 +2426,21 @@ export const vehicleService = {
   },
 
   async getJobCard(id) {
-    const [card, revisions, problems, stageLogs, spares, labour] = await Promise.all([
+    const [card, revisions, problems, checks, stageLogs, spares, labour] = await Promise.all([
       supabase.from('vs_job_cards').select('*').eq('id', id).single(),
       supabase.from('vs_job_card_delivery_revisions').select('*').eq('job_card_id', id).order('revised_at'),
       supabase.from('vs_job_card_problems').select('*').eq('job_card_id', id).order('sort_order').order('created_at'),
+      supabase.from('vs_job_card_checks').select('*').eq('job_card_id', id).order('sort_order').order('created_at'),
       supabase.from('vs_job_card_stage_logs').select('*').eq('job_card_id', id).order('started_at'),
       supabase.from('vs_job_card_spares').select('*, inventory_items(item_name, item_code)').eq('job_card_id', id).order('created_at'),
       supabase.from('vs_job_card_labour').select('*').eq('job_card_id', id).order('created_at')
     ])
-    for (const r of [card, revisions, problems, stageLogs, spares, labour]) vsCheck(r)
+    for (const r of [card, revisions, problems, checks, stageLogs, spares, labour]) vsCheck(r)
     return {
       card: card.data,
       revisions: revisions.data || [],
       problems: problems.data || [],
+      checks: checks.data || [],
       stageLogs: stageLogs.data || [],
       spares: (spares.data || []).map(({ inventory_items: item, ...s }) => ({ ...s, item_name: item?.item_name, item_code: item?.item_code })),
       labour: labour.data || []
@@ -2484,6 +2486,34 @@ export const vehicleService = {
 
   async updateProblem(id, changes) {
     vsCheck(await supabase.from('vs_job_card_problems').update(changes).eq('id', id))
+  },
+
+  // Phases and inspection (vs_set_job_card_phase / vs_raise_problem_from_check, KAN-81)
+  async setPhase(id, phase) {
+    vsCheck(await supabase.rpc('vs_set_job_card_phase', { p_job_card: id, p_phase: phase }))
+  },
+
+  async answerCheck(id, changes) {
+    vsCheck(await supabase.from('vs_job_card_checks').update(changes).eq('id', id))
+  },
+
+  async addGeneralChecklist(jobCardId) {
+    const { data: items, error } = await supabase
+      .from('vs_checklist_items')
+      .select('id, label, sort_order')
+      .is('problem_type_id', null)
+      .eq('active', true)
+    if (error) throw error
+    if (!items?.length) return
+    vsCheck(await supabase.from('vs_job_card_checks').insert(
+      items.map((i) => ({ job_card_id: jobCardId, checklist_item_id: i.id, label: i.label, sort_order: i.sort_order }))
+    ))
+  },
+
+  async raiseProblemFromCheck(checkId) {
+    const { data, error } = await supabase.rpc('vs_raise_problem_from_check', { p_check: checkId })
+    if (error) throw error
+    return data
   },
 
   async deleteProblem(id) {
@@ -2574,5 +2604,34 @@ export const vehicleService = {
     vsCheck(id
       ? await supabase.from('vs_technicians').update(tech).eq('id', id)
       : await supabase.from('vs_technicians').insert([tech]))
+  },
+
+  // Problem catalog (admins)
+  async listProblemTypes(includeInactive = false) {
+    let query = supabase.from('vs_problem_types').select('*').order('name')
+    if (!includeInactive) query = query.eq('active', true)
+    const { data, error } = await query
+    if (error) throw error
+    return (data || []).map((t) => ({ ...t, standard_hours: t.standard_hours === null ? null : Number(t.standard_hours) }))
+  },
+
+  async saveProblemType({ id, ...type }) {
+    vsCheck(id
+      ? await supabase.from('vs_problem_types').update(type).eq('id', id)
+      : await supabase.from('vs_problem_types').insert([type]))
+  },
+
+  async listChecklistItems(includeInactive = false) {
+    let query = supabase.from('vs_checklist_items').select('*').order('sort_order').order('label')
+    if (!includeInactive) query = query.eq('active', true)
+    const { data, error } = await query
+    if (error) throw error
+    return data || []
+  },
+
+  async saveChecklistItem({ id, ...item }) {
+    vsCheck(id
+      ? await supabase.from('vs_checklist_items').update(item).eq('id', id)
+      : await supabase.from('vs_checklist_items').insert([item]))
   }
 }

@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import { canMovePhaseBack, canRaiseProblem, checkProgress, checksFor, nextPhase, phaseBlocker, previousPhase } from '../../src/lib/vehicleService/index.ts';
+import type { JobCard, JobCardCheck, JobCardPhase, Problem, VehicleServiceAccess } from '../../src/lib/vehicleService/index.ts';
+
+const check = (id: string, problem: string | null, result: JobCardCheck['result'], sort = 0, raised: string | null = null): JobCardCheck => ({
+  id,
+  job_card_id: 'jc',
+  problem_id: problem,
+  checklist_item_id: null,
+  label: `check ${id}`,
+  sort_order: sort,
+  result,
+  notes: null,
+  raised_problem_id: raised,
+  checked_at: null,
+});
+
+const access = (over: Partial<VehicleServiceAccess> = {}): VehicleServiceAccess => ({
+  canView: true,
+  canManageJobCards: false,
+  canRecordCharges: false,
+  canManageSetup: false,
+  isAdmin: false,
+  ...over,
+});
+const advisor = access({ canManageJobCards: true });
+const admin = access({ canManageJobCards: true, canRecordCharges: true, canManageSetup: true, isAdmin: true });
+const card = (phase: JobCardPhase, status: JobCard['status'] = 'open') => ({ phase, status }) as JobCard;
+const problem = { id: 'p1' } as Problem;
+
+describe('inspection checklists', () => {
+  const checks = [check('a', 'p1', 'ok', 2), check('b', 'p1', null, 1), check('c', null, 'not_ok'), check('d', null, 'na')];
+
+  it('lists a problem’s checks and the general checks in checklist order', () => {
+    expect(checksFor(checks, 'p1').map((c) => c.id)).toEqual(['b', 'a']);
+    expect(checksFor(checks, null).map((c) => c.id)).toEqual(['c', 'd']);
+  });
+
+  it('counts answered and Not OK checks', () => {
+    expect(checkProgress(checks)).toEqual({ total: 4, answered: 3, notOk: 1 });
+  });
+
+  it('raises only Not OK general checks, once', () => {
+    expect(canRaiseProblem(check('x', null, 'not_ok'))).toBe(true);
+    expect(canRaiseProblem(check('x', null, 'not_ok', 0, 'p9'))).toBe(false);
+    expect(canRaiseProblem(check('x', 'p1', 'not_ok'))).toBe(false);
+    expect(canRaiseProblem(check('x', null, 'ok'))).toBe(false);
+  });
+});
+
+describe('phases', () => {
+  it('steps through the phases in order', () => {
+    expect(nextPhase('inspection')).toBe('quotation');
+    expect(nextPhase('in_service')).toBeNull();
+    expect(previousPhase('quotation')).toBe('inspection');
+    expect(previousPhase('inspection')).toBeNull();
+  });
+
+  it('blocks Quotation until there is a problem and every check is answered', () => {
+    expect(phaseBlocker({ card: card('inspection'), problems: [], checks: [] }, advisor)).toMatch(/at least one problem/);
+    expect(phaseBlocker({ card: card('inspection'), problems: [problem], checks: [check('a', 'p1', null), check('b', null, null)] }, advisor)).toMatch(/2 not answered/);
+    expect(phaseBlocker({ card: card('inspection'), problems: [problem], checks: [check('a', 'p1', 'ok'), check('b', null, 'na')] }, advisor)).toBeNull();
+  });
+
+  it('lets only advisors move forward, only while open, and not past the last phase', () => {
+    const ok = { problems: [problem], checks: [] };
+    expect(phaseBlocker({ card: card('inspection'), ...ok }, access({ canRecordCharges: true }))).toMatch(/service advisor/);
+    expect(phaseBlocker({ card: card('quotation', 'completed'), ...ok }, advisor)).toMatch(/while the job card is open/);
+    expect(phaseBlocker({ card: card('in_service'), ...ok }, advisor)).toMatch(/last phase/);
+  });
+
+  it('lets only admins move back, while open', () => {
+    expect(canMovePhaseBack({ card: card('quotation') }, admin)).toBe(true);
+    expect(canMovePhaseBack({ card: card('quotation') }, advisor)).toBe(false);
+    expect(canMovePhaseBack({ card: card('inspection') }, admin)).toBe(false);
+    expect(canMovePhaseBack({ card: card('quotation', 'completed') }, admin)).toBe(false);
+  });
+});

@@ -1,0 +1,43 @@
+-- atlas:import is_current_user_admin.sql
+-- atlas:import vehicle_service_can.sql
+-- atlas:import ../tables/vs_job_card_checks.sql
+-- atlas:import ../tables/vs_job_card_problems.sql
+-- atlas:import ../tables/vs_job_cards.sql
+
+-- create "vs_set_job_card_phase" function
+CREATE FUNCTION "vs_set_job_card_phase" ("p_job_card" uuid, "p_phase" text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET "search_path" = public AS $$
+DECLARE
+  phases CONSTANT TEXT[] := ARRAY['inspection', 'quotation', 'planning', 'scheduled', 'in_service'];
+  card vs_job_cards%ROWTYPE;
+  cur INTEGER;
+  target INTEGER;
+  n INTEGER;
+BEGIN
+  IF NOT vehicle_service_can('manage_job_cards') THEN
+    RAISE EXCEPTION 'You are not allowed to change the phase of job cards';
+  END IF;
+  SELECT * INTO card FROM vs_job_cards WHERE id = p_job_card FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Job card not found'; END IF;
+  IF card.status <> 'open' THEN RAISE EXCEPTION 'The phase can only change while the job card is open'; END IF;
+  cur := array_position(phases, card.phase);
+  target := array_position(phases, p_phase);
+  IF target IS NULL THEN RAISE EXCEPTION 'Unknown phase %', p_phase; END IF;
+  IF target = cur - 1 THEN
+    IF NOT is_current_user_admin() THEN
+      RAISE EXCEPTION 'Only an administrator can move a job card back a phase';
+    END IF;
+  ELSIF target = cur + 1 THEN
+    IF p_phase = 'quotation' THEN
+      SELECT count(*) INTO n FROM vs_job_card_problems WHERE job_card_id = p_job_card;
+      IF n = 0 THEN RAISE EXCEPTION 'Add at least one problem first'; END IF;
+      SELECT count(*) INTO n FROM vs_job_card_checks WHERE job_card_id = p_job_card AND result IS NULL;
+      IF n > 0 THEN RAISE EXCEPTION 'Answer every check first (% not answered)', n; END IF;
+    END IF;
+  ELSE
+    RAISE EXCEPTION 'Move one phase at a time';
+  END IF;
+  PERFORM set_config('vehicle_service.status_change', 'on', TRUE);
+  UPDATE vs_job_cards SET phase = p_phase WHERE id = p_job_card;
+  PERFORM set_config('vehicle_service.status_change', 'off', TRUE);
+END;
+$$;

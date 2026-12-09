@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
+  CheckResult,
   JobCardBundle,
+  JobCardCheck,
   JobCardInput,
   Problem,
+  ProblemType,
   ServiceStage,
   StageLog,
   StockOption,
@@ -11,6 +14,17 @@ import type {
   VehicleServiceApi,
 } from '../../lib/vehicleService/index.ts';
 import {
+  CHECK_RESULT_LABEL,
+  PHASES,
+  PHASE_HINT,
+  PHASE_LABEL,
+  canMovePhaseBack,
+  canRaiseProblem,
+  checkProgress,
+  checksFor,
+  nextPhase,
+  phaseBlocker,
+  previousPhase,
   canEditCharges,
   canEditService,
   canReopen,
@@ -35,7 +49,7 @@ export interface JobCardDetailProps {
   onBack: () => void;
 }
 
-type Tab = 'details' | 'problems' | 'stages' | 'charges';
+type Tab = 'details' | 'problems' | 'inspection' | 'stages' | 'charges';
 
 const PROBLEM_STATUS: Record<Problem['status'], string> = { open: 'Open', fixed: 'Fixed', not_fixed: 'Not fixed' };
 
@@ -43,7 +57,9 @@ export default function JobCardDetail({ api, access, jobCardId, onBack }: JobCar
   const [bundle, setBundle] = useState<JobCardBundle | null>(null);
   const [stages, setStages] = useState<ServiceStage[]>([]);
   const [technicians, setTechnicians] = useState<Technician[]>([]);
-  const [tab, setTab] = useState<Tab>('stages');
+  const [problemTypes, setProblemTypes] = useState<ProblemType[]>([]);
+  /** null = the tab that fits the phase (Inspection while inspecting, else Stages). */
+  const [chosenTab, setTab] = useState<Tab | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => new Date());
@@ -59,10 +75,11 @@ export default function JobCardDetail({ api, access, jobCardId, onBack }: JobCar
   useEffect(() => {
     reload();
     // Inactive stages/technicians are still needed to show old entries.
-    Promise.all([api.listStages(true), api.listTechnicians(true)])
-      .then(([s, t]) => {
+    Promise.all([api.listStages(true), api.listTechnicians(true), api.listProblemTypes(true)])
+      .then(([s, t, pt]) => {
         setStages(s);
         setTechnicians(t);
+        setProblemTypes(pt);
       })
       .catch((e) => setError(errorText(e)));
   }, [api, reload]);
@@ -104,6 +121,8 @@ export default function JobCardDetail({ api, access, jobCardId, onBack }: JobCar
   }
 
   const { card } = bundle;
+  const tab: Tab = chosenTab ?? (card.status === 'open' && card.phase === 'inspection' ? 'inspection' : 'stages');
+  const progress = checkProgress(bundle.checks);
   const editService = canEditService(card.status, access);
   const editCharges = canEditCharges(card.status, access);
   const stageName = (id: string | null) => stages.find((s) => s.id === id)?.name ?? '—';
@@ -168,12 +187,14 @@ export default function JobCardDetail({ api, access, jobCardId, onBack }: JobCar
             )}
           </div>
         </div>
+        {card.status === 'open' && <PhaseBar bundle={bundle} access={access} busy={busy} run={run} api={api} />}
         {card.status === 'open' && access.canManageJobCards && completeWhy && <p className="text-xs text-genie-text-secondary">To complete: {completeWhy}</p>}
         <div className="flex flex-wrap gap-2 border-b border-genie-border">
           {(
             [
               ['details', 'Details'],
               ['problems', `Problems (${bundle.problems.length})`],
+              ['inspection', `Inspection (${progress.answered}/${progress.total})`],
               ['stages', 'Stages & time'],
               ['charges', 'Spares & labour'],
             ] as Array<[Tab, string]>
@@ -197,7 +218,8 @@ export default function JobCardDetail({ api, access, jobCardId, onBack }: JobCar
           <DetailsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} />
         </>
       )}
-      {tab === 'problems' && <ProblemsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} technicians={technicians} />}
+      {tab === 'problems' && <ProblemsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} technicians={technicians} problemTypes={problemTypes} />}
+      {tab === 'inspection' && <InspectionTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} problemTypes={problemTypes} />}
       {tab === 'stages' && (
         <StagesTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} stages={stages} technicians={technicians} now={now} lookups={lookups} />
       )}
@@ -481,18 +503,42 @@ function TechnicianSelect({ technicians, value, onChange, disabled }: { technici
   );
 }
 
-function ProblemsTab({ bundle, editable, busy, run, api, technicians }: TabProps & { technicians: Technician[] }) {
+function ProblemTypeSelect({ types, value, onChange, disabled }: { types: ProblemType[]; value: string | null; onChange: (id: string | null) => void; disabled?: boolean }) {
+  return (
+    <select className={field} value={value ?? ''} disabled={disabled} onChange={(e) => onChange(e.target.value || null)}>
+      <option value="">— No type —</option>
+      {types
+        .filter((t) => t.active || t.id === value)
+        .map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.name}
+            {t.active ? '' : ' (inactive)'}
+          </option>
+        ))}
+    </select>
+  );
+}
+
+function ProblemsTab({ bundle, editable, busy, run, api, technicians, problemTypes }: TabProps & { technicians: Technician[]; problemTypes: ProblemType[] }) {
   const [description, setDescription] = useState('');
   const [technician, setTechnician] = useState<string | null>(null);
+  const [typeId, setTypeId] = useState<string | null>(null);
 
   const add = async () => {
     if (!description.trim()) return;
     const ok = await run(() =>
-      api.addProblem(bundle.card.id, { description: description.trim(), diagnosis: null, technician_id: technician, sort_order: bundle.problems.length + 1 }),
+      api.addProblem(bundle.card.id, {
+        description: description.trim(),
+        diagnosis: null,
+        technician_id: technician,
+        problem_type_id: typeId,
+        sort_order: bundle.problems.reduce((m, p) => Math.max(m, p.sort_order), 0) + 1,
+      }),
     );
     if (ok) {
       setDescription('');
       setTechnician(null);
+      setTypeId(null);
     }
   };
 
@@ -503,13 +549,16 @@ function ProblemsTab({ bundle, editable, busy, run, api, technicians }: TabProps
       {bundle.problems.length === 0 && <p className="text-sm text-genie-text-secondary">No problems recorded yet.</p>}
       <div className="flex flex-col gap-4">
         {bundle.problems.map((p, i) => (
-          <ProblemRow key={p.id} index={i} problem={p} editable={editable} busy={busy} run={run} api={api} technicians={technicians} />
+          <ProblemRow key={p.id} index={i} problem={p} editable={editable} busy={busy} run={run} api={api} technicians={technicians} problemTypes={problemTypes} />
         ))}
       </div>
       {editable && (
         <div className="flex flex-wrap items-end gap-4 border-t border-genie-border pt-4">
           <Field label="New problem (customer complaint)" className="min-w-[280px] flex-1">
             <input className={field} value={description} onChange={(e) => setDescription(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="e.g. Battery drains overnight" />
+          </Field>
+          <Field label="Problem type">
+            <ProblemTypeSelect types={problemTypes} value={typeId} onChange={setTypeId} />
           </Field>
           <Field label="Technician">
             <TechnicianSelect technicians={technicians} value={technician} onChange={setTechnician} />
@@ -523,7 +572,16 @@ function ProblemsTab({ bundle, editable, busy, run, api, technicians }: TabProps
   );
 }
 
-function ProblemRow({ index, problem, editable, busy, run, api, technicians }: Omit<TabProps, 'bundle'> & { index: number; problem: Problem; technicians: Technician[] }) {
+function ProblemRow({
+  index,
+  problem,
+  editable,
+  busy,
+  run,
+  api,
+  technicians,
+  problemTypes,
+}: Omit<TabProps, 'bundle'> & { index: number; problem: Problem; technicians: Technician[]; problemTypes: ProblemType[] }) {
   const [description, setDescription] = useState(problem.description);
   const [diagnosis, setDiagnosis] = useState(problem.diagnosis ?? '');
   useEffect(() => {
@@ -535,12 +593,22 @@ function ProblemRow({ index, problem, editable, busy, run, api, technicians }: O
   return (
     <div className="rounded-genie-md border border-genie-border p-4">
       <div className="flex flex-wrap items-end gap-4">
-        <span className="pb-2 text-sm font-medium text-genie-text">{index + 1}.</span>
+        <span className="pb-2 text-sm font-medium text-genie-text">
+          {index + 1}.{problem.source === 'inspection' && <span className="ml-2 genie-pill border-genie-warning-border bg-[#fff6e5] text-genie-warning-fg">Found in inspection</span>}
+        </span>
         <Field label="Problem" className="min-w-[240px] flex-1">
           <input className={field} value={description} disabled={!editable} onChange={(e) => setDescription(e.target.value)} />
         </Field>
         <Field label="Diagnosis / work done" className="min-w-[240px] flex-1">
           <input className={field} value={diagnosis} disabled={!editable} onChange={(e) => setDiagnosis(e.target.value)} />
+        </Field>
+        <Field label="Problem type" className="basis-52">
+          <ProblemTypeSelect
+            types={problemTypes}
+            value={problem.problem_type_id}
+            disabled={!editable || busy}
+            onChange={(id) => run(() => api.updateProblem(problem.id, { problem_type_id: id }))}
+          />
         </Field>
         <Field label="Technician" className="basis-48">
           <TechnicianSelect technicians={technicians} value={problem.technician_id} disabled={!editable || busy} onChange={(id) => run(() => api.updateProblem(problem.id, { technician_id: id }))} />
@@ -1067,5 +1135,190 @@ function ProblemCharges({
         </div>
       )}
     </section>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+/** The phases of an open job card, with the step to the next one (and back, for admins). */
+function PhaseBar({ bundle, access, busy, run, api }: Omit<TabProps, 'editable'> & { access: VehicleServiceAccess }) {
+  const { card } = bundle;
+  const current = PHASES.indexOf(card.phase);
+  const next = nextPhase(card.phase);
+  const back = previousPhase(card.phase);
+  const why = phaseBlocker(bundle, access);
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {PHASES.map((ph, i) => (
+          <React.Fragment key={ph}>
+            {i > 0 && <span className="text-genie-text-secondary">→</span>}
+            <span
+              className={`genie-pill ${
+                i === current
+                  ? 'border-genie-info-border bg-genie-info-bg font-medium text-genie-info-fg'
+                  : i < current
+                    ? 'border-genie-success-border bg-genie-success-bg text-genie-success-fg'
+                    : 'border-genie-border text-genie-text-secondary'
+              }`}
+            >
+              {i < current ? '✓ ' : ''}
+              {PHASE_LABEL[ph]}
+            </span>
+          </React.Fragment>
+        ))}
+        <span className="ml-auto flex flex-wrap gap-3">
+          {canMovePhaseBack(bundle, access) && back && (
+            <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => window.confirm(`Move back to ${PHASE_LABEL[back]}?`) && run(() => api.setPhase(card.id, back))}>
+              ← {PHASE_LABEL[back]}
+            </button>
+          )}
+          {access.canManageJobCards && next && (
+            <button type="button" className="genie-btn-primary" disabled={busy || why !== null} title={why ?? `Move to ${PHASE_LABEL[next]}`} onClick={() => run(() => api.setPhase(card.id, next))}>
+              Next: {PHASE_LABEL[next]} →
+            </button>
+          )}
+        </span>
+      </div>
+      <p className="text-xs text-genie-text-secondary">
+        {PHASE_HINT[card.phase]}
+        {access.canManageJobCards && next && why ? ` To move on: ${why}` : ''}
+      </p>
+    </div>
+  );
+}
+
+/** Checklist of each problem (from its type) and the general checklist. */
+function InspectionTab({ bundle, editable, busy, run, api, problemTypes }: TabProps & { problemTypes: ProblemType[] }) {
+  const general = checksFor(bundle.checks, null);
+  const typeName = (id: string | null) => problemTypes.find((t) => t.id === id)?.name;
+  const problemLabel = (id: string | null) => {
+    const i = bundle.problems.findIndex((p) => p.id === id);
+    return i < 0 ? null : `${i + 1}. ${bundle.problems[i].description}`;
+  };
+  const progress = checkProgress(bundle.checks);
+
+  return (
+    <div className="flex flex-col gap-6">
+      <section className="genie-card">
+        <h3 className="genie-card-title">Problem checklists</h3>
+        <p className="text-xs text-genie-text-secondary">
+          {progress.answered} of {progress.total} checks answered{progress.notOk ? ` · ${progress.notOk} Not OK` : ''}. Pick a problem type on the Problems tab to get its checklist.
+        </p>
+        <ReadOnlyNote show={!editable}>Read-only: only a service advisor can answer checks while the job card is open.</ReadOnlyNote>
+        {bundle.problems.length === 0 && <p className="text-sm text-genie-text-secondary">No problems recorded yet.</p>}
+        {bundle.problems.map((p, i) => {
+          const checks = checksFor(bundle.checks, p.id);
+          return (
+            <div key={p.id} className="rounded-genie-md border border-genie-border p-4">
+              <p className="text-sm font-medium text-genie-text">
+                {i + 1}. {p.description}
+                <span className="ml-2 font-normal text-genie-text-secondary">{typeName(p.problem_type_id) ?? 'no problem type'}</span>
+              </p>
+              {checks.length === 0 ? (
+                <p className="mt-1 text-xs text-genie-text-secondary">{p.problem_type_id ? 'This problem type has no checklist.' : 'No checklist: pick a problem type for this problem.'}</p>
+              ) : (
+                <CheckList checks={checks} editable={editable} busy={busy} run={run} api={api} />
+              )}
+            </div>
+          );
+        })}
+      </section>
+
+      <section className="genie-card">
+        <h3 className="genie-card-title">General checklist</h3>
+        <p className="text-xs text-genie-text-secondary">Checks every vehicle gets, to find problems the customer did not mention. Raise a Not OK check as a problem to quote and fix it.</p>
+        {general.length === 0 ? (
+          <div className="flex flex-wrap items-center gap-3 text-sm text-genie-text-secondary">
+            No general checks on this job card.
+            {editable && (
+              <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => run(() => api.addGeneralChecklist(bundle.card.id))}>
+                Load the general checklist
+              </button>
+            )}
+          </div>
+        ) : (
+          <CheckList
+            checks={general}
+            editable={editable}
+            busy={busy}
+            run={run}
+            api={api}
+            extra={(c) =>
+              c.raised_problem_id ? (
+                <span className="text-xs text-genie-text-secondary">→ Problem {problemLabel(c.raised_problem_id) ?? '(deleted)'}</span>
+              ) : editable && canRaiseProblem(c) ? (
+                <LinkButton disabled={busy} onClick={() => run(() => api.raiseProblemFromCheck(c.id))}>
+                  Raise as problem
+                </LinkButton>
+              ) : null
+            }
+          />
+        )}
+      </section>
+    </div>
+  );
+}
+
+const RESULT_CLASS: Record<CheckResult, string> = {
+  ok: 'border-genie-success-border bg-genie-success-bg text-genie-success-fg',
+  not_ok: 'border-[rgba(211,47,47,0.4)] bg-[#fdecec] text-genie-danger-fg',
+  na: 'border-genie-border bg-genie-muted text-genie-text',
+};
+
+function CheckList({
+  checks,
+  editable,
+  busy,
+  run,
+  api,
+  extra,
+}: Omit<TabProps, 'bundle'> & { checks: JobCardCheck[]; extra?: (check: JobCardCheck) => React.ReactNode }) {
+  return (
+    <table className="mt-2 w-full text-left text-sm">
+      <tbody>
+        {checks.map((c) => (
+          <CheckRow key={c.id} check={c} editable={editable} busy={busy} run={run} api={api} extra={extra?.(c)} />
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function CheckRow({ check, editable, busy, run, api, extra }: Omit<TabProps, 'bundle'> & { check: JobCardCheck; extra?: React.ReactNode }) {
+  const [notes, setNotes] = useState(check.notes ?? '');
+  useEffect(() => setNotes(check.notes ?? ''), [check.notes]);
+  const saveNotes = () => {
+    const value = notes.trim() || null;
+    if (value !== (check.notes ?? null)) run(() => api.answerCheck(check.id, { notes: value }));
+  };
+  return (
+    <tr className="border-t border-genie-border align-top">
+      <td className="min-w-[200px] py-2 pr-4 text-genie-text">{check.label}</td>
+      <td className="whitespace-nowrap py-2 pr-4">
+        {(Object.keys(CHECK_RESULT_LABEL) as CheckResult[]).map((r) => (
+          <button
+            key={r}
+            type="button"
+            disabled={!editable || busy}
+            onClick={() => run(() => api.answerCheck(check.id, { result: check.result === r ? null : r }))}
+            className={`mr-1 genie-pill ${check.result === r ? RESULT_CLASS[r] : 'border-genie-border text-genie-text-secondary'} disabled:cursor-default`}
+          >
+            {CHECK_RESULT_LABEL[r]}
+          </button>
+        ))}
+      </td>
+      <td className="w-full py-2 pr-4">
+        <input
+          className={field}
+          value={notes}
+          disabled={!editable}
+          placeholder={check.result === 'not_ok' ? 'What is wrong?' : 'Note'}
+          onChange={(e) => setNotes(e.target.value)}
+          onBlur={saveNotes}
+          onKeyDown={(e) => e.key === 'Enter' && saveNotes()}
+        />
+      </td>
+      <td className="whitespace-nowrap py-2">{extra}</td>
+    </tr>
   );
 }

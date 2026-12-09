@@ -26,6 +26,7 @@ CREATE TABLE "vs_job_cards" (
   "revised_delivery_at" timestamptz NULL,
   "delivered_at" timestamptz NULL,
   "delivered_by" uuid NULL,
+  "phase" text NOT NULL DEFAULT 'inspection',
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_job_cards_job_card_no_key" UNIQUE ("job_card_no"),
   CONSTRAINT "vs_job_cards_branch_id_fkey" FOREIGN KEY ("branch_id") REFERENCES "branches" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
@@ -34,6 +35,7 @@ CREATE TABLE "vs_job_cards" (
   CONSTRAINT "vs_job_cards_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_job_cards_customer_contact_id_fkey" FOREIGN KEY ("customer_contact_id") REFERENCES "contacts" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "vs_job_cards_delivered_by_fkey" FOREIGN KEY ("delivered_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "vs_job_cards_phase_check" CHECK (phase = ANY (ARRAY['inspection'::text, 'quotation'::text, 'planning'::text, 'scheduled'::text, 'in_service'::text])),
   CONSTRAINT "vs_job_cards_status_check" CHECK (status = ANY (ARRAY['open'::text, 'completed'::text, 'closed'::text]))
 );
 -- create index "vs_job_cards_delivery_idx" to table: "vs_job_cards"

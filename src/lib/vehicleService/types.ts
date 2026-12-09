@@ -2,6 +2,43 @@
 
 export type JobCardStatus = 'open' | 'completed' | 'closed';
 export type ProblemStatus = 'open' | 'fixed' | 'not_fixed';
+/** Where an open job card is in the service process (set only through setPhase). */
+export type JobCardPhase = 'inspection' | 'quotation' | 'planning' | 'scheduled' | 'in_service';
+export type ProblemSource = 'customer' | 'inspection';
+export type CheckResult = 'ok' | 'not_ok' | 'na';
+
+/** Problem catalog entry: its checklist is in ChecklistItem (problem_type_id = id). */
+export interface ProblemType {
+  id: string;
+  name: string;
+  description: string | null;
+  standard_hours: number | null;
+  active: boolean;
+}
+
+/** Checklist item of a problem type; problem_type_id null = the general checklist. */
+export interface ChecklistItem {
+  id: string;
+  problem_type_id: string | null;
+  label: string;
+  sort_order: number;
+  active: boolean;
+}
+
+/** One inspection check on a job card: for a problem, or general (problem_id null). */
+export interface JobCardCheck {
+  id: string;
+  job_card_id: string;
+  problem_id: string | null;
+  checklist_item_id: string | null;
+  label: string;
+  sort_order: number;
+  result: CheckResult | null;
+  notes: string | null;
+  /** The problem raised from this (Not OK, general) check. */
+  raised_problem_id: string | null;
+  checked_at: string | null;
+}
 
 export interface ServiceStage {
   id: string;
@@ -36,6 +73,7 @@ export interface JobCard {
   /** When the vehicle was handed over; set only through recordDelivery. */
   delivered_at: string | null;
   status: JobCardStatus;
+  phase: JobCardPhase;
   notes: string | null;
   completed_at: string | null;
   closed_at: string | null;
@@ -56,6 +94,8 @@ export interface Problem {
   technician_id: string | null;
   status: ProblemStatus;
   sort_order: number;
+  problem_type_id: string | null;
+  source: ProblemSource;
 }
 
 export interface StageLog {
@@ -104,6 +144,7 @@ export interface JobCardBundle {
   card: JobCard;
   revisions: DeliveryRevision[];
   problems: Problem[];
+  checks: JobCardCheck[];
   stageLogs: StageLog[];
   spares: Spare[];
   labour: Labour[];
@@ -141,8 +182,17 @@ export interface VehicleServiceApi {
   /** null clears a delivery recorded by mistake. */
   recordDelivery(id: string, deliveredAt: string | null): Promise<void>;
 
-  addProblem(jobCardId: string, problem: Pick<Problem, 'description' | 'diagnosis' | 'technician_id' | 'sort_order'>): Promise<void>;
-  updateProblem(id: string, changes: Partial<Pick<Problem, 'description' | 'diagnosis' | 'technician_id' | 'status'>>): Promise<void>;
+  /** One phase forward (advisor) or back (admin); the database checks phaseBlocker's rules. */
+  setPhase(id: string, phase: JobCardPhase): Promise<void>;
+
+  addProblem(jobCardId: string, problem: Pick<Problem, 'description' | 'diagnosis' | 'technician_id' | 'sort_order'> & { problem_type_id?: string | null }): Promise<void>;
+  updateProblem(id: string, changes: Partial<Pick<Problem, 'description' | 'diagnosis' | 'technician_id' | 'status' | 'problem_type_id'>>): Promise<void>;
+
+  answerCheck(id: string, changes: Partial<Pick<JobCardCheck, 'result' | 'notes'>>): Promise<void>;
+  /** Copies the active general checklist to a job card that has no general checks yet. */
+  addGeneralChecklist(jobCardId: string): Promise<void>;
+  /** A Not OK general check becomes a new problem; returns its id. */
+  raiseProblemFromCheck(checkId: string): Promise<string>;
   deleteProblem(id: string): Promise<void>;
 
   startStage(jobCardId: string, entry: Pick<StageLog, 'stage_id' | 'problem_id' | 'technician_id' | 'notes'>): Promise<void>;
@@ -159,6 +209,11 @@ export interface VehicleServiceApi {
   saveStage(stage: Partial<ServiceStage> & { name: string }): Promise<void>;
   listTechnicians(includeInactive?: boolean): Promise<Technician[]>;
   saveTechnician(tech: Partial<Technician> & { name: string }): Promise<void>;
+  listProblemTypes(includeInactive?: boolean): Promise<ProblemType[]>;
+  saveProblemType(type: Partial<ProblemType> & { name: string }): Promise<void>;
+  /** All checklist items: of every problem type and the general checklist. */
+  listChecklistItems(includeInactive?: boolean): Promise<ChecklistItem[]>;
+  saveChecklistItem(item: Partial<ChecklistItem> & { label: string }): Promise<void>;
 }
 
 export interface VehicleServiceAccess {

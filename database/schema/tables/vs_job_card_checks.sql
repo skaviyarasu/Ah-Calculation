@@ -1,0 +1,32 @@
+-- atlas:import vs_checklist_items.sql
+-- atlas:import vs_job_card_problems.sql
+-- atlas:import vs_job_cards.sql
+
+-- create "vs_job_card_checks" table
+CREATE TABLE "vs_job_card_checks" (
+  "id" uuid NOT NULL DEFAULT gen_random_uuid(),
+  "job_card_id" uuid NOT NULL,
+  "problem_id" uuid NULL,
+  "checklist_item_id" uuid NULL,
+  "label" text NOT NULL,
+  "sort_order" integer NOT NULL DEFAULT 0,
+  "result" text NULL,
+  "notes" text NULL,
+  "raised_problem_id" uuid NULL,
+  "checked_by" uuid NULL,
+  "checked_at" timestamptz NULL,
+  "created_at" timestamptz NOT NULL DEFAULT timezone('utc'::text, now()),
+  PRIMARY KEY ("id"),
+  CONSTRAINT "vs_job_card_checks_checked_by_fkey" FOREIGN KEY ("checked_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "vs_job_card_checks_checklist_item_id_fkey" FOREIGN KEY ("checklist_item_id") REFERENCES "vs_checklist_items" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
+  CONSTRAINT "vs_job_card_checks_job_card_id_fkey" FOREIGN KEY ("job_card_id") REFERENCES "vs_job_cards" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "vs_job_card_checks_problem_id_fkey" FOREIGN KEY ("problem_id") REFERENCES "vs_job_card_problems" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "vs_job_card_checks_raised_problem_id_fkey" FOREIGN KEY ("raised_problem_id") REFERENCES "vs_job_card_problems" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
+  CONSTRAINT "vs_job_card_checks_result_check" CHECK (result = ANY (ARRAY['ok'::text, 'not_ok'::text, 'na'::text]))
+);
+-- create index "vs_job_card_checks_card_idx" to table: "vs_job_card_checks"
+CREATE INDEX "vs_job_card_checks_card_idx" ON "vs_job_card_checks" ("job_card_id");
+-- set comment to table: "vs_job_card_checks"
+COMMENT ON TABLE "vs_job_card_checks" IS 'Inspection checks of a job card: per problem (problem_id) or general (NULL). A Not OK general check can raise a new problem.';
+-- enable row-level security for "vs_job_card_checks" table
+ALTER TABLE "vs_job_card_checks" ENABLE ROW LEVEL SECURITY;
