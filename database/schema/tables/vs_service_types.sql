@@ -1,0 +1,23 @@
+-- create "vs_service_types" table
+CREATE TABLE "vs_service_types" (
+  "id" uuid NOT NULL DEFAULT gen_random_uuid(),
+  "name" text NOT NULL,
+  "code" text NOT NULL,
+  "phases" text[] NOT NULL DEFAULT ARRAY['inspection'::text, 'quotation'::text, 'planning'::text, 'scheduled'::text, 'in_service'::text],
+  "needs_vehicle" boolean NOT NULL DEFAULT true,
+  "needs_serial" boolean NOT NULL DEFAULT false,
+  "sort_order" integer NOT NULL DEFAULT 0,
+  "active" boolean NOT NULL DEFAULT true,
+  "created_at" timestamptz NOT NULL DEFAULT timezone('utc'::text, now()),
+  PRIMARY KEY ("id"),
+  CONSTRAINT "vs_service_types_code_key" UNIQUE ("code"),
+  CONSTRAINT "vs_service_types_code_check" CHECK ((code ~ '^[A-Z]{1,5}$'::text) AND (code <> 'JC'::text)),
+  CONSTRAINT "vs_service_types_needs_check" CHECK (needs_vehicle OR needs_serial),
+  CONSTRAINT "vs_service_types_phases_check" CHECK ((cardinality(phases) > 0) AND (phases <@ ARRAY['inspection'::text, 'quotation'::text, 'planning'::text, 'scheduled'::text, 'in_service'::text]))
+);
+-- create index "vs_service_types_name_idx" to table: "vs_service_types"
+CREATE UNIQUE INDEX "vs_service_types_name_idx" ON "vs_service_types" ((lower(name)));
+-- set comment to table: "vs_service_types"
+COMMENT ON TABLE "vs_service_types" IS 'Kinds of job card (vehicle / electronics / battery service): number prefix, phases used, what identifies the item.';
+-- enable row-level security for "vs_service_types" table
+ALTER TABLE "vs_service_types" ENABLE ROW LEVEL SECURITY;

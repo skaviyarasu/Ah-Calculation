@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { ChecklistItem, ProblemType, ServiceStage, Technician, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
+import type { ChecklistItem, JobCardPhase, ProblemType, ServiceStage, ServiceType, Technician, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
+import { PHASES, PHASE_LABEL } from '../../lib/vehicleService/index.ts';
 import { ErrorBox, Field, LinkButton, errorText, field } from './ui.tsx';
 
 export interface ServiceSetupProps {
@@ -8,12 +9,18 @@ export interface ServiceSetupProps {
   branchId: string | null;
 }
 
-/** Admin: the stage list (order, names, active), the problem catalog with checklists, the general checklist and the technician list. */
+/**
+ * Admin: service types (prefix, phases, what identifies the item), and per service type the stage list,
+ * the problem catalog with checklists and the general checklist; technicians with the types they work on.
+ */
 export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
-  const [stages, setStages] = useState<ServiceStage[]>([]);
+  const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
+  const [typeId, setTypeId] = useState<string | null>(null);
+  const [newServiceType, setNewServiceType] = useState({ name: '', code: '' });
+  const [allStages, setStages] = useState<ServiceStage[]>([]);
   const [technicians, setTechnicians] = useState<Technician[]>([]);
-  const [types, setTypes] = useState<ProblemType[]>([]);
-  const [items, setItems] = useState<ChecklistItem[]>([]);
+  const [allTypes, setTypes] = useState<ProblemType[]>([]);
+  const [allItems, setItems] = useState<ChecklistItem[]>([]);
   const [openType, setOpenType] = useState<string | null>(null);
   const [newType, setNewType] = useState({ name: '', hours: '' });
   const [error, setError] = useState<string | null>(null);
@@ -23,7 +30,15 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
 
   const load = useCallback(async () => {
     try {
-      const [s, t, pt, ci] = await Promise.all([api.listStages(true), api.listTechnicians(true), api.listProblemTypes(true), api.listChecklistItems(true)]);
+      const [st, s, t, pt, ci] = await Promise.all([
+        api.listServiceTypes(true),
+        api.listStages(true),
+        api.listTechnicians(true),
+        api.listProblemTypes(true),
+        api.listChecklistItems(true),
+      ]);
+      setServiceTypes(st);
+      setTypeId((cur) => (cur && st.some((x) => x.id === cur) ? cur : (st.find((x) => x.active) ?? st[0])?.id ?? null));
       setStages(s);
       setTechnicians(t);
       setTypes(pt);
@@ -52,6 +67,19 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
     }
   };
 
+  const serviceType = serviceTypes.find((t) => t.id === typeId) ?? null;
+  const stages = allStages.filter((s) => s.service_type_id === typeId);
+  const types = allTypes.filter((t) => t.service_type_id === typeId);
+  const typeIds = new Set(types.map((t) => t.id));
+  const items = allItems.filter((i) => (i.problem_type_id === null ? i.service_type_id === typeId : typeIds.has(i.problem_type_id)));
+
+  const saveType = (t: ServiceType, changes: Partial<ServiceType>) => run(() => api.saveServiceType({ id: t.id, name: t.name, ...changes }));
+  const togglePhase = (t: ServiceType, phase: JobCardPhase) => {
+    const phases = t.phases.includes(phase) ? t.phases.filter((p) => p !== phase) : [...t.phases, phase];
+    if (phases.length === 0) return setError('A service type needs at least one phase.');
+    saveType(t, { phases: PHASES.filter((p) => phases.includes(p)) });
+  };
+
   /** Swap with the neighbour, then renumber 10, 20, 30… */
   const move = (index: number, delta: number) =>
     run(async () => {
@@ -70,7 +98,126 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
     <div className="flex flex-col gap-6">
       <ErrorBox message={error} />
       <section className="genie-card">
-        <h3 className="genie-card-title">Service stages</h3>
+        <h3 className="genie-card-title">Service types</h3>
+        <p className="text-xs text-genie-text-secondary">
+          Each kind of job card has its own number series (prefix), phases, stages, problem types, general checklist and technicians. Taking a phase out
+          moves open job cards in it to the next phase. The prefix cannot change once the type has job cards.
+        </p>
+        <div className="w-full overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="text-genie-text-secondary">
+                <th className="py-2 pr-4 font-medium">Service type</th>
+                <th className="py-2 pr-4 font-medium">Prefix</th>
+                <th className="py-2 pr-4 font-medium">Phases</th>
+                <th className="py-2 pr-4 font-medium">Job card needs</th>
+                <th className="py-2" />
+              </tr>
+            </thead>
+            <tbody>
+              {serviceTypes.map((t) => (
+                <tr key={t.id} className="border-t border-genie-border align-top">
+                  <td className={`py-2 pr-4 font-medium ${t.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{t.name}</td>
+                  <td className="py-2 pr-4 font-mono">{t.code}</td>
+                  <td className="py-2 pr-4">
+                    <div className="flex flex-wrap gap-x-3 gap-y-1">
+                      {PHASES.map((ph) => (
+                        <label key={ph} className="flex items-center gap-1 whitespace-nowrap">
+                          <input type="checkbox" checked={t.phases.includes(ph)} disabled={busy} onChange={() => togglePhase(t, ph)} />
+                          {PHASE_LABEL[ph]}
+                        </label>
+                      ))}
+                    </div>
+                  </td>
+                  <td className="py-2 pr-4">
+                    <div className="flex flex-col gap-1">
+                      <label className="flex items-center gap-1 whitespace-nowrap">
+                        <input type="checkbox" checked={t.needs_vehicle} disabled={busy} onChange={() => saveType(t, { needs_vehicle: !t.needs_vehicle })} />
+                        Vehicle registration no.
+                      </label>
+                      <label className="flex items-center gap-1 whitespace-nowrap">
+                        <input type="checkbox" checked={t.needs_serial} disabled={busy} onChange={() => saveType(t, { needs_serial: !t.needs_serial })} />
+                        Unit serial no.
+                      </label>
+                    </div>
+                  </td>
+                  <td className="whitespace-nowrap py-2 text-right">
+                    <LinkButton
+                      disabled={busy}
+                      onClick={() => {
+                        const name = rename(t, 'Service type name');
+                        if (name) saveType(t, { name });
+                      }}
+                    >
+                      Rename
+                    </LinkButton>
+                    <LinkButton
+                      disabled={busy}
+                      onClick={() => {
+                        const code = window.prompt('Number prefix (1–5 capital letters)', t.code)?.trim().toUpperCase();
+                        if (code && code !== t.code) saveType(t, { code });
+                      }}
+                    >
+                      Prefix
+                    </LinkButton>
+                    <LinkButton disabled={busy} danger={t.active} onClick={() => saveType(t, { active: !t.active })}>
+                      {t.active ? 'Deactivate' : 'Activate'}
+                    </LinkButton>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="flex flex-wrap items-end gap-4">
+          <Field label="New service type" className="basis-72">
+            <input className={field} value={newServiceType.name} onChange={(e) => setNewServiceType({ ...newServiceType, name: e.target.value })} />
+          </Field>
+          <Field label="Prefix" className="basis-28">
+            <input
+              className={field}
+              value={newServiceType.code}
+              maxLength={5}
+              onChange={(e) => setNewServiceType({ ...newServiceType, code: e.target.value.toUpperCase().replace(/[^A-Z]/g, '') })}
+            />
+          </Field>
+          <button
+            type="button"
+            className="genie-btn-primary"
+            disabled={busy || !newServiceType.name.trim() || !newServiceType.code}
+            onClick={async () => {
+              const sort = serviceTypes.reduce((m, t) => Math.max(m, t.sort_order), 0) + 10;
+              if (await run(() => api.saveServiceType({ name: newServiceType.name.trim(), code: newServiceType.code, sort_order: sort }))) {
+                setNewServiceType({ name: '', code: '' });
+              }
+            }}
+          >
+            Add service type
+          </button>
+        </div>
+      </section>
+
+      <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Set up service type">
+        <span className="text-sm text-genie-text-secondary">Set up:</span>
+        {serviceTypes.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={t.id === typeId}
+            className={t.id === typeId ? 'genie-btn-primary' : 'genie-btn-secondary'}
+            onClick={() => {
+              setTypeId(t.id);
+              setOpenType(null);
+            }}
+          >
+            {t.name}
+          </button>
+        ))}
+      </div>
+
+      <section className="genie-card">
+        <h3 className="genie-card-title">Service stages · {serviceType?.name}</h3>
         <p className="text-xs text-genie-text-secondary">The order here is the order offered on job cards. Deactivated stages stay on old job cards but are no longer offered.</p>
         <table className="w-full text-left text-sm">
           <tbody>
@@ -109,10 +256,10 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
           <button
             type="button"
             className="genie-btn-primary"
-            disabled={busy || !newStage.trim()}
+            disabled={busy || !newStage.trim() || !typeId}
             onClick={async () => {
               const sort = (stages.reduce((m, s) => Math.max(m, s.sort_order), 0) || 0) + 10;
-              if (await run(() => api.saveStage({ name: newStage.trim(), sort_order: sort }))) setNewStage('');
+              if (typeId && (await run(() => api.saveStage({ name: newStage.trim(), sort_order: sort, service_type_id: typeId })))) setNewStage('');
             }}
           >
             Add stage
@@ -121,7 +268,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
       </section>
 
       <section className="genie-card">
-        <h3 className="genie-card-title">Problem types</h3>
+        <h3 className="genie-card-title">Problem types · {serviceType?.name}</h3>
         <p className="text-xs text-genie-text-secondary">
           The service advisor picks a type for each problem on a job card; the problem then gets the type’s checklist. Standard hours are the usual time to fix it.
         </p>
@@ -166,7 +313,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
                     </LinkButton>
                   </span>
                 </div>
-                {openType === t.id && <ChecklistEditor items={own} problemTypeId={t.id} api={api} busy={busy} run={run} />}
+                {openType === t.id && <ChecklistEditor items={own} problemTypeId={t.id} serviceTypeId={null} api={api} busy={busy} run={run} />}
               </div>
             );
           })}
@@ -181,10 +328,12 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
           <button
             type="button"
             className="genie-btn-primary"
-            disabled={busy || !newType.name.trim()}
+            disabled={busy || !newType.name.trim() || !typeId}
             onClick={async () => {
               const hours = newType.hours.trim() === '' ? null : Number(newType.hours);
-              if (await run(() => api.saveProblemType({ name: newType.name.trim(), standard_hours: hours }))) setNewType({ name: '', hours: '' });
+              if (typeId && (await run(() => api.saveProblemType({ name: newType.name.trim(), standard_hours: hours, service_type_id: typeId })))) {
+                setNewType({ name: '', hours: '' });
+              }
             }}
           >
             Add problem type
@@ -193,16 +342,20 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
       </section>
 
       <section className="genie-card">
-        <h3 className="genie-card-title">General checklist</h3>
+        <h3 className="genie-card-title">General checklist · {serviceType?.name}</h3>
         <p className="text-xs text-genie-text-secondary">
-          Every new job card gets these checks, to find problems the customer did not mention. Changes apply to job cards created afterwards.
+          Every new {serviceType?.name.toLowerCase() ?? ''} job card gets these checks, to find problems the customer did not mention. Changes apply to job cards created afterwards.
         </p>
-        <ChecklistEditor items={items.filter((i) => i.problem_type_id === null)} problemTypeId={null} api={api} busy={busy} run={run} />
+        {typeId && (
+          <ChecklistEditor items={items.filter((i) => i.problem_type_id === null)} problemTypeId={null} serviceTypeId={typeId} api={api} busy={busy} run={run} />
+        )}
       </section>
 
       <section className="genie-card">
         <h3 className="genie-card-title">Technicians</h3>
-        <p className="text-xs text-genie-text-secondary">Technicians do not need a login; the service advisor picks them on job cards.</p>
+        <p className="text-xs text-genie-text-secondary">
+          Technicians do not need a login; the service advisor picks them on job cards of the service types ticked here.
+        </p>
         {technicians.length === 0 ? (
           <p className="text-sm text-genie-text-secondary">No technicians yet.</p>
         ) : (
@@ -212,6 +365,29 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
                 <tr key={t.id} className="border-t border-genie-border">
                   <td className={`py-2 pr-4 ${t.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{t.name}</td>
                   <td className="py-2 pr-4 text-genie-text-secondary">{t.phone ?? '—'}</td>
+                  <td className="py-2 pr-4">
+                    <div className="flex flex-wrap gap-x-3 gap-y-1">
+                      {serviceTypes.map((st) => (
+                        <label key={st.id} className="flex items-center gap-1 whitespace-nowrap">
+                          <input
+                            type="checkbox"
+                            checked={t.service_type_ids.includes(st.id)}
+                            disabled={busy}
+                            onChange={() =>
+                              run(() =>
+                                api.saveTechnician({
+                                  id: t.id,
+                                  name: t.name,
+                                  service_type_ids: t.service_type_ids.includes(st.id) ? t.service_type_ids.filter((x) => x !== st.id) : [...t.service_type_ids, st.id],
+                                }),
+                              )
+                            }
+                          />
+                          {st.name}
+                        </label>
+                      ))}
+                    </div>
+                  </td>
                   <td className="whitespace-nowrap py-2 text-right">
                     <LinkButton
                       disabled={busy}
@@ -243,10 +419,13 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
             className="genie-btn-primary"
             disabled={busy || !newTech.name.trim()}
             onClick={async () => {
-              if (await run(() => api.saveTechnician({ name: newTech.name.trim(), phone: newTech.phone.trim() || null, branch_id: branchId }))) setNewTech({ name: '', phone: '' });
+              const types = typeId ? [typeId] : [];
+              if (await run(() => api.saveTechnician({ name: newTech.name.trim(), phone: newTech.phone.trim() || null, branch_id: branchId, service_type_ids: types }))) {
+                setNewTech({ name: '', phone: '' });
+              }
             }}
           >
-            Add technician
+            Add technician{serviceType ? ` (${serviceType.name})` : ''}
           </button>
         </div>
       </section>
@@ -258,12 +437,15 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
 function ChecklistEditor({
   items,
   problemTypeId,
+  serviceTypeId,
   api,
   busy,
   run,
 }: {
   items: ChecklistItem[];
   problemTypeId: string | null;
+  /** Set for the general checklist of a service type (problemTypeId null). */
+  serviceTypeId: string | null;
   api: VehicleServiceApi;
   busy: boolean;
   run: (action: () => Promise<unknown>) => Promise<boolean>;
@@ -279,7 +461,7 @@ function ChecklistEditor({
     });
   const add = async () => {
     const next = ordered.reduce((m, it) => Math.max(m, it.sort_order), 0) + 10;
-    if (await run(() => api.saveChecklistItem({ label: label.trim(), problem_type_id: problemTypeId, sort_order: next }))) setLabel('');
+    if (await run(() => api.saveChecklistItem({ label: label.trim(), problem_type_id: problemTypeId, service_type_id: serviceTypeId, sort_order: next }))) setLabel('');
   };
 
   return (

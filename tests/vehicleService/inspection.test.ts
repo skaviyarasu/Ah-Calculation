@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canMovePhaseBack, canRaiseProblem, checkProgress, checksFor, nextPhase, phaseBlocker, previousPhase } from '../../src/lib/vehicleService/index.ts';
+import { canMovePhaseBack, canRaiseProblem, checkProgress, checksFor, nextPhase, phaseBlocker, phasesOf, previousPhase } from '../../src/lib/vehicleService/index.ts';
 import type { JobCard, JobCardCheck, JobCardPhase, Problem, VehicleServiceAccess } from '../../src/lib/vehicleService/index.ts';
 
 const check = (id: string, problem: string | null, result: JobCardCheck['result'], sort = 0, raised: string | null = null): JobCardCheck => ({
@@ -74,5 +74,31 @@ describe('phases', () => {
     expect(canMovePhaseBack({ card: card('quotation') }, advisor)).toBe(false);
     expect(canMovePhaseBack({ card: card('inspection') }, admin)).toBe(false);
     expect(canMovePhaseBack({ card: card('quotation', 'completed') }, admin)).toBe(false);
+  });
+
+  describe('per service type', () => {
+    const es = phasesOf({ phases: ['in_service', 'inspection', 'scheduled'] });
+
+    it('keeps the phases of the type in process order, all five when none are given', () => {
+      expect(es).toEqual(['inspection', 'scheduled', 'in_service']);
+      expect(phasesOf(null)).toHaveLength(5);
+      expect(phasesOf({ phases: [] })).toHaveLength(5);
+    });
+
+    it('skips the phases the type does not use', () => {
+      expect(nextPhase('inspection', es)).toBe('scheduled');
+      expect(previousPhase('in_service', es)).toBe('scheduled');
+      expect(nextPhase('quotation', es)).toBeNull();
+      expect(canMovePhaseBack({ card: card('scheduled') }, admin, es)).toBe(true);
+      expect(canMovePhaseBack({ card: card('inspection') }, admin, es)).toBe(false);
+    });
+
+    it('checks the inspection when leaving Inspection, whatever comes next', () => {
+      expect(phaseBlocker({ card: card('inspection'), problems: [], checks: [] }, advisor, es)).toMatch(/at least one problem/);
+      expect(phaseBlocker({ card: card('scheduled'), problems: [], checks: [] }, advisor, es)).toBeNull();
+      const noInspection = phasesOf({ phases: ['scheduled', 'in_service'] });
+      expect(phaseBlocker({ card: card('scheduled'), problems: [], checks: [] }, advisor, noInspection)).toBeNull();
+      expect(phaseBlocker({ card: card('in_service'), problems: [problem], checks: [] }, advisor, es)).toMatch(/last phase/);
+    });
   });
 });
