@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { JobCard, JobCardInput, JobCardStatus, ServiceType, VehicleServiceAccess, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
-import { DELIVERY_LABEL, deliveryInfo, formatMinutes } from '../../lib/vehicleService/index.ts';
+import type { JobCard, JobCardInput, JobCardStatus, ServiceType, Unit, VehicleServiceAccess, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
+import { DELIVERY_LABEL, defaultUnitKind, deliveryInfo, formatMinutes, vehicleNumber } from '../../lib/vehicleService/index.ts';
 import JobCardDetail from './JobCardDetail.tsx';
+import type { UnitChoice, VehicleChoice } from './register.tsx';
+import { ScanDialog, UnitPage, UnitPicker, VehiclePicker, registerChoiceProblem, saveRegisterChoices } from './register.tsx';
 import { ErrorBox, Field, StatusPill, errorText, field, formatDateTime, fromLocalInput, toLocalInput } from './ui.tsx';
 
 export interface JobCardsProps {
@@ -9,23 +11,21 @@ export interface JobCardsProps {
   access: VehicleServiceAccess;
   /** Branch selected in the top bar; new job cards belong to it. */
   branchId: string | null;
+  /** Sticker tag from a scanned QR (?unit=TAG): open that unit first. */
+  initialUnitTag?: string | null;
 }
 
 const emptyInput = (serviceTypeId: string): JobCardInput => ({
   service_type_id: serviceTypeId,
   customer_name: '',
   customer_phone: '',
-  vehicle_reg_no: '',
-  vehicle_make_model: '',
   odometer_km: null,
-  unit_serial_no: '',
-  unit_description: '',
   received_at: new Date().toISOString(),
   expected_delivery_at: null,
   notes: '',
 });
 
-/** Customer, vehicle and unit fields, shared by "New job card" and the Details tab. */
+/** Customer, odometer and dates, shared by "New job card" and the Details tab (vehicle and unit are separate). */
 export function JobCardForm({
   value,
   onChange,
@@ -34,7 +34,7 @@ export function JobCardForm({
   expectedLocked,
 }: {
   value: JobCardInput;
-  /** Decides which of vehicle registration / unit serial number is required. */
+  /** Odometer is asked only for types that work on a vehicle. */
   serviceType: ServiceType | null;
   onChange: (v: JobCardInput) => void;
   disabled?: boolean;
@@ -44,34 +44,7 @@ export function JobCardForm({
   const set = <K extends keyof JobCardInput>(k: K, v: JobCardInput[K]) => onChange({ ...value, [k]: v });
   return (
     <div className="flex flex-wrap items-end gap-4">
-      {serviceType?.needs_serial && (
-        <>
-          <Field label="Unit serial no. *">
-            <input
-              className={field}
-              value={value.unit_serial_no ?? ''}
-              disabled={disabled}
-              onChange={(e) => set('unit_serial_no', e.target.value.toUpperCase())}
-              placeholder="Battery pack / controller serial"
-            />
-          </Field>
-          <Field label="Unit (what it is)">
-            <input
-              className={field}
-              value={value.unit_description ?? ''}
-              disabled={disabled}
-              onChange={(e) => set('unit_description', e.target.value)}
-              placeholder="e.g. 60V 30Ah battery pack"
-            />
-          </Field>
-        </>
-      )}
-      <Field label={serviceType?.needs_vehicle ? 'Vehicle registration no. *' : 'Vehicle registration no. (optional)'}>
-        <input className={field} value={value.vehicle_reg_no ?? ''} disabled={disabled} onChange={(e) => set('vehicle_reg_no', e.target.value.toUpperCase())} placeholder="TN 01 AB 1234" />
-      </Field>
-      <Field label="Make / model">
-        <input className={field} value={value.vehicle_make_model ?? ''} disabled={disabled} onChange={(e) => set('vehicle_make_model', e.target.value)} />
-      </Field>
+      {(serviceType?.needs_vehicle || value.odometer_km != null) && (
       <Field label="Odometer (km)" className="basis-40">
         <input
           className={field}
@@ -82,6 +55,7 @@ export function JobCardForm({
           onChange={(e) => set('odometer_km', e.target.value === '' ? null : Number(e.target.value))}
         />
       </Field>
+      )}
       <Field label="Customer name *">
         <input className={field} value={value.customer_name} disabled={disabled} onChange={(e) => set('customer_name', e.target.value)} />
       </Field>
@@ -110,8 +84,6 @@ export function JobCardForm({
 
 export function jobCardInputError(v: JobCardInput, serviceType: ServiceType | null): string | null {
   if (!serviceType) return 'Pick the service type.';
-  if (serviceType.needs_serial && !v.unit_serial_no?.trim()) return 'Enter the serial number of the unit.';
-  if (serviceType.needs_vehicle && !v.vehicle_reg_no?.trim()) return 'Enter the vehicle registration number.';
   if (!v.customer_name.trim()) return 'Enter the customer name.';
   if (!v.expected_delivery_at) return 'Enter the expected delivery date.';
   if (Date.parse(v.expected_delivery_at) < Date.parse(v.received_at)) return 'The expected delivery is before it was received.';
@@ -132,7 +104,7 @@ export function DeliveryBadge({ card, now }: { card: JobCard; now?: Date }) {
   return <span className={`genie-pill ${tone}`}>{DELIVERY_LABEL[d.state]}{by}</span>;
 }
 
-export default function JobCards({ api, access, branchId }: JobCardsProps) {
+export default function JobCards({ api, access, branchId, initialUnitTag }: JobCardsProps) {
   const [cards, setCards] = useState<JobCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -145,6 +117,10 @@ export default function JobCards({ api, access, branchId }: JobCardsProps) {
   const [delivery, setDelivery] = useState<'' | 'pending' | 'overdue' | 'late'>('');
   const [selected, setSelected] = useState<string | null>(null);
   const [draft, setDraft] = useState<JobCardInput | null>(null);
+  const [vehicleChoice, setVehicleChoice] = useState<VehicleChoice | null>(null);
+  const [unitChoice, setUnitChoice] = useState<UnitChoice | null>(null);
+  const [unitTag, setUnitTag] = useState<string | null>(initialUnitTag ?? null);
+  const [scanning, setScanning] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -176,19 +152,37 @@ export default function JobCards({ api, access, branchId }: JobCardsProps) {
 
   const create = async () => {
     if (!draft) return;
-    const problem = jobCardInputError(draft, draftType);
+    const problem = jobCardInputError(draft, draftType) ?? registerChoiceProblem(draftType, vehicleChoice, draftType?.needs_serial ? unitChoice : null);
     if (problem) return setError(problem);
     setSaving(true);
     setError(null);
     try {
-      const card = await api.createJobCard({ ...draft, branch_id: branchId });
-      setDraft(null);
+      const saved = await saveRegisterChoices(api, vehicleChoice, draftType?.needs_serial ? unitChoice : null);
+      if (saved.vehicle) setVehicleChoice({ vehicle: saved.vehicle });
+      if (saved.unit) setUnitChoice({ unit: saved.unit });
+      const card = await api.createJobCard({ ...draft, vehicle_id: saved.vehicle?.id ?? null, unit_id: saved.unit?.id ?? null, branch_id: branchId });
+      closeDraft();
       setSelected(card.id);
     } catch (e) {
       setError(errorText(e));
     } finally {
       setSaving(false);
     }
+  };
+
+  const closeDraft = () => {
+    setDraft(null);
+    setVehicleChoice(null);
+    setUnitChoice(null);
+  };
+  const newCardFor = (unit: Unit | null) => {
+    setError(null);
+    setUnitTag(null);
+    setVehicleChoice(null);
+    setUnitChoice(unit ? { unit } : null);
+    // A unit goes on a type that needs one; preselect it when there is only one such type.
+    const unitTypes = serviceTypes.filter((t) => t.active && t.needs_serial);
+    setDraft(emptyInput(unit ? (unitTypes.length === 1 ? unitTypes[0].id : '') : serviceTypeId));
   };
 
   const shown = delivery
@@ -204,10 +198,33 @@ export default function JobCards({ api, access, branchId }: JobCardsProps) {
         api={api}
         access={access}
         jobCardId={selected}
+        onOpenUnit={(tag) => {
+          setSelected(null);
+          setUnitTag(tag);
+        }}
         onBack={() => {
           setSelected(null);
           load();
         }}
+      />
+    );
+  }
+
+  if (unitTag && !draft) {
+    return (
+      <UnitPage
+        api={api}
+        tag={unitTag}
+        canEdit={access.canManageJobCards}
+        onBack={() => {
+          setUnitTag(null);
+          load();
+        }}
+        onOpenCard={(id) => {
+          setUnitTag(null);
+          setSelected(id);
+        }}
+        onNewCard={(unit) => newCardFor(unit)}
       />
     );
   }
@@ -234,13 +251,28 @@ export default function JobCards({ api, access, branchId }: JobCardsProps) {
                 </button>
               ))}
           </div>
-          {draftType && <JobCardForm value={draft} onChange={setDraft} serviceType={draftType} />}
+          {draftType && (
+            <>
+              {draftType.needs_serial && (
+                <UnitPicker
+                  api={api}
+                  value={unitChoice}
+                  onChange={setUnitChoice}
+                  required
+                  serviceType={draftType}
+                  defaultKind={defaultUnitKind(draftType.code)}
+                />
+              )}
+              <VehiclePicker api={api} value={vehicleChoice} onChange={setVehicleChoice} required={draftType.needs_vehicle} />
+              <JobCardForm value={draft} onChange={setDraft} serviceType={draftType} />
+            </>
+          )}
           <ErrorBox message={error} />
           <div className="flex gap-3">
             <button type="button" className="genie-btn-primary" onClick={create} disabled={saving || !draftType}>
               {saving ? 'Creating…' : 'Create job card'}
             </button>
-            <button type="button" className="genie-btn-secondary" onClick={() => setDraft(null)} disabled={saving}>
+            <button type="button" className="genie-btn-secondary" onClick={closeDraft} disabled={saving}>
               Cancel
             </button>
           </div>
@@ -249,15 +281,27 @@ export default function JobCards({ api, access, branchId }: JobCardsProps) {
         <section className="genie-card">
           <div className="flex flex-wrap items-center gap-3">
             <h3 className="genie-card-title">Job cards</h3>
+            <button type="button" className="genie-btn-secondary ml-auto" onClick={() => setScanning(true)}>
+              Scan sticker
+            </button>
             {access.canManageJobCards && (
-              <button type="button" className="genie-btn-primary ml-auto" onClick={() => setDraft(emptyInput(serviceTypeId))}>
+              <button type="button" className="genie-btn-primary" onClick={() => newCardFor(null)}>
                 New job card
               </button>
+            )}
+            {scanning && (
+              <ScanDialog
+                onTag={(tag) => {
+                  setScanning(false);
+                  setUnitTag(tag);
+                }}
+                onClose={() => setScanning(false)}
+              />
             )}
           </div>
           <div className="flex flex-wrap items-end gap-4">
             <Field label="Search" className="basis-72">
-              <input className={field} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Job card no., registration, serial no., customer, phone" />
+              <input className={field} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Job card no., reg. / chassis no., sticker tag, serial, customer" />
             </Field>
             <Field label="Service type" className="basis-44">
               <select className={field} value={serviceTypeId} onChange={(e) => setServiceTypeId(e.target.value)}>
@@ -319,14 +363,14 @@ export default function JobCards({ api, access, branchId }: JobCardsProps) {
                     <td className="whitespace-nowrap py-2 pr-4 font-medium">{c.job_card_no}</td>
                     <td className="whitespace-nowrap py-2 pr-4">{typeOf(c.service_type_id)?.name ?? '—'}</td>
                     <td className="py-2 pr-4">
-                      {c.unit_serial_no && (
+                      {c.unit && (
                         <span className="block">
-                          {c.unit_serial_no}
-                          {c.unit_description && <span className="text-xs text-genie-text-secondary"> · {c.unit_description}</span>}
+                          {c.unit.tag_no}
+                          {c.unit.description && <span className="text-xs text-genie-text-secondary"> · {c.unit.description}</span>}
                         </span>
                       )}
-                      {c.vehicle_reg_no && <span className={c.unit_serial_no ? 'block text-xs text-genie-text-secondary' : 'block'}>{c.vehicle_reg_no}</span>}
-                      {c.vehicle_make_model && <span className="block text-xs text-genie-text-secondary">{c.vehicle_make_model}</span>}
+                      {c.vehicle && <span className={c.unit ? 'block text-xs text-genie-text-secondary' : 'block'}>{vehicleNumber(c.vehicle)}</span>}
+                      {c.vehicle?.make_model && <span className="block text-xs text-genie-text-secondary">{c.vehicle.make_model}</span>}
                     </td>
                     <td className="py-2 pr-4">
                       {c.customer_name}

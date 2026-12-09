@@ -32,13 +32,11 @@ BEGIN
     END IF;
   END IF;
   SELECT * INTO st FROM vs_service_types WHERE id = NEW.service_type_id;
-  NEW.vehicle_reg_no := nullif(upper(trim(NEW.vehicle_reg_no)), '');
-  NEW.unit_serial_no := nullif(upper(trim(NEW.unit_serial_no)), '');
-  IF st.needs_vehicle AND NEW.vehicle_reg_no IS NULL AND OLD.vehicle_reg_no IS NOT NULL THEN
-    RAISE EXCEPTION 'Enter the vehicle registration number';
+  IF st.needs_vehicle AND NEW.vehicle_id IS NULL AND OLD.vehicle_id IS NOT NULL THEN
+    RAISE EXCEPTION 'This service type needs a vehicle on the job card';
   END IF;
-  IF st.needs_serial AND NEW.unit_serial_no IS NULL AND OLD.unit_serial_no IS NOT NULL THEN
-    RAISE EXCEPTION 'Enter the serial number of the unit';
+  IF st.needs_serial AND NEW.unit_id IS NULL AND OLD.unit_id IS NOT NULL THEN
+    RAISE EXCEPTION 'This service type needs a unit on the job card';
   END IF;
   -- Reopened: back to a phase the service type still uses.
   IF NEW.status = 'open' AND OLD.status <> 'open' THEN

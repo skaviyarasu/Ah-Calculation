@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   CheckResult,
+  JobCard,
   JobCardBundle,
   JobCardPhase,
   JobCardCheck,
@@ -12,6 +13,8 @@ import type {
   StageLog,
   StockOption,
   Technician,
+  Unit,
+  Vehicle,
   VehicleServiceAccess,
   VehicleServiceApi,
 } from '../../lib/vehicleService/index.ts';
@@ -40,7 +43,11 @@ import {
   logMinutes,
   spareAmount,
   summarizeDurations,
+  UNIT_KIND_LABEL,
+  needsSticker,
+  vehicleNumber,
 } from '../../lib/vehicleService/index.ts';
+import { HistoryList, StickerButton, UnitEditor, VehicleEditor } from './register.tsx';
 import { DeliveryBadge, JobCardForm, jobCardInputError } from './JobCards.tsx';
 import { ErrorBox, Field, LinkButton, StatusPill, errorText, field, formatDateTime, fromLocalInput, toLocalInput } from './ui.tsx';
 
@@ -49,13 +56,15 @@ export interface JobCardDetailProps {
   access: VehicleServiceAccess;
   jobCardId: string;
   onBack: () => void;
+  /** Open the unit page (sticker tag). */
+  onOpenUnit?: (tag: string) => void;
 }
 
 type Tab = 'details' | 'problems' | 'inspection' | 'stages' | 'charges';
 
 const PROBLEM_STATUS: Record<Problem['status'], string> = { open: 'Open', fixed: 'Fixed', not_fixed: 'Not fixed' };
 
-export default function JobCardDetail({ api, access, jobCardId, onBack }: JobCardDetailProps) {
+export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUnit }: JobCardDetailProps) {
   const [bundle, setBundle] = useState<JobCardBundle | null>(null);
   const [stages, setStages] = useState<ServiceStage[]>([]);
   const [technicians, setTechnicians] = useState<Technician[]>([]);
@@ -159,7 +168,7 @@ export default function JobCardDetail({ api, access, jobCardId, onBack }: JobCar
           <StatusPill status={card.status} />
           <DeliveryBadge card={card} now={now} />
           <span className="text-sm text-genie-text-secondary">
-            {[card.unit_serial_no && `${card.unit_serial_no}${card.unit_description ? ` (${card.unit_description})` : ''}`, card.vehicle_reg_no, card.vehicle_make_model, card.customer_name]
+            {[card.unit && `${card.unit.tag_no}${card.unit.description ? ` (${card.unit.description})` : ''}`, card.vehicle && vehicleNumber(card.vehicle), card.vehicle?.make_model, card.customer_name]
               .filter(Boolean)
               .join(' · ')}
           </span>
@@ -201,6 +210,14 @@ export default function JobCardDetail({ api, access, jobCardId, onBack }: JobCar
             )}
           </div>
         </div>
+        {card.unit && needsSticker(card.unit) && (
+          <div className="flex flex-wrap items-center gap-3 rounded-genie-md border border-genie-warning-border bg-[#fff6e5] px-4 py-3">
+            <span className="text-sm text-genie-warning-fg">
+              Sticker for unit <strong>{card.unit.tag_no}</strong> is not printed yet. Print it and paste it on the unit.
+            </span>
+            <StickerButton unit={card.unit} api={api} primary onPrinted={() => run(async () => undefined)} />
+          </div>
+        )}
         {card.status === 'open' && <PhaseBar bundle={bundle} access={access} busy={busy} run={run} api={api} phases={phases} />}
         {card.status === 'open' && access.canManageJobCards && completeWhy && <p className="text-xs text-genie-text-secondary">To complete: {completeWhy}</p>}
         <div className="flex flex-wrap gap-2 border-b border-genie-border">
@@ -229,7 +246,7 @@ export default function JobCardDetail({ api, access, jobCardId, onBack }: JobCar
       {tab === 'details' && (
         <>
           <DeliverySection bundle={bundle} access={access} busy={busy} run={run} api={api} now={now} />
-          <DetailsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} serviceType={serviceType} />
+          <DetailsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} serviceType={serviceType} canEditRegister={access.canManageJobCards} onOpenUnit={onOpenUnit} />
         </>
       )}
       {tab === 'problems' && <ProblemsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} technicians={typeTechnicians} problemTypes={typeProblemTypes} />}
@@ -255,16 +272,21 @@ function ReadOnlyNote({ show, children }: { show: boolean; children: React.React
 }
 
 // ---------------------------------------------------------------------------------------
-function DetailsTab({ bundle, editable, busy, run, api, serviceType }: TabProps & { serviceType: ServiceType | null }) {
+function DetailsTab({
+  bundle,
+  editable,
+  busy,
+  run,
+  api,
+  serviceType,
+  canEditRegister,
+  onOpenUnit,
+}: TabProps & { serviceType: ServiceType | null; canEditRegister: boolean; onOpenUnit?: (tag: string) => void }) {
   const { card } = bundle;
   const initial = useMemo<JobCardInput>(
     () => ({
-      unit_serial_no: card.unit_serial_no,
-      unit_description: card.unit_description,
       customer_name: card.customer_name,
       customer_phone: card.customer_phone,
-      vehicle_reg_no: card.vehicle_reg_no,
-      vehicle_make_model: card.vehicle_make_model,
       odometer_km: card.odometer_km,
       received_at: card.received_at,
       expected_delivery_at: card.expected_delivery_at,
@@ -278,8 +300,11 @@ function DetailsTab({ bundle, editable, busy, run, api, serviceType }: TabProps 
   const dirty = JSON.stringify(value) !== JSON.stringify(initial);
 
   return (
+    <>
+    {card.unit && <UnitBlock unit={card.unit} api={api} run={run} canEdit={canEditRegister} onOpen={onOpenUnit} jobCardId={card.id} />}
+    {card.vehicle && <VehicleBlock vehicle={card.vehicle} api={api} run={run} canEdit={canEditRegister} jobCardId={card.id} />}
     <section className="genie-card">
-      <h3 className="genie-card-title">Customer, vehicle and unit</h3>
+      <h3 className="genie-card-title">Customer and dates</h3>
       <ReadOnlyNote show={!editable}>Read-only: only a service advisor can change details while the job card is open.</ReadOnlyNote>
       <JobCardForm value={value} onChange={setValue} serviceType={serviceType} disabled={!editable} expectedLocked={bundle.revisions.length > 0} />
       <div className="flex flex-wrap gap-6 text-xs text-genie-text-secondary">
@@ -309,6 +334,88 @@ function DetailsTab({ bundle, editable, busy, run, api, serviceType }: TabProps 
           )}
         </div>
       )}
+    </section>
+    </>
+  );
+}
+
+type Run = TabProps['run'];
+
+/** The unit on the job card: sticker (print after creating the card), details and its other job cards. */
+function UnitBlock({ unit, api, run, canEdit, onOpen, jobCardId }: { unit: Unit; api: VehicleServiceApi; run: Run; canEdit: boolean; onOpen?: (tag: string) => void; jobCardId: string }) {
+  const [edit, setEdit] = useState<Unit | null>(null);
+  const [history, setHistory] = useState<JobCard[] | null>(null);
+  useEffect(() => {
+    api.jobCardsFor({ unitId: unit.id }).then(setHistory, () => setHistory([]));
+  }, [api, unit.id]);
+  const sticker = needsSticker(unit);
+  return (
+    <section className={`genie-card ${sticker ? 'border-genie-warning-border bg-[#fff6e5]' : ''}`}>
+      <div className="flex flex-wrap items-center gap-3">
+        <h3 className="genie-card-title">Unit {unit.tag_no}</h3>
+        <span className="text-sm text-genie-text-secondary">
+          {[UNIT_KIND_LABEL[unit.kind], unit.description, unit.manufacturer_serial && `serial ${unit.manufacturer_serial}`].filter(Boolean).join(' · ')}
+        </span>
+        {onOpen && <LinkButton onClick={() => onOpen(unit.tag_no)}>Open unit</LinkButton>}
+      </div>
+      {sticker && <p className="text-sm text-genie-warning-fg">Print the sticker and paste it on the unit, so it can be scanned on this and later visits.</p>}
+      {edit ? (
+        <UnitEditor
+          unit={edit}
+          onChange={setEdit}
+          onCancel={() => setEdit(null)}
+          onSave={() =>
+            run(async () => {
+              await api.saveUnit({ id: edit.id, kind: edit.kind, description: edit.description, manufacturer_serial: edit.manufacturer_serial, notes: edit.notes });
+              setEdit(null);
+            })
+          }
+        />
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          <StickerButton unit={unit} api={api} primary={sticker} onPrinted={() => run(async () => undefined)} />
+          {canEdit && <LinkButton onClick={() => setEdit(unit)}>Edit unit</LinkButton>}
+        </div>
+      )}
+      <h4 className="text-sm font-medium text-genie-text">Other job cards of this unit</h4>
+      {history ? <HistoryList cards={history} exclude={jobCardId} /> : <p className="text-sm text-genie-text-secondary">Loading…</p>}
+    </section>
+  );
+}
+
+/** The vehicle on the job card: details and its other job cards. */
+function VehicleBlock({ vehicle, api, run, canEdit, jobCardId }: { vehicle: Vehicle; api: VehicleServiceApi; run: Run; canEdit: boolean; jobCardId: string }) {
+  const [edit, setEdit] = useState<Vehicle | null>(null);
+  const [history, setHistory] = useState<JobCard[] | null>(null);
+  useEffect(() => {
+    api.jobCardsFor({ vehicleId: vehicle.id }).then(setHistory, () => setHistory([]));
+  }, [api, vehicle.id]);
+  return (
+    <section className="genie-card">
+      <div className="flex flex-wrap items-center gap-3">
+        <h3 className="genie-card-title">Vehicle {vehicleNumber(vehicle)}</h3>
+        <span className="text-sm text-genie-text-secondary">
+          {[vehicle.registration_type === 'registered' ? 'Registered' : 'Not registered', vehicle.registration_type === 'registered' && vehicle.chassis_no && `chassis ${vehicle.chassis_no}`, vehicle.make_model]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
+        {canEdit && !edit && <LinkButton onClick={() => setEdit(vehicle)}>Edit vehicle</LinkButton>}
+      </div>
+      {edit && (
+        <VehicleEditor
+          vehicle={edit}
+          onChange={setEdit}
+          onCancel={() => setEdit(null)}
+          onSave={() =>
+            run(async () => {
+              await api.saveVehicle({ id: edit.id, registration_type: edit.registration_type, reg_no: edit.reg_no, chassis_no: edit.chassis_no, make_model: edit.make_model });
+              setEdit(null);
+            })
+          }
+        />
+      )}
+      <h4 className="text-sm font-medium text-genie-text">Other job cards of this vehicle</h4>
+      {history ? <HistoryList cards={history} exclude={jobCardId} /> : <p className="text-sm text-genie-text-secondary">Loading…</p>}
     </section>
   );
 }

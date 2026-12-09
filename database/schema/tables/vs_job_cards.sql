@@ -1,6 +1,8 @@
 -- atlas:import branches.sql
 -- atlas:import contacts.sql
 -- atlas:import vs_service_types.sql
+-- atlas:import vs_units.sql
+-- atlas:import vs_vehicles.sql
 
 -- create "vs_job_cards" table
 CREATE TABLE "vs_job_cards" (
@@ -10,8 +12,6 @@ CREATE TABLE "vs_job_cards" (
   "customer_contact_id" uuid NULL,
   "customer_name" text NOT NULL,
   "customer_phone" text NULL,
-  "vehicle_reg_no" text NULL,
-  "vehicle_make_model" text NULL,
   "odometer_km" numeric NULL,
   "received_at" timestamptz NOT NULL DEFAULT timezone('utc'::text, now()),
   "expected_delivery_at" timestamptz NULL,
@@ -29,8 +29,8 @@ CREATE TABLE "vs_job_cards" (
   "delivered_by" uuid NULL,
   "phase" text NOT NULL DEFAULT 'inspection',
   "service_type_id" uuid NOT NULL,
-  "unit_serial_no" text NULL,
-  "unit_description" text NULL,
+  "vehicle_id" uuid NULL,
+  "unit_id" uuid NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_job_cards_job_card_no_key" UNIQUE ("job_card_no"),
   CONSTRAINT "vs_job_cards_branch_id_fkey" FOREIGN KEY ("branch_id") REFERENCES "branches" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
@@ -40,19 +40,21 @@ CREATE TABLE "vs_job_cards" (
   CONSTRAINT "vs_job_cards_customer_contact_id_fkey" FOREIGN KEY ("customer_contact_id") REFERENCES "contacts" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "vs_job_cards_delivered_by_fkey" FOREIGN KEY ("delivered_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_job_cards_service_type_id_fkey" FOREIGN KEY ("service_type_id") REFERENCES "vs_service_types" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "vs_job_cards_unit_id_fkey" FOREIGN KEY ("unit_id") REFERENCES "vs_units" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "vs_job_cards_vehicle_id_fkey" FOREIGN KEY ("vehicle_id") REFERENCES "vs_vehicles" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_job_cards_phase_check" CHECK (phase = ANY (ARRAY['inspection'::text, 'quotation'::text, 'planning'::text, 'scheduled'::text, 'in_service'::text])),
   CONSTRAINT "vs_job_cards_status_check" CHECK (status = ANY (ARRAY['open'::text, 'completed'::text, 'closed'::text]))
 );
 -- create index "vs_job_cards_delivery_idx" to table: "vs_job_cards"
 CREATE INDEX "vs_job_cards_delivery_idx" ON "vs_job_cards" ("delivered_at", "expected_delivery_at");
--- create index "vs_job_cards_reg_idx" to table: "vs_job_cards"
-CREATE INDEX "vs_job_cards_reg_idx" ON "vs_job_cards" ((upper(vehicle_reg_no)));
--- create index "vs_job_cards_serial_idx" to table: "vs_job_cards"
-CREATE INDEX "vs_job_cards_serial_idx" ON "vs_job_cards" ("unit_serial_no");
 -- create index "vs_job_cards_service_type_idx" to table: "vs_job_cards"
 CREATE INDEX "vs_job_cards_service_type_idx" ON "vs_job_cards" ("service_type_id", "status");
 -- create index "vs_job_cards_status_idx" to table: "vs_job_cards"
 CREATE INDEX "vs_job_cards_status_idx" ON "vs_job_cards" ("status", "received_at" DESC);
+-- create index "vs_job_cards_unit_idx" to table: "vs_job_cards"
+CREATE INDEX "vs_job_cards_unit_idx" ON "vs_job_cards" ("unit_id");
+-- create index "vs_job_cards_vehicle_idx" to table: "vs_job_cards"
+CREATE INDEX "vs_job_cards_vehicle_idx" ON "vs_job_cards" ("vehicle_id");
 -- set comment to table: "vs_job_cards"
 COMMENT ON TABLE "vs_job_cards" IS 'Vehicle service job cards: open (advisor) -> completed (accounts add charges) -> closed (read-only). Never deleted.';
 -- enable row-level security for "vs_job_cards" table

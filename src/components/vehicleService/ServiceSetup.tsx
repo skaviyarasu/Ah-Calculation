@@ -133,11 +133,11 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
                     <div className="flex flex-col gap-1">
                       <label className="flex items-center gap-1 whitespace-nowrap">
                         <input type="checkbox" checked={t.needs_vehicle} disabled={busy} onChange={() => saveType(t, { needs_vehicle: !t.needs_vehicle })} />
-                        Vehicle registration no.
+                        Vehicle (reg. or chassis no.)
                       </label>
                       <label className="flex items-center gap-1 whitespace-nowrap">
                         <input type="checkbox" checked={t.needs_serial} disabled={busy} onChange={() => saveType(t, { needs_serial: !t.needs_serial })} />
-                        Unit serial no.
+                        Unit (sticker tag)
                       </label>
                     </div>
                   </td>

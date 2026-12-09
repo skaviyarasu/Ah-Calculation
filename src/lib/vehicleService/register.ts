@@ -1,0 +1,65 @@
+/**
+ * Vehicle and unit register (vs_vehicles, vs_units). The normalising rules mirror the database
+ * triggers, so a lookup finds what the database stored.
+ */
+import type { UnitKind, Unit, Vehicle } from './types.ts';
+
+/** Registration / chassis number as stored: upper case, letters and digits only (null when empty). */
+export const normalizeNumber = (value: string | null | undefined): string | null => {
+  const v = (value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return v === '' ? null : v;
+};
+
+/** Sticker tag as stored: upper case, no spaces (null when empty). */
+export const normalizeTag = (value: string | null | undefined): string | null => {
+  const v = (value ?? '').trim().replace(/\s+/g, '').toUpperCase();
+  return v === '' ? null : v;
+};
+
+/** Why a typed-in (pre-printed) tag is not accepted (null = fine). */
+export function tagProblem(value: string | null | undefined): string | null {
+  const tag = normalizeTag(value);
+  if (!tag) return 'Enter the number on the sticker.';
+  return /^[A-Z0-9][A-Z0-9-]{1,29}$/.test(tag) ? null : 'A tag is 2 to 30 letters, digits or dashes.';
+}
+
+/** What a sticker's QR holds: the app address with ?unit=TAG. */
+export const unitQrUrl = (tag: string, origin: string): string => `${origin.replace(/\/+$/, '')}/?unit=${encodeURIComponent(tag)}`;
+
+/** The tag in a scanned QR: our URL (?unit=TAG) or the bare tag of a pre-printed sticker. */
+export function tagFromScan(text: string): string | null {
+  const raw = text.trim();
+  if (/^https?:\/\//i.test(raw)) {
+    try {
+      return normalizeTag(new URL(raw).searchParams.get('unit'));
+    } catch {
+      return null;
+    }
+  }
+  return normalizeTag(raw);
+}
+
+export const UNIT_KINDS: UnitKind[] = ['battery_pack', 'controller', 'charger', 'motor', 'other'];
+
+export const UNIT_KIND_LABEL: Record<UnitKind, string> = {
+  battery_pack: 'Battery pack',
+  controller: 'Controller',
+  charger: 'Charger',
+  motor: 'Motor',
+  other: 'Other',
+};
+
+/** The usual kind of unit for a service type (by its prefix). */
+export const defaultUnitKind = (serviceTypeCode: string | null | undefined): UnitKind =>
+  serviceTypeCode === 'BS' ? 'battery_pack' : serviceTypeCode === 'ES' ? 'controller' : 'other';
+
+/** "TN01AB1234" or "Chassis MB123456". */
+export const vehicleNumber = (v: Pick<Vehicle, 'registration_type' | 'reg_no' | 'chassis_no'>): string =>
+  v.registration_type === 'registered' ? (v.reg_no ?? '') : `Chassis ${v.chassis_no ?? ''}`;
+
+/** "U-000012 · Battery pack · 60V pack". */
+export const unitLabel = (u: Pick<Unit, 'tag_no' | 'kind' | 'description'>): string =>
+  [u.tag_no, UNIT_KIND_LABEL[u.kind], u.description].filter(Boolean).join(' · ');
+
+/** The printed sticker still has to go on the unit. */
+export const needsSticker = (u: Pick<Unit, 'label_printed_at'> | null | undefined): boolean => Boolean(u) && !u!.label_printed_at;

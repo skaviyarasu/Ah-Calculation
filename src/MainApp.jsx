@@ -61,6 +61,15 @@ function MainApp() {
     canManageSetup: canManageServiceSetup,
     loading: serviceLoading,
   } = useVehicleServiceAccess(isAdmin, loading);
+  // A scanned unit sticker opens the app at ?unit=TAG: show that unit under Job cards.
+  const [scannedUnitTag] = useState(() => new URLSearchParams(window.location.search).get("unit"));
+  useEffect(() => {
+    if (!scannedUnitTag) return;
+    setCurrentView("job-cards");
+    const url = new URL(window.location.href);
+    url.searchParams.delete("unit");
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }, [scannedUnitTag]);
   const serviceAccess = useMemo(
     () => ({ canView: canViewJobCards, canManageJobCards, canRecordCharges, canManageSetup: canManageServiceSetup, isAdmin }),
     [canViewJobCards, canManageJobCards, canRecordCharges, canManageServiceSetup, isAdmin]
@@ -274,7 +283,7 @@ function MainApp() {
               />
             )}
             {currentView === "job-cards" && canViewJobCards && (
-              <JobCards api={vehicleService} access={serviceAccess} branchId={currentBranch?.id ?? null} />
+              <JobCards api={vehicleService} access={serviceAccess} branchId={currentBranch?.id ?? null} initialUnitTag={scannedUnitTag} />
             )}
             {currentView === "service-setup" && canManageServiceSetup && (
               <ServiceSetup api={vehicleService} branchId={currentBranch?.id ?? null} />
