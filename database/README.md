@@ -24,6 +24,11 @@ Atlas needs Docker running and `atlas login` (org `duriyam-motors`).
 2. `atlas migrate diff --env local <short_name>` writes the next migration file. Review it.
 3. `atlas migrate lint --env local --latest 1`, then open a PR with both the `schema/` change and the migration.
 4. Never edit a migration that has been applied. After editing an unapplied one: `atlas migrate hash --env local`.
+5. **Privileges are written by hand.** Atlas does not track `GRANT` / `REVOKE` here, so `migrate diff`
+   never writes them. A new function that signed-out users must not call needs, in its migration:
+   `REVOKE EXECUTE ON FUNCTION ... FROM PUBLIC, anon;` and `GRANT EXECUTE ... TO authenticated, service_role;`
+   (see `migrations/20261209082929_function_privileges.sql`), then `atlas migrate hash --env local`.
+   Seed rows (roles, permissions) go in the migration too, and in `seed.sql`.
 
 **New local database** (with `supabase start`, `LOCAL_DATABASE_URL` set to its database URL):
 
