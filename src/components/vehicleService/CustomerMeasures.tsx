@@ -60,7 +60,8 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
         <h3 className="genie-card-title">Customer measures</h3>
         <p className="text-xs text-genie-text-secondary">
           Job cards delivered in the period. Lead time runs from receiving the vehicle to handing it back; work is time any stage was running (overlapping stages
-          counted once); waiting is the rest. On time is measured against the promise first given to the customer. Clock hours.
+          counted once); waiting is the rest. On time is measured against the promise first given to the customer. "Customer told in time" counts late or
+          moved deliveries where the customer was reached before the first promise passed. Clock hours.
         </p>
         <div className="flex flex-wrap items-end gap-4">
           <Field label="Delivered from" className="basis-40">
@@ -90,12 +91,13 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
         </section>
       ) : (
         <>
-          <section className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+          <section className="grid grid-cols-2 gap-4 md:grid-cols-4 xl:grid-cols-7">
             <Stat label="On time (original promise)" value={formatShare(summary.onTimeOriginal)} note={`of ${summary.withPromise} with a promise`} hero />
             <Stat label="On time (latest promise)" value={formatShare(summary.onTimeLatest)} note="after any revisions" />
             <Stat label="Promises moved later" value={formatShare(summary.moved)} note="revised to a later time" />
             <Stat label="Median lead time" value={optMinutes(summary.medianLeadMinutes)} note={`average ${optMinutes(summary.avgLeadMinutes)}`} />
             <Stat label="Work share of lead time" value={formatShare(summary.workShare)} note={`${optMinutes(summary.avgWorkMinutes)} work per vehicle`} />
+            <Stat label="Customer told in time" value={formatShare(summary.informedInTime)} note={`of ${summary.slipped} late or moved`} />
             <Stat label="Vehicles delivered" value={String(summary.delivered)} note={`${from || '…'} to ${to || '…'}`} />
           </section>
 
@@ -196,6 +198,11 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
                       <td className={`whitespace-nowrap py-1 pr-4 text-right ${m.onTimeLatest === false ? 'text-genie-danger-fg' : ''}`}>
                         {vsText(m.vsLatest)}
                         {m.moved && <span className="block text-xs text-genie-text-secondary">promise moved</span>}
+                        {m.slipped && (
+                          <span className={`block text-xs ${m.informedInTime ? 'text-genie-success-fg' : 'text-genie-danger-fg'}`}>
+                            {m.informedInTime ? 'customer told in time' : 'customer not told in time'}
+                          </span>
+                        )}
                       </td>
                     </tr>
                   ))}

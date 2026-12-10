@@ -159,6 +159,8 @@
 -- atlas:import tables/vs_checklist_items.sql
 -- atlas:import policies/checklist_items_managed.sql
 -- atlas:import policies/checklist_items_readable.sql
+-- atlas:import tables/vs_customer_contacts.sql
+-- atlas:import policies/customer_contacts_readable.sql
 -- atlas:import policies/deviation_reasons_managed.sql
 -- atlas:import policies/deviation_reasons_readable.sql
 -- atlas:import functions/vs_job_card_status.sql
@@ -339,6 +341,7 @@
 -- atlas:import functions/vs_close_job_card.sql
 -- atlas:import functions/vs_complete_job_card.sql
 -- atlas:import functions/vs_explain_deviation.sql
+-- atlas:import functions/vs_log_customer_contact.sql
 -- atlas:import functions/vs_raise_andon.sql
 -- atlas:import functions/vs_raise_problem_from_check.sql
 -- atlas:import functions/vs_record_job_card_delivery.sql
