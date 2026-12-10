@@ -4,6 +4,7 @@ import {
   needsSticker,
   normalizeNumber,
   normalizeTag,
+  stickerBaseUrl,
   tagFromScan,
   tagProblem,
   unitLabel,
@@ -48,6 +49,19 @@ describe('sticker QR', () => {
   it('holds the app address with the tag, and a scan reads it back', () => {
     const url = unitQrUrl('U-000012', 'https://app.example.com/');
     expect(url).toBe('https://app.example.com/?unit=U-000012');
+    expect(tagFromScan(url)).toBe('U-000012');
+  });
+  it('uses the configured base address, else the app address', () => {
+    const origin = 'https://app.example.com';
+    expect(stickerBaseUrl('https://scan.example.in/', origin)).toBe('https://scan.example.in');
+    expect(stickerBaseUrl('https://scan.example.in/u', origin)).toBe('https://scan.example.in/u');
+    expect(stickerBaseUrl(undefined, origin)).toBe(origin);
+    expect(stickerBaseUrl('  ', origin)).toBe(origin);
+    expect(stickerBaseUrl('scan.example.in', origin)).toBe(origin);
+    expect(stickerBaseUrl('https://', origin)).toBe(origin);
+  });
+  it('a sticker made under one address scans in the app at another', () => {
+    const url = unitQrUrl('U-000012', stickerBaseUrl('https://old.example.com', 'https://new.example.com'));
     expect(tagFromScan(url)).toBe('U-000012');
   });
   it('reads the bare number of a pre-printed sticker', () => {
