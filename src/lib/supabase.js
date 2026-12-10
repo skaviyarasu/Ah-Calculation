@@ -2444,16 +2444,18 @@ export const vehicleService = {
   },
 
   async getJobCard(id) {
-    const [card, revisions, problems, checks, stageLogs, spares, labour] = await Promise.all([
+    const [card, revisions, problems, checks, stageLogs, spares, labour, phaseLog, deviations] = await Promise.all([
       supabase.from('vs_job_cards').select(VS_CARD_SELECT).eq('id', id).single(),
       supabase.from('vs_job_card_delivery_revisions').select('*').eq('job_card_id', id).order('revised_at'),
       supabase.from('vs_job_card_problems').select('*').eq('job_card_id', id).order('sort_order').order('created_at'),
       supabase.from('vs_job_card_checks').select('*').eq('job_card_id', id).order('sort_order').order('created_at'),
       supabase.from('vs_job_card_stage_logs').select('*').eq('job_card_id', id).order('started_at'),
       supabase.from('vs_job_card_spares').select('*').eq('job_card_id', id).order('created_at'),
-      supabase.from('vs_job_card_labour').select('*').eq('job_card_id', id).order('created_at')
+      supabase.from('vs_job_card_labour').select('*').eq('job_card_id', id).order('created_at'),
+      supabase.from('vs_job_card_phase_log').select('*').eq('job_card_id', id).order('entered_at'),
+      supabase.from('vs_job_card_deviations').select('*').eq('job_card_id', id).order('detected_at')
     ])
-    for (const r of [card, revisions, problems, checks, stageLogs, spares, labour]) vsCheck(r)
+    for (const r of [card, revisions, problems, checks, stageLogs, spares, labour, phaseLog, deviations]) vsCheck(r)
     return {
       card: card.data,
       revisions: revisions.data || [],
@@ -2461,7 +2463,9 @@ export const vehicleService = {
       checks: checks.data || [],
       stageLogs: stageLogs.data || [],
       spares: spares.data || [],
-      labour: labour.data || []
+      labour: labour.data || [],
+      phaseLog: phaseLog.data || [],
+      deviations: deviations.data || []
     }
   },
 
@@ -2726,5 +2730,62 @@ export const vehicleService = {
     vsCheck(id
       ? await supabase.from('vs_checklist_items').update(item).eq('id', id)
       : await supabase.from('vs_checklist_items').insert([item]))
+  },
+
+  // Time targets and deviations (KAN-95)
+  async listPhaseLimits() {
+    const { data, error } = await supabase.from('vs_phase_limits').select('*')
+    if (error) throw error
+    return data || []
+  },
+
+  /** Sets a phase's limit for a service type; null removes it (no limit). */
+  async savePhaseLimit(serviceTypeId, phase, limitHours) {
+    vsCheck(limitHours === null
+      ? await supabase.from('vs_phase_limits').delete().eq('service_type_id', serviceTypeId).eq('phase', phase)
+      : await supabase.from('vs_phase_limits').upsert([{ service_type_id: serviceTypeId, phase, limit_hours: limitHours }]))
+  },
+
+  async listDeviationReasons(includeInactive = false) {
+    let query = supabase.from('vs_deviation_reasons').select('*').order('sort_order').order('name')
+    if (!includeInactive) query = query.eq('active', true)
+    const { data, error } = await query
+    if (error) throw error
+    return data || []
+  },
+
+  async saveDeviationReason({ id, ...reason }) {
+    vsCheck(id
+      ? await supabase.from('vs_deviation_reasons').update(reason).eq('id', id)
+      : await supabase.from('vs_deviation_reasons').insert([reason]))
+  },
+
+  async explainDeviation(id, reasonId, note) {
+    vsCheck(await supabase.rpc('vs_explain_deviation', { p_deviation: id, p_reason: reasonId, p_note: note }))
+  },
+
+  /** Deviations across job cards for the report, newest first (at most 1000). */
+  async listDeviations({ from, to, serviceTypeId, kind, reasonId } = {}) {
+    let query = supabase
+      .from('vs_job_card_deviations')
+      .select('*, vs_job_cards!inner(job_card_no, customer_name, service_type_id), vs_stages(name), vs_job_card_problems(description)')
+      .order('detected_at', { ascending: false })
+      .limit(1000)
+    if (from) query = query.gte('detected_at', from)
+    if (to) query = query.lte('detected_at', `${to}T23:59:59.999Z`)
+    if (serviceTypeId) query = query.eq('vs_job_cards.service_type_id', serviceTypeId)
+    if (kind) query = query.eq('kind', kind)
+    if (reasonId === 'none') query = query.is('reason_id', null)
+    else if (reasonId) query = query.eq('reason_id', reasonId)
+    const { data, error } = await query
+    if (error) throw error
+    return (data || []).map(({ vs_job_cards: card, vs_stages: stage, vs_job_card_problems: problem, ...d }) => ({
+      ...d,
+      job_card_no: card?.job_card_no ?? null,
+      customer_name: card?.customer_name ?? null,
+      service_type_id: card?.service_type_id ?? null,
+      stage_name: stage?.name ?? null,
+      problem_description: problem?.description ?? null
+    }))
   }
 }

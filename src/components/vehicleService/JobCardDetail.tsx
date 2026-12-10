@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   CheckResult,
+  Deviation,
+  DeviationReason,
+  PhaseLimit,
   JobCard,
   JobCardBundle,
   JobCardPhase,
@@ -31,6 +34,14 @@ import {
   previousPhase,
   canEditCharges,
   canEditService,
+  canExplainDeviations,
+  DEVIATION_KIND_LABEL,
+  deviationSubject,
+  phaseTimes,
+  problemTimes,
+  stageTimes,
+  timeState,
+  unexplainedCount,
   canReopen,
   chargeTotals,
   currentExpected,
@@ -59,7 +70,7 @@ export interface JobCardDetailProps {
   onOpenUnit?: (tag: string) => void;
 }
 
-type Tab = 'details' | 'problems' | 'inspection' | 'stages' | 'charges';
+type Tab = 'details' | 'problems' | 'inspection' | 'stages' | 'time' | 'charges';
 
 const PROBLEM_STATUS: Record<Problem['status'], string> = { open: 'Open', fixed: 'Fixed', not_fixed: 'Not fixed' };
 
@@ -69,6 +80,8 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
   const [technicians, setTechnicians] = useState<Technician[]>([]);
   const [problemTypes, setProblemTypes] = useState<ProblemType[]>([]);
   const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
+  const [phaseLimits, setPhaseLimits] = useState<PhaseLimit[]>([]);
+  const [reasons, setReasons] = useState<DeviationReason[]>([]);
   /** null = the tab that fits the phase (Inspection while inspecting, else Stages). */
   const [chosenTab, setTab] = useState<Tab | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -86,12 +99,14 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
   useEffect(() => {
     reload();
     // Inactive stages/technicians are still needed to show old entries.
-    Promise.all([api.listStages(true), api.listTechnicians(true), api.listProblemTypes(true), api.listServiceTypes(true)])
-      .then(([s, t, pt, st]) => {
+    Promise.all([api.listStages(true), api.listTechnicians(true), api.listProblemTypes(true), api.listServiceTypes(true), api.listPhaseLimits(), api.listDeviationReasons(true)])
+      .then(([s, t, pt, st, pl, dr]) => {
         setStages(s);
         setTechnicians(t);
         setProblemTypes(pt);
         setServiceTypes(st);
+        setPhaseLimits(pl);
+        setReasons(dr);
       })
       .catch((e) => setError(errorText(e)));
   }, [api, reload]);
@@ -154,6 +169,7 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
   const completeWhy = completeBlocker(bundle, access);
   const closeWhy = closeBlocker(bundle, access);
   const lookups = { stageName, techName, problemName };
+  const unexplained = unexplainedCount(bundle.deviations);
 
   return (
     <div className="flex flex-col gap-6">
@@ -219,6 +235,19 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
         )}
         {card.status === 'open' && <PhaseBar bundle={bundle} access={access} busy={busy} run={run} api={api} phases={phases} />}
         {card.status === 'open' && access.canManageJobCards && completeWhy && <p className="text-xs text-genie-text-secondary">To complete: {completeWhy}</p>}
+        {unexplained > 0 && (
+          <div className="flex flex-wrap items-center gap-3 rounded-genie-md border border-genie-warning-border bg-[#fff6e5] px-4 py-3">
+            <span className="text-sm text-genie-warning-fg">
+              {unexplained === 1 ? 'This job card went past its plan once.' : `This job card went past its plan ${unexplained} times.`} Give a reason for each
+              {card.status === 'completed' ? ' before it can be closed.' : '.'}
+            </span>
+            {tab !== 'time' && (
+              <button type="button" className="genie-btn-secondary" onClick={() => setTab('time')}>
+                Give reasons
+              </button>
+            )}
+          </div>
+        )}
         <div className="flex flex-wrap gap-2 border-b border-genie-border">
           {(
             [
@@ -226,6 +255,7 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
               ['problems', `Problems (${bundle.problems.length})`],
               ['inspection', `Inspection (${progress.answered}/${progress.total})`],
               ['stages', 'Stages & time'],
+              ['time', bundle.deviations.length ? `Plan vs actual (${bundle.deviations.length} deviation${bundle.deviations.length === 1 ? '' : 's'})` : 'Plan vs actual'],
               ['charges', 'Spares & labour'],
             ] as Array<[Tab, string]>
           ).map(([id, label]) => (
@@ -252,6 +282,22 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
       {tab === 'inspection' && <InspectionTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} problemTypes={typeProblemTypes} />}
       {tab === 'stages' && (
         <StagesTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} stages={typeStages} technicians={typeTechnicians} now={now} lookups={lookups} />
+      )}
+      {tab === 'time' && (
+        <TimeTab
+          bundle={bundle}
+          busy={busy}
+          run={run}
+          api={api}
+          now={now}
+          stages={typeStages}
+          phases={phases}
+          limits={phaseLimits.filter((l) => l.service_type_id === card.service_type_id)}
+          tolerancePct={Number(serviceType?.deviation_tolerance_pct ?? 10)}
+          reasons={reasons}
+          canExplain={canExplainDeviations(card.status, access)}
+          lookups={lookups}
+        />
       )}
       {tab === 'charges' && <ChargesTab bundle={bundle} editable={editCharges} busy={busy} run={run} api={api} access={access} />}
     </div>
@@ -706,10 +752,20 @@ function ProblemRow({
 }: Omit<TabProps, 'bundle'> & { index: number; problem: Problem; technicians: Technician[]; problemTypes: ProblemType[] }) {
   const [description, setDescription] = useState(problem.description);
   const [diagnosis, setDiagnosis] = useState(problem.diagnosis ?? '');
+  const [estimate, setEstimate] = useState(problem.estimated_hours === null ? '' : String(problem.estimated_hours));
   useEffect(() => {
     setDescription(problem.description);
     setDiagnosis(problem.diagnosis ?? '');
+    setEstimate(problem.estimated_hours === null ? '' : String(problem.estimated_hours));
   }, [problem]);
+  const saveEstimate = () => {
+    const hours = estimate.trim() === '' ? null : Number(estimate);
+    if (hours !== null && !(hours > 0)) {
+      setEstimate(problem.estimated_hours === null ? '' : String(problem.estimated_hours));
+      return;
+    }
+    if (hours !== (problem.estimated_hours === null ? null : Number(problem.estimated_hours))) run(() => api.updateProblem(problem.id, { estimated_hours: hours }));
+  };
   const dirty = description !== problem.description || diagnosis !== (problem.diagnosis ?? '');
 
   return (
@@ -730,6 +786,20 @@ function ProblemRow({
             value={problem.problem_type_id}
             disabled={!editable || busy}
             onChange={(id) => run(() => api.updateProblem(problem.id, { problem_type_id: id }))}
+          />
+        </Field>
+        <Field label="Estimate (h)" className="basis-28">
+          <input
+            className={field}
+            type="number"
+            min={0}
+            step={0.25}
+            value={estimate}
+            disabled={!editable || busy}
+            placeholder="None"
+            title="Planned hours for this problem; time logged on it beyond this (plus the tolerance) is a deviation"
+            onChange={(e) => setEstimate(e.target.value)}
+            onBlur={saveEstimate}
           />
         </Field>
         <Field label="Technician" className="basis-48">
@@ -1428,5 +1498,232 @@ function CheckRow({ check, editable, busy, run, api, extra }: Omit<TabProps, 'bu
       </td>
       <td className="whitespace-nowrap py-2">{extra}</td>
     </tr>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+const STATE_STYLE: Record<ReturnType<typeof timeState>, { label: string; className: string }> = {
+  no_target: { label: 'No target', className: 'text-genie-text-secondary' },
+  on_plan: { label: 'On plan', className: 'text-genie-success-fg' },
+  in_tolerance: { label: 'Within tolerance', className: 'text-genie-warning-fg' },
+  over: { label: 'Over', className: 'font-medium text-genie-danger-fg' },
+};
+
+function PlanCells({ planned, actual, running, tolerancePct }: { planned: number | null; actual: number; running: boolean; tolerancePct: number }) {
+  const state = timeState(planned, actual, tolerancePct);
+  const diff = planned === null ? null : actual - planned;
+  return (
+    <>
+      <td className="py-1 pr-4 text-right tabular-nums">{planned === null ? '—' : formatMinutes(planned)}</td>
+      <td className="py-1 pr-4 text-right tabular-nums">
+        {formatMinutes(actual)}
+        {running && <span className="ml-1 text-xs text-genie-info-fg">running</span>}
+      </td>
+      <td className="py-1 pr-4 text-right tabular-nums">{diff === null ? '—' : `${diff > 0 ? '+' : diff < 0 ? '−' : ''}${formatMinutes(Math.abs(diff))}`}</td>
+      <td className={`py-1 ${STATE_STYLE[state].className}`}>{STATE_STYLE[state].label}</td>
+    </>
+  );
+}
+
+function PlanTable({ title, note, head, rows }: { title: string; note?: string; head: string; rows: React.ReactNode[] }) {
+  return (
+    <section className="genie-card">
+      <h3 className="genie-card-title">{title}</h3>
+      {note && <p className="text-xs text-genie-text-secondary">{note}</p>}
+      {rows.length === 0 ? (
+        <p className="text-sm text-genie-text-secondary">Nothing yet.</p>
+      ) : (
+        <div className="w-full overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="text-genie-text-secondary">
+                <th className="py-1 pr-4 font-medium">{head}</th>
+                <th className="py-1 pr-4 text-right font-medium">Planned</th>
+                <th className="py-1 pr-4 text-right font-medium">Actual</th>
+                <th className="py-1 pr-4 text-right font-medium">Difference</th>
+                <th className="py-1 font-medium" />
+              </tr>
+            </thead>
+            <tbody>{rows}</tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Planned against actual per stage, problem and phase, and the deviations with their reasons. */
+function TimeTab({
+  bundle,
+  busy,
+  run,
+  api,
+  now,
+  stages,
+  phases,
+  limits,
+  tolerancePct,
+  reasons,
+  canExplain,
+  lookups,
+}: Omit<TabProps, 'editable'> & {
+  now: Date;
+  stages: ServiceStage[];
+  phases: JobCardPhase[];
+  limits: PhaseLimit[];
+  tolerancePct: number;
+  reasons: DeviationReason[];
+  canExplain: boolean;
+  lookups: Lookups;
+}) {
+  const stageRows = stageTimes(bundle.stageLogs, stages, now);
+  const problemRows = problemTimes(bundle.stageLogs, bundle.problems, now);
+  const phaseRows = phaseTimes(bundle.phaseLog, limits, phases, now);
+  const delivery = deliveryInfo(bundle.card, now);
+  const unexplainedFirst = [...bundle.deviations].sort((a, b) => Number(a.reason_id !== null) - Number(b.reason_id !== null) || a.detected_at.localeCompare(b.detected_at));
+  const tol = `Tolerance ${tolerancePct} %.`;
+
+  return (
+    <>
+      <section className="genie-card">
+        <h3 className="genie-card-title">Deviations</h3>
+        <p className="text-xs text-genie-text-secondary">
+          Recorded automatically when a finished stage, a problem or a phase runs over its target by more than the tolerance, or the delivery is later than promised.
+          {canExplain ? ' Each needs a reason; the job card cannot be closed until every deviation has one.' : ''}
+        </p>
+        {unexplainedFirst.length === 0 ? (
+          <p className="text-sm text-genie-text-secondary">No deviations.</p>
+        ) : (
+          <div className="flex flex-col gap-3">
+            {unexplainedFirst.map((d) => (
+              <DeviationItem key={d.id} deviation={d} reasons={reasons} canExplain={canExplain} busy={busy} run={run} api={api} lookups={lookups} />
+            ))}
+          </div>
+        )}
+      </section>
+
+      <PlanTable
+        title="Stages"
+        note={`Time per stage and problem against the stage's standard time (Service set-up). ${tol}`}
+        head="Stage"
+        rows={stageRows.map((r) => (
+          <tr key={`${r.stageId}|${r.problemId ?? ''}`} className="border-t border-genie-border">
+            <td className="py-1 pr-4">
+              {lookups.stageName(r.stageId)}
+              {r.problemId && <span className="ml-2 text-xs text-genie-text-secondary">{lookups.problemName(r.problemId)}</span>}
+            </td>
+            <PlanCells planned={r.plannedMinutes} actual={r.actualMinutes} running={r.running} tolerancePct={tolerancePct} />
+          </tr>
+        ))}
+      />
+      <PlanTable
+        title="Problems"
+        note={`Time logged on each problem (stage logs that name it) against its estimate (Problems tab). ${tol}`}
+        head="Problem"
+        rows={problemRows.map((r) => (
+          <tr key={r.problemId} className="border-t border-genie-border">
+            <td className="py-1 pr-4">{lookups.problemName(r.problemId)}</td>
+            <PlanCells planned={r.plannedMinutes} actual={r.actualMinutes} running={r.running} tolerancePct={tolerancePct} />
+          </tr>
+        ))}
+      />
+      <PlanTable
+        title="Phases"
+        note={`Clock time in each phase (all visits) against the phase limit (Service set-up). ${tol}`}
+        head="Phase"
+        rows={phaseRows.map((r) => (
+          <tr key={r.phase} className="border-t border-genie-border">
+            <td className="py-1 pr-4">
+              {PHASE_LABEL[r.phase]}
+              {r.visits > 1 && <span className="ml-2 text-xs text-genie-text-secondary">{r.visits} visits</span>}
+            </td>
+            <PlanCells planned={r.plannedMinutes} actual={r.actualMinutes} running={r.running} tolerancePct={tolerancePct} />
+          </tr>
+        ))}
+      />
+      <section className="genie-card">
+        <h3 className="genie-card-title">Delivery</h3>
+        <p className="text-sm text-genie-text">
+          {delivery.expected === null
+            ? 'No delivery date promised.'
+            : `${bundle.card.delivered_at ? 'Delivered' : 'Promised for'} ${formatDateTime(bundle.card.delivered_at ?? delivery.expected)}`}
+          {delivery.vsCurrent !== null && delivery.vsCurrent > 0 && (
+            <span className="ml-2 font-medium text-genie-danger-fg">
+              {formatMinutes(delivery.vsCurrent)} {bundle.card.delivered_at ? 'late' : 'overdue'}
+            </span>
+          )}
+        </p>
+      </section>
+    </>
+  );
+}
+
+function DeviationItem({
+  deviation: d,
+  reasons,
+  canExplain,
+  busy,
+  run,
+  api,
+  lookups,
+}: Omit<TabProps, 'bundle' | 'editable'> & { deviation: Deviation; reasons: DeviationReason[]; canExplain: boolean; lookups: Lookups }) {
+  const [editing, setEditing] = useState(d.reason_id === null);
+  const [reasonId, setReasonId] = useState(d.reason_id ?? '');
+  const [note, setNote] = useState(d.note ?? '');
+  useEffect(() => {
+    setEditing(d.reason_id === null);
+    setReasonId(d.reason_id ?? '');
+    setNote(d.note ?? '');
+  }, [d]);
+  const reasonName = reasons.find((r) => r.id === d.reason_id)?.name ?? '—';
+  const offered = reasons.filter((r) => r.active || r.id === d.reason_id);
+  const invalid = !reasonId ? 'Pick a reason.' : !note.trim() ? 'Add a note.' : null;
+
+  return (
+    <div className={`rounded-genie-md border p-3 ${d.reason_id === null ? 'border-genie-warning-border bg-[#fff6e5]' : 'border-genie-border'}`}>
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
+        <span className="genie-pill border-genie-border text-genie-text-secondary">{DEVIATION_KIND_LABEL[d.kind]}</span>
+        <span className="font-medium text-genie-text">
+          {deviationSubject(d, (id) => lookups.stageName(id), (id) => lookups.problemName(id))}
+        </span>
+        <span className="text-genie-text-secondary">
+          planned {formatMinutes(Number(d.planned_minutes))} · actual {formatMinutes(Number(d.actual_minutes))} ·{' '}
+          <span className="font-medium text-genie-danger-fg">+{formatMinutes(Number(d.over_minutes))}</span>
+        </span>
+        <span className="ml-auto text-xs text-genie-text-secondary">found {formatDateTime(d.detected_at)}</span>
+      </div>
+      {!editing && d.reason_id !== null && (
+        <p className="mt-2 text-sm text-genie-text">
+          <span className="font-medium">{reasonName}:</span> {d.note}
+          {canExplain && (
+            <LinkButton disabled={busy} onClick={() => setEditing(true)}>
+              Change
+            </LinkButton>
+          )}
+        </p>
+      )}
+      {editing && !canExplain && <p className="mt-2 text-sm text-genie-warning-fg">No reason yet.</p>}
+      {editing && canExplain && (
+        <div className="mt-2 flex flex-wrap items-end gap-3">
+          <Field label="Reason" className="basis-56">
+            <select className={field} value={reasonId} onChange={(e) => setReasonId(e.target.value)}>
+              <option value="">— Pick a reason —</option>
+              {offered.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="What happened" className="min-w-[240px] flex-1">
+            <input className={field} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Waited two days for the controller from the supplier" />
+          </Field>
+          <button type="button" className="genie-btn-primary" disabled={busy || invalid !== null} title={invalid ?? ''} onClick={() => run(() => api.explainDeviation(d.id, reasonId, note.trim()))}>
+            Save reason
+          </button>
+          {d.reason_id !== null && <LinkButton onClick={() => setEditing(false)}>Cancel</LinkButton>}
+        </div>
+      )}
+    </div>
   );
 }

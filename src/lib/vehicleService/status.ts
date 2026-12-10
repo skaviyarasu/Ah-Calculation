@@ -31,8 +31,14 @@ export function completeBlocker(bundle: Pick<JobCardBundle, 'card' | 'problems' 
 }
 
 /** Why the job card cannot be closed yet (null = it can). */
-export function closeBlocker(bundle: Pick<JobCardBundle, 'card'>, access: VehicleServiceAccess): string | null {
+export function closeBlocker(bundle: Pick<JobCardBundle, 'card'> & Partial<Pick<JobCardBundle, 'deviations'>>, access: VehicleServiceAccess): string | null {
   if (!access.canRecordCharges) return 'Only Accounts can close a job card.';
   if (bundle.card.status !== 'completed') return 'The job card must be completed by the service advisor first.';
+  const unexplained = (bundle.deviations ?? []).filter((d) => d.reason_id === null).length;
+  if (unexplained > 0) return `Give a reason for every deviation first (${unexplained} without a reason).`;
   return null;
 }
+
+/** Deviations can be explained by the service advisor or Accounts until the job card is closed. */
+export const canExplainDeviations = (status: JobCardStatus, access: VehicleServiceAccess): boolean =>
+  status !== 'closed' && (access.canManageJobCards || access.canRecordCharges);

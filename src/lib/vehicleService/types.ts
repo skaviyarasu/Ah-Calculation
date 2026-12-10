@@ -51,6 +51,8 @@ export interface ServiceType {
   needs_vehicle: boolean;
   /** The job card needs a unit (vs_units, identified by its sticker tag). */
   needs_serial: boolean;
+  /** Overrun allowed before a stage, problem or phase counts as a deviation (%). */
+  deviation_tolerance_pct: number;
   sort_order: number;
   active: boolean;
 }
@@ -97,6 +99,71 @@ export interface ServiceStage {
   name: string;
   sort_order: number;
   active: boolean;
+  /** Usual time for this stage on a job card (per problem); null = no target. */
+  standard_minutes: number | null;
+}
+
+/** Longest a job card should stay in a phase (clock hours). No row = no limit. */
+export interface PhaseLimit {
+  service_type_id: string;
+  phase: JobCardPhase;
+  limit_hours: number;
+}
+
+/** When an open job card entered and left a phase (written by the database). */
+export interface PhaseLogEntry {
+  id: string;
+  job_card_id: string;
+  phase: JobCardPhase;
+  entered_at: string;
+  /** null = the job card is in this phase now. */
+  left_at: string | null;
+}
+
+export type DeviationKind = 'stage' | 'problem' | 'phase' | 'delivery';
+
+export interface DeviationReason {
+  id: string;
+  name: string;
+  sort_order: number;
+  active: boolean;
+}
+
+/** A job card went past its plan; kept up to date by the database. */
+export interface Deviation {
+  id: string;
+  job_card_id: string;
+  kind: DeviationKind;
+  /** Stage deviations: the stage; problem_id is set when the stage time was for one problem. */
+  stage_id: string | null;
+  problem_id: string | null;
+  phase: JobCardPhase | null;
+  planned_minutes: number;
+  actual_minutes: number;
+  over_minutes: number;
+  detected_at: string;
+  /** null = not explained yet; the job card can't be closed. */
+  reason_id: string | null;
+  note: string | null;
+  explained_at: string | null;
+}
+
+/** A deviation with its job card, stage and problem names, for the report. */
+export interface DeviationRow extends Deviation {
+  job_card_no: string | null;
+  customer_name: string | null;
+  service_type_id: string | null;
+  stage_name: string | null;
+  problem_description: string | null;
+}
+
+export interface DeviationFilters {
+  from?: string;
+  to?: string;
+  serviceTypeId?: string;
+  kind?: DeviationKind | '';
+  /** A reason id, or 'none' for deviations without a reason. */
+  reasonId?: string;
 }
 
 export interface Technician {
@@ -160,6 +227,8 @@ export interface Problem {
   sort_order: number;
   problem_type_id: string | null;
   source: ProblemSource;
+  /** Planned hours (defaults from the problem type's standard hours). */
+  estimated_hours: number | null;
 }
 
 export interface StageLog {
@@ -216,9 +285,10 @@ export interface JobCardBundle {
   stageLogs: StageLog[];
   spares: Spare[];
   labour: Labour[];
+  phaseLog: PhaseLogEntry[];
+  deviations: Deviation[];
 }
 
-/** One inventory item with its stock at one location of a branch. */
 export interface JobCardFilters {
   status?: JobCardStatus | '';
   serviceTypeId?: string;
@@ -244,7 +314,7 @@ export interface VehicleServiceApi {
   setPhase(id: string, phase: JobCardPhase): Promise<void>;
 
   addProblem(jobCardId: string, problem: Pick<Problem, 'description' | 'diagnosis' | 'technician_id' | 'sort_order'> & { problem_type_id?: string | null }): Promise<void>;
-  updateProblem(id: string, changes: Partial<Pick<Problem, 'description' | 'diagnosis' | 'technician_id' | 'status' | 'problem_type_id'>>): Promise<void>;
+  updateProblem(id: string, changes: Partial<Pick<Problem, 'description' | 'diagnosis' | 'technician_id' | 'status' | 'problem_type_id' | 'estimated_hours'>>): Promise<void>;
 
   answerCheck(id: string, changes: Partial<Pick<JobCardCheck, 'result' | 'notes'>>): Promise<void>;
   /** Copies the service type's active general checklist to a job card that has no general checks yet. */
@@ -286,6 +356,14 @@ export interface VehicleServiceApi {
   /** All checklist items: of every problem type and the general checklist. */
   listChecklistItems(includeInactive?: boolean): Promise<ChecklistItem[]>;
   saveChecklistItem(item: Partial<ChecklistItem> & { label: string }): Promise<void>;
+
+  listPhaseLimits(): Promise<PhaseLimit[]>;
+  /** null removes the limit. */
+  savePhaseLimit(serviceTypeId: string, phase: JobCardPhase, limitHours: number | null): Promise<void>;
+  listDeviationReasons(includeInactive?: boolean): Promise<DeviationReason[]>;
+  saveDeviationReason(reason: Partial<DeviationReason> & { name: string }): Promise<void>;
+  explainDeviation(id: string, reasonId: string, note: string): Promise<void>;
+  listDeviations(filters: DeviationFilters): Promise<DeviationRow[]>;
 }
 
 export interface VehicleServiceAccess {

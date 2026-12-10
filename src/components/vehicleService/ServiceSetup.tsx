@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { ChecklistItem, JobCardPhase, ProblemType, ServiceStage, ServiceType, Technician, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
-import { PHASES, PHASE_LABEL } from '../../lib/vehicleService/index.ts';
+import type { ChecklistItem, DeviationReason, JobCardPhase, PhaseLimit, ProblemType, ServiceStage, ServiceType, Technician, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
+import { PHASES, PHASE_LABEL, formatMinutes } from '../../lib/vehicleService/index.ts';
 import { ErrorBox, Field, LinkButton, errorText, field } from './ui.tsx';
 
 export interface ServiceSetupProps {
@@ -21,6 +21,9 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
   const [technicians, setTechnicians] = useState<Technician[]>([]);
   const [allTypes, setTypes] = useState<ProblemType[]>([]);
   const [allItems, setItems] = useState<ChecklistItem[]>([]);
+  const [allLimits, setLimits] = useState<PhaseLimit[]>([]);
+  const [reasons, setReasons] = useState<DeviationReason[]>([]);
+  const [newReason, setNewReason] = useState('');
   const [openType, setOpenType] = useState<string | null>(null);
   const [newType, setNewType] = useState({ name: '', hours: '' });
   const [error, setError] = useState<string | null>(null);
@@ -30,12 +33,14 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
 
   const load = useCallback(async () => {
     try {
-      const [st, s, t, pt, ci] = await Promise.all([
+      const [st, s, t, pt, ci, pl, dr] = await Promise.all([
         api.listServiceTypes(true),
         api.listStages(true),
         api.listTechnicians(true),
         api.listProblemTypes(true),
         api.listChecklistItems(true),
+        api.listPhaseLimits(),
+        api.listDeviationReasons(true),
       ]);
       setServiceTypes(st);
       setTypeId((cur) => (cur && st.some((x) => x.id === cur) ? cur : (st.find((x) => x.active) ?? st[0])?.id ?? null));
@@ -43,6 +48,8 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
       setTechnicians(t);
       setTypes(pt);
       setItems(ci);
+      setLimits(pl);
+      setReasons(dr);
     } catch (e) {
       setError(errorText(e));
     }
@@ -71,6 +78,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
   const stages = allStages.filter((s) => s.service_type_id === typeId);
   const types = allTypes.filter((t) => t.service_type_id === typeId);
   const typeIds = new Set(types.map((t) => t.id));
+  const limits = allLimits.filter((l) => l.service_type_id === typeId);
   const items = allItems.filter((i) => (i.problem_type_id === null ? i.service_type_id === typeId : typeIds.has(i.problem_type_id)));
 
   const saveType = (t: ServiceType, changes: Partial<ServiceType>) => run(() => api.saveServiceType({ id: t.id, name: t.name, ...changes }));
@@ -218,13 +226,19 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
 
       <section className="genie-card">
         <h3 className="genie-card-title">Service stages · {serviceType?.name}</h3>
-        <p className="text-xs text-genie-text-secondary">The order here is the order offered on job cards. Deactivated stages stay on old job cards but are no longer offered.</p>
+        <p className="text-xs text-genie-text-secondary">
+          The order here is the order offered on job cards. Deactivated stages stay on old job cards but are no longer offered. A stage that takes longer than its
+          standard time (plus the tolerance below) on a job card is recorded as a deviation.
+        </p>
         <table className="w-full text-left text-sm">
           <tbody>
             {stages.map((s, i) => (
               <tr key={s.id} className="border-t border-genie-border">
                 <td className="w-10 py-2 pr-2 text-genie-text-secondary">{i + 1}.</td>
                 <td className={`py-2 pr-4 ${s.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{s.name}</td>
+                <td className="whitespace-nowrap py-2 pr-4 text-genie-text-secondary">
+                  {s.standard_minutes === null ? 'no standard time' : `standard ${formatMinutes(Number(s.standard_minutes))}`}
+                </td>
                 <td className="whitespace-nowrap py-2 text-right text-sm">
                   <LinkButton disabled={busy || i === 0} onClick={() => move(i, -1)}>
                     ↑
@@ -240,6 +254,18 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
                     }}
                   >
                     Rename
+                  </LinkButton>
+                  <LinkButton
+                    disabled={busy}
+                    onClick={() => {
+                      const value = window.prompt('Standard time in minutes, per job card and problem (empty = none)', s.standard_minutes === null ? '' : String(s.standard_minutes));
+                      if (value === null) return;
+                      const minutes = value.trim() === '' ? null : Number(value);
+                      if (minutes !== null && !(minutes > 0)) return setError('Standard time must be more than 0 minutes.');
+                      run(() => api.saveStage({ id: s.id, name: s.name, standard_minutes: minutes }));
+                    }}
+                  >
+                    Time
                   </LinkButton>
                   <LinkButton disabled={busy} danger={s.active} onClick={() => run(() => api.saveStage({ id: s.id, name: s.name, active: !s.active }))}>
                     {s.active ? 'Deactivate' : 'Activate'}
@@ -267,10 +293,15 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
         </div>
       </section>
 
+      {serviceType && (
+        <TimelineTargets serviceType={serviceType} limits={limits} busy={busy} run={run} api={api} onError={setError} />
+      )}
+
       <section className="genie-card">
         <h3 className="genie-card-title">Problem types · {serviceType?.name}</h3>
         <p className="text-xs text-genie-text-secondary">
-          The service advisor picks a type for each problem on a job card; the problem then gets the type’s checklist. Standard hours are the usual time to fix it.
+          The service advisor picks a type for each problem on a job card; the problem then gets the type’s checklist. Standard hours are the usual time to fix it,
+          and the problem’s estimate starts from them.
         </p>
         {types.length === 0 && <p className="text-sm text-genie-text-secondary">No problem types yet.</p>}
         <div className="flex flex-col gap-2">
@@ -429,7 +460,125 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
           </button>
         </div>
       </section>
+
+      <section className="genie-card">
+        <h3 className="genie-card-title">Deviation reasons</h3>
+        <p className="text-xs text-genie-text-secondary">
+          Offered when someone explains why a job card went past its planned time. Used for every service type. Deactivated reasons stay on old deviations.
+        </p>
+        <table className="w-full text-left text-sm">
+          <tbody>
+            {reasons.map((r) => (
+              <tr key={r.id} className="border-t border-genie-border">
+                <td className={`py-2 pr-4 ${r.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{r.name}</td>
+                <td className="whitespace-nowrap py-2 text-right">
+                  <LinkButton
+                    disabled={busy}
+                    onClick={() => {
+                      const name = rename(r, 'Reason');
+                      if (name) run(() => api.saveDeviationReason({ id: r.id, name }));
+                    }}
+                  >
+                    Rename
+                  </LinkButton>
+                  <LinkButton disabled={busy} danger={r.active} onClick={() => run(() => api.saveDeviationReason({ id: r.id, name: r.name, active: !r.active }))}>
+                    {r.active ? 'Deactivate' : 'Activate'}
+                  </LinkButton>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="flex flex-wrap items-end gap-4">
+          <Field label="New reason" className="basis-72">
+            <input className={field} value={newReason} onChange={(e) => setNewReason(e.target.value)} />
+          </Field>
+          <button
+            type="button"
+            className="genie-btn-primary"
+            disabled={busy || !newReason.trim()}
+            onClick={async () => {
+              const sort = reasons.reduce((m, r) => Math.max(m, r.sort_order), 0) + 10;
+              if (await run(() => api.saveDeviationReason({ name: newReason.trim(), sort_order: sort }))) setNewReason('');
+            }}
+          >
+            Add reason
+          </button>
+        </div>
+      </section>
     </div>
+  );
+}
+
+/** Tolerance and phase limits of one service type; each field saves when it loses focus. */
+function TimelineTargets({
+  serviceType,
+  limits,
+  busy,
+  run,
+  api,
+  onError,
+}: {
+  serviceType: ServiceType;
+  limits: PhaseLimit[];
+  busy: boolean;
+  run: (action: () => Promise<unknown>) => Promise<boolean>;
+  api: VehicleServiceApi;
+  onError: (message: string) => void;
+}) {
+  const saveTolerance = (value: string) => {
+    const pct = Number(value);
+    if (value.trim() === '' || !(pct >= 0 && pct <= 100)) return onError('Tolerance must be between 0 and 100 %.');
+    if (pct !== Number(serviceType.deviation_tolerance_pct)) run(() => api.saveServiceType({ id: serviceType.id, name: serviceType.name, deviation_tolerance_pct: pct }));
+  };
+  const saveLimit = (phase: JobCardPhase, value: string) => {
+    const hours = value.trim() === '' ? null : Number(value);
+    if (hours !== null && !(hours > 0)) return onError('A phase limit must be more than 0 hours (empty = no limit).');
+    const current = limits.find((l) => l.phase === phase)?.limit_hours ?? null;
+    if (hours !== (current === null ? null : Number(current))) run(() => api.savePhaseLimit(serviceType.id, phase, hours));
+  };
+
+  return (
+    <section className="genie-card">
+      <h3 className="genie-card-title">Timeline targets · {serviceType.name}</h3>
+      <p className="text-xs text-genie-text-secondary">
+        A stage, problem or phase that runs over its target by more than the tolerance is recorded as a deviation, and needs a reason before the job card can be
+        closed. Phase limits are clock hours from entering to leaving the phase; leave empty for no limit. A delivery after the promised time is always a deviation.
+      </p>
+      <div className="flex flex-wrap items-end gap-4">
+        <Field label="Tolerance (%)" className="basis-32">
+          <input
+            key={`tol-${serviceType.id}-${serviceType.deviation_tolerance_pct}`}
+            className={field}
+            type="number"
+            min={0}
+            max={100}
+            step={1}
+            defaultValue={serviceType.deviation_tolerance_pct}
+            disabled={busy}
+            onBlur={(e) => saveTolerance(e.target.value)}
+          />
+        </Field>
+        {serviceType.phases.map((phase) => {
+          const current = limits.find((l) => l.phase === phase)?.limit_hours ?? null;
+          return (
+            <Field key={phase} label={`${PHASE_LABEL[phase]} limit (h)`} className="basis-40">
+              <input
+                key={`${serviceType.id}-${phase}-${current}`}
+                className={field}
+                type="number"
+                min={0}
+                step={0.5}
+                defaultValue={current ?? ''}
+                placeholder="No limit"
+                disabled={busy}
+                onBlur={(e) => saveLimit(phase, e.target.value)}
+              />
+            </Field>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 

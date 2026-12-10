@@ -12,7 +12,7 @@ import {
   logMinutes,
   summarizeDurations,
 } from '../../src/lib/vehicleService/index.ts';
-import type { JobCard, Labour, Problem, Spare, StageLog, VehicleServiceAccess } from '../../src/lib/vehicleService/index.ts';
+import type { Deviation, JobCard, Labour, Problem, Spare, StageLog, VehicleServiceAccess } from '../../src/lib/vehicleService/index.ts';
 
 const log = (id: string, stage: string, tech: string | null, problem: string | null, start: string, end: string | null): StageLog => ({
   id,
@@ -135,6 +135,9 @@ describe('status rules', () => {
     expect(closeBlocker({ card: card('completed') }, accounts)).toBeNull();
     expect(closeBlocker({ card: card('open') }, accounts)).toMatch(/completed/);
     expect(closeBlocker({ card: card('completed') }, advisor)).toMatch(/Accounts/);
+    const dev = (reason_id: string | null) => ({ reason_id }) as Deviation;
+    expect(closeBlocker({ card: card('completed'), deviations: [dev('r'), dev(null), dev(null)] }, accounts)).toMatch(/2 without a reason/);
+    expect(closeBlocker({ card: card('completed'), deviations: [dev('r')] }, accounts)).toBeNull();
   });
 });
 
