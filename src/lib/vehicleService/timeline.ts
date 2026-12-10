@@ -3,9 +3,10 @@
  * phase, with the same tolerance the database uses to record deviations. Running stage logs and the
  * current phase count up to `now`, so the screen can show an overrun before it is recorded.
  */
+import { workingMinutes } from './calendar.ts';
 import { logMinutes } from './durations.ts';
 import { PHASE_LABEL } from './phase.ts';
-import type { Deviation, DeviationReason, DeviationRow, JobCardPhase, PhaseLimit, PhaseLogEntry, Problem, ServiceStage, StageLog } from './types.ts';
+import type { Deviation, DeviationReason, DeviationRow, JobCardPhase, PhaseLimit, PhaseLogEntry, Problem, ServiceStage, ShopCalendar, StageLog } from './types.ts';
 
 /** no_target: nothing to compare; on_plan: within the plan; in_tolerance: over plan but within the tolerance; over: a deviation. */
 export type TimeState = 'no_target' | 'on_plan' | 'in_tolerance' | 'over';
@@ -66,7 +67,8 @@ export interface PhaseTimeRow extends TimeRow {
 }
 
 /** Time per phase (all visits added up) against the service type's limit, in process order. */
-export function phaseTimes(log: PhaseLogEntry[], limits: PhaseLimit[], phases: JobCardPhase[], now: Date = new Date()): PhaseTimeRow[] {
+/** Phase time counts shop working hours when a calendar is given (KAN-100), as the database does. */
+export function phaseTimes(log: PhaseLogEntry[], limits: PhaseLimit[], phases: JobCardPhase[], now: Date = new Date(), calendar: ShopCalendar | null = null): PhaseTimeRow[] {
   const limit = new Map(limits.map((l) => [l.phase, l.limit_hours * 60]));
   return phases
     .map((phase) => {
@@ -75,7 +77,10 @@ export function phaseTimes(log: PhaseLogEntry[], limits: PhaseLimit[], phases: J
         phase,
         visits: visits.length,
         plannedMinutes: limit.get(phase) ?? null,
-        actualMinutes: visits.reduce((t, v) => t + logMinutes({ started_at: v.entered_at, ended_at: v.left_at }, now), 0),
+        actualMinutes: visits.reduce(
+          (t, v) => t + (calendar ? workingMinutes(calendar, v.entered_at, v.left_at ?? now) : logMinutes({ started_at: v.entered_at, ended_at: v.left_at }, now)),
+          0,
+        ),
         running: visits.some((v) => !v.left_at),
       };
     })

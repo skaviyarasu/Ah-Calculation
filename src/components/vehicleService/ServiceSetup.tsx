@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { ChecklistItem, DeviationReason, JobCardPhase, PhaseLimit, ProblemType, ServiceStage, ServiceType, Technician, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
-import { PHASES, PHASE_LABEL, formatMinutes } from '../../lib/vehicleService/index.ts';
+import type { BranchSummary, ChecklistItem, DeviationReason, JobCardPhase, PhaseLimit, ProblemType, ServiceStage, ServiceType, ShopCalendar, ShopHours, Technician, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
+import { PHASES, PHASE_LABEL, WEEKDAY_LABEL, formatMinutes, shortTime, weeklyMinutes } from '../../lib/vehicleService/index.ts';
 import { ErrorBox, Field, LinkButton, errorText, field } from './ui.tsx';
 
 export interface ServiceSetupProps {
@@ -23,6 +23,8 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
   const [allItems, setItems] = useState<ChecklistItem[]>([]);
   const [allLimits, setLimits] = useState<PhaseLimit[]>([]);
   const [reasons, setReasons] = useState<DeviationReason[]>([]);
+  const [calendars, setCalendars] = useState<ShopCalendar[]>([]);
+  const [branches, setBranches] = useState<BranchSummary[]>([]);
   const [newReason, setNewReason] = useState('');
   const [openType, setOpenType] = useState<string | null>(null);
   const [newType, setNewType] = useState({ name: '', hours: '' });
@@ -33,7 +35,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
 
   const load = useCallback(async () => {
     try {
-      const [st, s, t, pt, ci, pl, dr] = await Promise.all([
+      const [st, s, t, pt, ci, pl, dr, sc, br] = await Promise.all([
         api.listServiceTypes(true),
         api.listStages(true),
         api.listTechnicians(true),
@@ -41,6 +43,8 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
         api.listChecklistItems(true),
         api.listPhaseLimits(),
         api.listDeviationReasons(true),
+        api.listShopCalendars(),
+        api.listBranches(),
       ]);
       setServiceTypes(st);
       setTypeId((cur) => (cur && st.some((x) => x.id === cur) ? cur : (st.find((x) => x.active) ?? st[0])?.id ?? null));
@@ -50,6 +54,8 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
       setItems(ci);
       setLimits(pl);
       setReasons(dr);
+      setCalendars(sc);
+      setBranches(br);
     } catch (e) {
       setError(errorText(e));
     }
@@ -461,6 +467,8 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
         </div>
       </section>
 
+      <ShopCalendarSection calendars={calendars} branches={branches} busy={busy} run={run} api={api} onError={setError} />
+
       <section className="genie-card">
         <h3 className="genie-card-title">Deviation reasons</h3>
         <p className="text-xs text-genie-text-secondary">
@@ -510,6 +518,262 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
   );
 }
 
+const TIME_ZONES = ['Asia/Kolkata', 'Asia/Dubai', 'Asia/Singapore', 'Asia/Colombo', 'Asia/Kathmandu', 'Europe/London', 'UTC'];
+
+interface DayDraft {
+  open: boolean;
+  opens: string;
+  closes: string;
+  breakStart: string;
+  breakEnd: string;
+}
+
+const draftOf = (calendar: ShopCalendar): Record<number, DayDraft> =>
+  Object.fromEntries(
+    [1, 2, 3, 4, 5, 6, 7].map((d) => {
+      const h = calendar.hours.find((x) => x.weekday === d);
+      return [d, h ? { open: true, opens: shortTime(h.opens), closes: shortTime(h.closes), breakStart: shortTime(h.break_start), breakEnd: shortTime(h.break_end) } : { open: false, opens: '09:00', closes: '18:00', breakStart: '', breakEnd: '' }];
+    }),
+  );
+
+/** The hours to save, or a message saying what is wrong. Times 'HH:MM' compare as text. */
+function hoursFromDraft(draft: Record<number, DayDraft>): ShopHours[] | string {
+  const hours: ShopHours[] = [];
+  for (const d of [1, 2, 3, 4, 5, 6, 7]) {
+    const x = draft[d];
+    if (!x.open) continue;
+    const day = WEEKDAY_LABEL[d];
+    if (!x.opens || !x.closes || x.closes <= x.opens) return `${day}: closing time must be after opening time.`;
+    if (Boolean(x.breakStart) !== Boolean(x.breakEnd)) return `${day}: give both the start and the end of the break, or neither.`;
+    if (x.breakStart && (x.breakStart < x.opens || x.breakEnd <= x.breakStart || x.breakEnd > x.closes)) return `${day}: the break must lie within the opening hours.`;
+    hours.push({ weekday: d, opens: x.opens, closes: x.closes, break_start: x.breakStart || null, break_end: x.breakEnd || null });
+  }
+  return hours;
+}
+
+/** Shop calendar (KAN-100): opening hours, break and holidays; a default for all branches and optional branch calendars. */
+function ShopCalendarSection({
+  calendars,
+  branches,
+  busy,
+  run,
+  api,
+  onError,
+}: {
+  calendars: ShopCalendar[];
+  branches: BranchSummary[];
+  busy: boolean;
+  run: (action: () => Promise<unknown>) => Promise<boolean>;
+  api: VehicleServiceApi;
+  onError: (message: string) => void;
+}) {
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [newBranch, setNewBranch] = useState('');
+  const fallback = calendars.find((c) => c.branch_id === null) ?? calendars[0] ?? null;
+  const calendar = calendars.find((c) => c.id === chosen) ?? fallback;
+  const branchName = (id: string | null) => (id === null ? 'Default (all branches)' : branches.find((b) => b.id === id)?.name ?? 'Branch');
+  const withoutOwn = branches.filter((b) => !calendars.some((c) => c.branch_id === b.id));
+
+  if (!calendar) {
+    return (
+      <section className="genie-card">
+        <h3 className="genie-card-title">Shop calendar</h3>
+        <p className="text-sm text-genie-text-secondary">No shop calendar found. Apply the shop calendar database update first.</p>
+      </section>
+    );
+  }
+
+  return (
+    <section className="genie-card">
+      <h3 className="genie-card-title">Shop calendar</h3>
+      <p className="text-xs text-genie-text-secondary">
+        Working hours used for phase limits, the &quot;due within 4 hours&quot; warnings and customer measures. Nights, closed days, holidays and the break do not count.
+        Every branch uses the default unless it has its own calendar.
+      </p>
+      <div className="flex flex-wrap items-end gap-4">
+        <Field label="Calendar" className="basis-64">
+          <select className={field} value={calendar.id} onChange={(e) => setChosen(e.target.value)}>
+            {[...calendars]
+              .sort((a, b) => Number(a.branch_id !== null) - Number(b.branch_id !== null) || branchName(a.branch_id).localeCompare(branchName(b.branch_id)))
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {branchName(c.branch_id)}
+                </option>
+              ))}
+          </select>
+        </Field>
+        {calendar.branch_id !== null && (
+          <button
+            type="button"
+            className="genie-btn-secondary"
+            disabled={busy}
+            onClick={() => {
+              if (window.confirm(`Delete the calendar of ${branchName(calendar.branch_id)}? The branch then uses the default.`)) {
+                run(() => api.deleteShopCalendar(calendar.id)).then((ok) => ok && setChosen(null));
+              }
+            }}
+          >
+            Delete this branch calendar
+          </button>
+        )}
+        {withoutOwn.length > 0 && (
+          <>
+            <Field label="Give a branch its own calendar" className="basis-56">
+              <select className={field} value={newBranch} onChange={(e) => setNewBranch(e.target.value)}>
+                <option value="">Choose a branch…</option>
+                {withoutOwn.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <button
+              type="button"
+              className="genie-btn-secondary"
+              disabled={busy || !newBranch}
+              onClick={async () => {
+                if (await run(() => api.createBranchCalendar(newBranch))) setNewBranch('');
+              }}
+            >
+              Create (copy of default)
+            </button>
+          </>
+        )}
+      </div>
+      <CalendarEditor key={`${calendar.id}-${calendar.time_zone}-${JSON.stringify(calendar.hours)}`} calendar={calendar} busy={busy} run={run} api={api} onError={onError} />
+      <HolidayEditor calendar={calendar} busy={busy} run={run} api={api} />
+    </section>
+  );
+}
+
+function CalendarEditor({
+  calendar,
+  busy,
+  run,
+  api,
+  onError,
+}: {
+  calendar: ShopCalendar;
+  busy: boolean;
+  run: (action: () => Promise<unknown>) => Promise<boolean>;
+  api: VehicleServiceApi;
+  onError: (message: string) => void;
+}) {
+  const [draft, setDraft] = useState(() => draftOf(calendar));
+  const [timeZone, setTimeZone] = useState(calendar.time_zone);
+  const set = (d: number, changes: Partial<DayDraft>) => setDraft((cur) => ({ ...cur, [d]: { ...cur[d], ...changes } }));
+  const result = hoursFromDraft(draft);
+  const timeInput = (d: number, key: keyof Omit<DayDraft, 'open'>, label: string) => (
+    <input type="time" aria-label={`${WEEKDAY_LABEL[d]} ${label}`} className={`${field} w-28`} value={draft[d][key]} disabled={busy || !draft[d].open} onChange={(e) => set(d, { [key]: e.target.value })} />
+  );
+
+  return (
+    <>
+      <div className="w-full overflow-x-auto">
+        <table className="text-left text-sm">
+          <thead>
+            <tr className="text-genie-text-secondary">
+              {['Day', 'Open', 'Opens', 'Closes', 'Break from', 'Break to'].map((h) => (
+                <th key={h} className="py-1 pr-4 font-medium">
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {[1, 2, 3, 4, 5, 6, 7].map((d) => (
+              <tr key={d} className="border-t border-genie-border">
+                <td className="py-1 pr-4 text-genie-text">{WEEKDAY_LABEL[d]}</td>
+                <td className="py-1 pr-4">
+                  <input type="checkbox" aria-label={`${WEEKDAY_LABEL[d]} open`} checked={draft[d].open} disabled={busy} onChange={(e) => set(d, { open: e.target.checked })} />
+                </td>
+                <td className="py-1 pr-4">{timeInput(d, 'opens', 'opens')}</td>
+                <td className="py-1 pr-4">{timeInput(d, 'closes', 'closes')}</td>
+                <td className="py-1 pr-4">{timeInput(d, 'breakStart', 'break from')}</td>
+                <td className="py-1 pr-4">{timeInput(d, 'breakEnd', 'break to')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex flex-wrap items-end gap-4">
+        <Field label="Time zone" className="basis-56">
+          <input className={field} list="shop-time-zones" value={timeZone} disabled={busy} onChange={(e) => setTimeZone(e.target.value)} />
+          <datalist id="shop-time-zones">
+            {TIME_ZONES.map((z) => (
+              <option key={z} value={z} />
+            ))}
+          </datalist>
+        </Field>
+        <span className="text-sm text-genie-text-secondary">{typeof result === 'string' ? result : `${formatMinutes(weeklyMinutes(result))} working time a week`}</span>
+        <button
+          type="button"
+          className="genie-btn-primary"
+          disabled={busy}
+          onClick={() => {
+            if (typeof result === 'string') return onError(result);
+            if (!timeZone.trim()) return onError('Enter a time zone, e.g. Asia/Kolkata.');
+            run(() => api.saveShopCalendar(calendar.id, timeZone.trim(), result));
+          }}
+        >
+          Save hours
+        </button>
+      </div>
+    </>
+  );
+}
+
+function HolidayEditor({ calendar, busy, run, api }: { calendar: ShopCalendar; busy: boolean; run: (action: () => Promise<unknown>) => Promise<boolean>; api: VehicleServiceApi }) {
+  const [date, setDate] = useState('');
+  const [name, setName] = useState('');
+  return (
+    <>
+      <h4 className="font-semibold text-genie-text">Holidays</h4>
+      {calendar.holidays.length === 0 ? (
+        <p className="text-sm text-genie-text-secondary">No holidays entered.</p>
+      ) : (
+        <table className="text-left text-sm">
+          <tbody>
+            {calendar.holidays.map((h) => (
+              <tr key={h.holiday} className="border-t border-genie-border">
+                <td className="whitespace-nowrap py-1 pr-4 tabular-nums">{h.holiday}</td>
+                <td className="py-1 pr-4 text-genie-text">{h.name}</td>
+                <td className="py-1 text-right">
+                  <LinkButton danger disabled={busy} onClick={() => run(() => api.deleteShopHoliday(calendar.id, h.holiday))}>
+                    Remove
+                  </LinkButton>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <div className="flex flex-wrap items-end gap-4">
+        <Field label="Date" className="basis-40">
+          <input className={field} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        </Field>
+        <Field label="Name" className="basis-64">
+          <input className={field} value={name} placeholder="e.g. Pongal" onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <button
+          type="button"
+          className="genie-btn-primary"
+          disabled={busy || !date || !name.trim()}
+          onClick={async () => {
+            if (await run(() => api.addShopHoliday(calendar.id, date, name))) {
+              setDate('');
+              setName('');
+            }
+          }}
+        >
+          Add holiday
+        </button>
+      </div>
+    </>
+  );
+}
+
 /** Tolerance and phase limits of one service type; each field saves when it loses focus. */
 function TimelineTargets({
   serviceType,
@@ -543,7 +807,7 @@ function TimelineTargets({
       <h3 className="genie-card-title">Timeline targets · {serviceType.name}</h3>
       <p className="text-xs text-genie-text-secondary">
         A stage, problem or phase that runs over its target by more than the tolerance is recorded as a deviation, and needs a reason before the job card can be
-        closed. Phase limits are clock hours from entering to leaving the phase; leave empty for no limit. A delivery after the promised time is always a deviation.
+        closed. Phase limits are shop working hours (Shop calendar) from entering to leaving the phase; leave empty for no limit. A delivery after the promised time is always a deviation.
       </p>
       <div className="flex flex-wrap items-end gap-4">
         <Field label="Tolerance (%)" className="basis-32">

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   CheckResult,
+  ShopCalendar,
   ContactChannel,
   Deviation,
   DeviationReason,
@@ -60,6 +61,7 @@ import {
   CHANNEL_LABEL,
   CONTACT_TRIGGER_TEXT,
   contactPrompt,
+  calendarFor,
 } from '../../lib/vehicleService/index.ts';
 import { HistoryList, StickerButton, UnitEditor, VehicleEditor } from './register.tsx';
 import { DeliveryBadge, JobCardForm, jobCardInputError } from './JobCards.tsx';
@@ -86,6 +88,7 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
   const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
   const [phaseLimits, setPhaseLimits] = useState<PhaseLimit[]>([]);
   const [reasons, setReasons] = useState<DeviationReason[]>([]);
+  const [calendars, setCalendars] = useState<ShopCalendar[]>([]);
   /** null = the tab that fits the phase (Inspection while inspecting, else Stages). */
   const [chosenTab, setTab] = useState<Tab | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -103,8 +106,9 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
   useEffect(() => {
     reload();
     // Inactive stages/technicians are still needed to show old entries.
-    Promise.all([api.listStages(true), api.listTechnicians(true), api.listProblemTypes(true), api.listServiceTypes(true), api.listPhaseLimits(), api.listDeviationReasons(true)])
-      .then(([s, t, pt, st, pl, dr]) => {
+    Promise.all([api.listStages(true), api.listTechnicians(true), api.listProblemTypes(true), api.listServiceTypes(true), api.listPhaseLimits(), api.listDeviationReasons(true), api.listShopCalendars()])
+      .then(([s, t, pt, st, pl, dr, sc]) => {
+        setCalendars(sc);
         setStages(s);
         setTechnicians(t);
         setProblemTypes(pt);
@@ -152,6 +156,7 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
   }
 
   const { card } = bundle;
+  const calendar = calendarFor(calendars, card.branch_id);
   // Only the job card's service type's stages, problem types and technicians are offered
   // (plus technicians already on it, so their names still show in the pickers).
   const serviceType = serviceTypes.find((t) => t.id === card.service_type_id) ?? null;
@@ -253,7 +258,7 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
           </div>
         )}
         <AndonPanel bundle={bundle} access={access} reasons={reasons} busy={busy} run={run} api={api} problemName={problemName} now={now} />
-        <CustomerContactPanel bundle={bundle} access={access} busy={busy} run={run} api={api} now={now} />
+        <CustomerContactPanel bundle={bundle} access={access} busy={busy} run={run} api={api} now={now} calendar={calendar} />
         <div className="flex flex-wrap gap-2 border-b border-genie-border">
           {(
             [
@@ -299,6 +304,7 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
           stages={typeStages}
           phases={phases}
           limits={phaseLimits.filter((l) => l.service_type_id === card.service_type_id)}
+          calendar={calendar}
           tolerancePct={Number(serviceType?.deviation_tolerance_pct ?? 10)}
           reasons={reasons}
           canExplain={canExplainDeviations(card.status, access)}
@@ -1572,11 +1578,13 @@ function TimeTab({
   reasons,
   canExplain,
   lookups,
+  calendar,
 }: Omit<TabProps, 'editable'> & {
   now: Date;
   stages: ServiceStage[];
   phases: JobCardPhase[];
   limits: PhaseLimit[];
+  calendar: ShopCalendar | null;
   tolerancePct: number;
   reasons: DeviationReason[];
   canExplain: boolean;
@@ -1584,7 +1592,7 @@ function TimeTab({
 }) {
   const stageRows = stageTimes(bundle.stageLogs, stages, now);
   const problemRows = problemTimes(bundle.stageLogs, bundle.problems, now);
-  const phaseRows = phaseTimes(bundle.phaseLog, limits, phases, now);
+  const phaseRows = phaseTimes(bundle.phaseLog, limits, phases, now, calendar);
   const delivery = deliveryInfo(bundle.card, now);
   const unexplainedFirst = [...bundle.deviations].sort((a, b) => Number(a.reason_id !== null) - Number(b.reason_id !== null) || a.detected_at.localeCompare(b.detected_at));
   const tol = `Tolerance ${tolerancePct} %.`;
@@ -1635,7 +1643,7 @@ function TimeTab({
       />
       <PlanTable
         title="Phases"
-        note={`Clock time in each phase (all visits) against the phase limit (Service set-up). ${tol}`}
+        note={`${calendar ? 'Shop working time' : 'Clock time'} in each phase (all visits) against the phase limit (Service set-up). ${tol}`}
         head="Phase"
         rows={phaseRows.map((r) => (
           <tr key={r.phase} className="border-t border-genie-border">
@@ -1916,6 +1924,7 @@ function CustomerContactPanel({
   run,
   api,
   now,
+  calendar,
 }: {
   bundle: JobCardBundle;
   access: VehicleServiceAccess;
@@ -1923,6 +1932,7 @@ function CustomerContactPanel({
   run: (action: () => Promise<unknown>) => Promise<boolean>;
   api: VehicleServiceApi;
   now: Date;
+  calendar: ShopCalendar | null;
 }) {
   const [open, setOpen] = useState(false);
   const [channel, setChannel] = useState<ContactChannel>('phone');
@@ -1936,6 +1946,7 @@ function CustomerContactPanel({
     { lastRevisionAt: latest(bundle.revisions.map((r) => r.revised_at)), lastAndonAt: latest(bundle.andonCalls.map((c) => c.raised_at)) },
     bundle.contacts,
     now,
+    calendar,
   );
   const contacts = [...bundle.contacts].reverse();
   if (!prompt && !contacts.length && !canLog) return null;

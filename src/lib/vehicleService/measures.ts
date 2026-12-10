@@ -4,16 +4,20 @@
  *   work      = time any stage was running (overlapping stages counted once), within the lead time;
  *   waiting   = lead time − work;
  *   on time   = delivered by the ORIGINAL promise (headline) and by the latest promise.
- * Clock time; working hours wait for the shop calendar (KAN-92).
+ * Clock time, and also shop working hours when the card's calendar is given (KAN-100): working lead
+ * time, working waiting (working lead − work, never below 0) and time per phase.
  */
+import { workingMinutes } from './calendar.ts';
 import { PHASES } from './phase.ts';
-import type { CustomerContact, JobCard, JobCardPhase, PhaseLogEntry, StageLog } from './types.ts';
+import type { CustomerContact, JobCard, JobCardPhase, PhaseLogEntry, ShopCalendar, StageLog } from './types.ts';
 
 export interface DeliveredCard {
   card: JobCard;
   stageLogs: StageLog[];
   phaseLog: PhaseLogEntry[];
   contacts?: Pick<CustomerContact, 'contacted_at' | 'reached'>[];
+  /** The card's shop calendar; without one, working figures equal clock figures. */
+  calendar?: ShopCalendar | null;
 }
 
 export interface CardMeasure {
@@ -21,6 +25,9 @@ export interface CardMeasure {
   leadMinutes: number;
   workMinutes: number;
   waitingMinutes: number;
+  /** Lead time and waiting in shop working hours. */
+  workingLeadMinutes: number;
+  workingWaitingMinutes: number;
   /** Minutes delivered after the original / latest promise (negative = early); null = no promise. */
   vsOriginal: number | null;
   vsLatest: number | null;
@@ -33,6 +40,8 @@ export interface CardMeasure {
   /** For a slipped card: the customer was reached before the original promise passed (KAN-99). */
   informedInTime: boolean | null;
   phaseMinutes: Partial<Record<JobCardPhase, number>>;
+  /** Time per phase in shop working hours. */
+  workingPhaseMinutes: Partial<Record<JobCardPhase, number>>;
 }
 
 const ms = (iso: string) => Date.parse(iso);
@@ -58,7 +67,7 @@ export function unionMinutes(intervals: Array<[number, number]>, from: number, t
 }
 
 /** Measures for one delivered job card. Stage logs still running at delivery count up to delivery. */
-export function cardMeasure({ card, stageLogs, phaseLog, contacts = [] }: DeliveredCard): CardMeasure {
+export function cardMeasure({ card, stageLogs, phaseLog, contacts = [], calendar = null }: DeliveredCard): CardMeasure {
   const start = ms(card.received_at);
   const end = ms(card.delivered_at as string);
   const leadMinutes = Math.max(0, (end - start) / 60000);
@@ -66,10 +75,14 @@ export function cardMeasure({ card, stageLogs, phaseLog, contacts = [] }: Delive
   const vsOriginal = card.expected_delivery_at ? (end - ms(card.expected_delivery_at)) / 60000 : null;
   const latest = card.revised_delivery_at ?? card.expected_delivery_at;
   const vsLatest = latest ? (end - ms(latest)) / 60000 : null;
+  const workingLeadMinutes = calendar ? workingMinutes(calendar, start, end) : leadMinutes;
   const phaseMinutes: Partial<Record<JobCardPhase, number>> = {};
+  const workingPhaseMinutes: Partial<Record<JobCardPhase, number>> = {};
   for (const visit of phaseLog) {
-    const minutes = Math.max(0, (Math.min(visit.left_at ? ms(visit.left_at) : end, end) - ms(visit.entered_at)) / 60000);
+    const left = Math.min(visit.left_at ? ms(visit.left_at) : end, end);
+    const minutes = Math.max(0, (left - ms(visit.entered_at)) / 60000);
     phaseMinutes[visit.phase] = (phaseMinutes[visit.phase] ?? 0) + minutes;
+    workingPhaseMinutes[visit.phase] = (workingPhaseMinutes[visit.phase] ?? 0) + (calendar ? workingMinutes(calendar, ms(visit.entered_at), left) : minutes);
   }
   const moved = Boolean(card.revised_delivery_at && card.expected_delivery_at && ms(card.revised_delivery_at) > ms(card.expected_delivery_at));
   const slipped = vsOriginal !== null && (vsOriginal > 0 || moved);
@@ -79,6 +92,8 @@ export function cardMeasure({ card, stageLogs, phaseLog, contacts = [] }: Delive
     leadMinutes,
     workMinutes,
     waitingMinutes: leadMinutes - workMinutes,
+    workingLeadMinutes,
+    workingWaitingMinutes: Math.max(0, workingLeadMinutes - workMinutes),
     vsOriginal,
     vsLatest,
     onTimeOriginal: vsOriginal === null ? null : vsOriginal <= 0,
@@ -87,6 +102,7 @@ export function cardMeasure({ card, stageLogs, phaseLog, contacts = [] }: Delive
     slipped,
     informedInTime,
     phaseMinutes,
+    workingPhaseMinutes,
   };
 }
 
@@ -110,6 +126,13 @@ export interface MeasureSummary {
   avgWaitingMinutes: number | null;
   /** Average minutes per delivered card spent in each phase (cards that skipped a phase count 0). */
   avgPhaseMinutes: Record<JobCardPhase, number>;
+  /** The same figures in shop working hours. */
+  avgWorkingLeadMinutes: number | null;
+  medianWorkingLeadMinutes: number | null;
+  /** Work as a share of working lead time, 0–1 (capped at 1). */
+  workingWorkShare: number | null;
+  avgWorkingWaitingMinutes: number | null;
+  avgWorkingPhaseMinutes: Record<JobCardPhase, number>;
 }
 
 export function median(values: number[]): number | null {
@@ -127,7 +150,11 @@ export function summarizeMeasures(measures: CardMeasure[]): MeasureSummary {
   const latestPromised = measures.filter((m) => m.vsLatest !== null);
   const lead = measures.reduce((t, m) => t + m.leadMinutes, 0);
   const work = measures.reduce((t, m) => t + m.workMinutes, 0);
-  const avgPhaseMinutes = Object.fromEntries(PHASES.map((p) => [p, n ? measures.reduce((t, m) => t + (m.phaseMinutes[p] ?? 0), 0) / n : 0])) as Record<JobCardPhase, number>;
+  const workingLead = measures.reduce((t, m) => t + m.workingLeadMinutes, 0);
+  const workingWaiting = measures.reduce((t, m) => t + m.workingWaitingMinutes, 0);
+  const perPhase = (pick: (m: CardMeasure) => Partial<Record<JobCardPhase, number>>) =>
+    Object.fromEntries(PHASES.map((p) => [p, n ? measures.reduce((t, m) => t + (pick(m)[p] ?? 0), 0) / n : 0])) as Record<JobCardPhase, number>;
+  const avgPhaseMinutes = perPhase((m) => m.phaseMinutes);
   return {
     delivered: n,
     withPromise: promised.length,
@@ -142,6 +169,11 @@ export function summarizeMeasures(measures: CardMeasure[]): MeasureSummary {
     avgWorkMinutes: n ? work / n : null,
     avgWaitingMinutes: n ? (lead - work) / n : null,
     avgPhaseMinutes,
+    avgWorkingLeadMinutes: n ? workingLead / n : null,
+    medianWorkingLeadMinutes: median(measures.map((m) => m.workingLeadMinutes)),
+    workingWorkShare: workingLead ? Math.min(1, work / workingLead) : null,
+    avgWorkingWaitingMinutes: n ? workingWaiting / n : null,
+    avgWorkingPhaseMinutes: perPhase((m) => m.workingPhaseMinutes),
   };
 }
 

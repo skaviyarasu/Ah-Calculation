@@ -146,7 +146,7 @@ function MainApp() {
                 { id: "service-problem-solving", label: "Problem solving", description: "Five whys, root cause and countermeasures for deviations and andon calls" },
               ]
             : []),
-          ...(canManageServiceSetup ? [{ id: "service-setup", label: "Service set-up", description: "Service types, stages, problem types and technicians" }] : []),
+          ...(canManageServiceSetup ? [{ id: "service-setup", label: "Service set-up", description: "Service types, stages, problem types, technicians and shop calendar" }] : []),
         ],
       },
       {
