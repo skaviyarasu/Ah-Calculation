@@ -9,3 +9,4 @@ export * from './register.ts';
 export * from './timeline.ts';
 export * from './andon.ts';
 export * from './kaizen.ts';
+export * from './measures.ts';

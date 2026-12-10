@@ -13,6 +13,7 @@ import ServiceSetup from "./components/vehicleService/ServiceSetup";
 import DeviationsReport from "./components/vehicleService/DeviationsReport";
 import AndonBoard from "./components/vehicleService/AndonBoard";
 import ProblemSolving from "./components/vehicleService/ProblemSolving";
+import CustomerMeasures from "./components/vehicleService/CustomerMeasures";
 import { useRole } from "./hooks/useRole";
 import { useBranch } from "./hooks/useBranch";
 import { useCellGroupingAccess } from "./hooks/useCellGroupingAccess";
@@ -95,7 +96,7 @@ function MainApp() {
   // Redirect away from vehicle service views without access (vehicle_service permissions)
   useEffect(() => {
     if (serviceLoading) return;
-    if (((currentView === "job-cards" || currentView === "service-deviations" || currentView === "service-andon" || currentView === "service-problem-solving") && !canViewJobCards) || (currentView === "service-setup" && !canManageServiceSetup)) {
+    if (((currentView === "job-cards" || currentView === "service-deviations" || currentView === "service-andon" || currentView === "service-problem-solving" || currentView === "service-measures") && !canViewJobCards) || (currentView === "service-setup" && !canManageServiceSetup)) {
       setCurrentView("ah-balancer");
     }
   }, [currentView, canViewJobCards, canManageServiceSetup, serviceLoading]);
@@ -141,6 +142,7 @@ function MainApp() {
                 { id: "job-cards", label: "Job cards", description: "Stages, time taken, technicians, spares and labour" },
                 { id: "service-andon", label: "Andon board", description: "Live board of job cards in the shop: red abnormal, amber at risk, green on plan" },
                 { id: "service-deviations", label: "Deviations", description: "Job cards that ran over their planned time, with reasons" },
+                { id: "service-measures", label: "Customer measures", description: "On-time delivery, customer lead time, work vs waiting" },
                 { id: "service-problem-solving", label: "Problem solving", description: "Five whys, root cause and countermeasures for deviations and andon calls" },
               ]
             : []),
@@ -298,6 +300,7 @@ function MainApp() {
             {currentView === "service-andon" && canViewJobCards && <AndonBoard api={vehicleService} access={serviceAccess} />}
             {currentView === "service-deviations" && canViewJobCards && <DeviationsReport api={vehicleService} access={serviceAccess} />}
             {currentView === "service-problem-solving" && canViewJobCards && <ProblemSolving api={vehicleService} access={serviceAccess} />}
+            {currentView === "service-measures" && canViewJobCards && <CustomerMeasures api={vehicleService} />}
             {currentView === "service-setup" && canManageServiceSetup && (
               <ServiceSetup api={vehicleService} branchId={currentBranch?.id ?? null} />
             )}
