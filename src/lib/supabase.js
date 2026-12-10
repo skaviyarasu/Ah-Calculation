@@ -2944,5 +2944,41 @@ export const vehicleService = {
     vsCheck(deviations)
     vsCheck(calls)
     return { card, deviations: deviations.data || [], andonCalls: calls.data || [] }
+  },
+
+  // Customer measures (KAN-98)
+  async listDelivered({ from, to, serviceTypeId } = {}) {
+    let query = supabase
+      .from('vs_job_cards')
+      .select('id, job_card_no, service_type_id, status, customer_name, received_at, expected_delivery_at, revised_delivery_at, delivered_at')
+      .not('delivered_at', 'is', null)
+      .order('delivered_at', { ascending: false })
+      .limit(1000)
+    if (from) query = query.gte('delivered_at', from)
+    if (to) query = query.lte('delivered_at', `${to}T23:59:59.999Z`)
+    if (serviceTypeId) query = query.eq('service_type_id', serviceTypeId)
+    const { data: cards, error } = await query
+    if (error) throw error
+    if (!cards?.length) return []
+    // In chunks, to keep request URLs short.
+    const ids = cards.map((c) => c.id)
+    const logs = []
+    const phases = []
+    for (let i = 0; i < ids.length; i += 150) {
+      const chunk = ids.slice(i, i + 150)
+      const [l, p] = await Promise.all([
+        supabase.from('vs_job_card_stage_logs').select('job_card_id, started_at, ended_at').in('job_card_id', chunk),
+        supabase.from('vs_job_card_phase_log').select('job_card_id, phase, entered_at, left_at').in('job_card_id', chunk)
+      ])
+      vsCheck(l)
+      vsCheck(p)
+      logs.push(...(l.data || []))
+      phases.push(...(p.data || []))
+    }
+    return cards.map((card) => ({
+      card,
+      stageLogs: logs.filter((l) => l.job_card_id === card.id),
+      phaseLog: phases.filter((p) => p.job_card_id === card.id)
+    }))
   }
 }

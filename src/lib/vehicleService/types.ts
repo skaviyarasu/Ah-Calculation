@@ -469,6 +469,9 @@ export interface VehicleServiceApi {
   unlinkFromKaizen(linkId: string): Promise<void>;
   /** Deviations and andon calls of the job card with this number; null if there is none. */
   findJobCardIssues(jobCardNo: string): Promise<JobCardIssues | null>;
+
+  /** Job cards delivered in the period (by delivery date) with their stage logs and phase history (KAN-98). At most 1000. */
+  listDelivered(filters: Pick<DeviationFilters, 'from' | 'to' | 'serviceTypeId'>): Promise<Array<{ card: JobCard; stageLogs: StageLog[]; phaseLog: PhaseLogEntry[] }>>;
 }
 
 export interface VehicleServiceAccess {

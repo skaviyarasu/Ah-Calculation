@@ -1,0 +1,220 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import type { CardMeasure, ServiceType, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
+import { PHASES, PHASE_LABEL, cardMeasure, formatMinutes, formatShare, measuresByWeek, summarizeMeasures } from '../../lib/vehicleService/index.ts';
+import { ErrorBox, Field, errorText, field, formatDateTime } from './ui.tsx';
+
+export interface CustomerMeasuresProps {
+  api: VehicleServiceApi;
+}
+
+const isoDate = (d: Date) => d.toISOString().slice(0, 10);
+const optMinutes = (m: number | null) => (m === null ? '—' : formatMinutes(m));
+/** "2 h late" / "30 min early" / "on time". */
+const vsText = (m: number | null) => (m === null ? '—' : Math.abs(m) < 1 ? 'on time' : m > 0 ? `${formatMinutes(m)} late` : `${formatMinutes(-m)} early`);
+
+/**
+ * Customer measures (KAN-98, TPS): for job cards delivered in the period — on-time delivery against
+ * the original promise, customer lead time, and how much of it was work versus waiting.
+ */
+export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
+  const [from, setFrom] = useState(() => isoDate(new Date(Date.now() - 30 * 86400000)));
+  const [to, setTo] = useState(() => isoDate(new Date()));
+  const [serviceTypeId, setServiceTypeId] = useState('');
+  const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
+  const [measures, setMeasures] = useState<CardMeasure[]>([]);
+  const [truncated, setTruncated] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    api.listServiceTypes(true).then(setServiceTypes).catch((e) => setError(errorText(e)));
+  }, [api]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const rows = await api.listDelivered({ from: from || undefined, to: to || undefined, serviceTypeId: serviceTypeId || undefined });
+      setTruncated(rows.length >= 1000);
+      setMeasures(rows.map(cardMeasure));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [api, from, to, serviceTypeId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const summary = useMemo(() => summarizeMeasures(measures), [measures]);
+  const weeks = useMemo(() => measuresByWeek(measures), [measures]);
+  const typeName = (id: string) => serviceTypes.find((t) => t.id === id)?.name ?? '—';
+  const maxPhase = Math.max(1, ...PHASES.map((p) => summary.avgPhaseMinutes[p]));
+  const workPct = summary.workShare === null ? 0 : Math.round(summary.workShare * 100);
+
+  return (
+    <div className="flex flex-col gap-6">
+      <section className="genie-card">
+        <h3 className="genie-card-title">Customer measures</h3>
+        <p className="text-xs text-genie-text-secondary">
+          Job cards delivered in the period. Lead time runs from receiving the vehicle to handing it back; work is time any stage was running (overlapping stages
+          counted once); waiting is the rest. On time is measured against the promise first given to the customer. Clock hours.
+        </p>
+        <div className="flex flex-wrap items-end gap-4">
+          <Field label="Delivered from" className="basis-40">
+            <input className={field} type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+          </Field>
+          <Field label="To" className="basis-40">
+            <input className={field} type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+          </Field>
+          <Field label="Service type" className="basis-48">
+            <select className={field} value={serviceTypeId} onChange={(e) => setServiceTypeId(e.target.value)}>
+              <option value="">All</option>
+              {serviceTypes.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        {truncated && <p className="text-xs text-genie-warning-fg">Only the latest 1000 deliveries are included; shorten the period for exact figures.</p>}
+        <ErrorBox message={error} />
+      </section>
+
+      {summary.delivered === 0 ? (
+        <section className="genie-card">
+          <p className="text-sm text-genie-text-secondary">{loading ? 'Loading…' : 'No deliveries in this period.'}</p>
+        </section>
+      ) : (
+        <>
+          <section className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+            <Stat label="On time (original promise)" value={formatShare(summary.onTimeOriginal)} note={`of ${summary.withPromise} with a promise`} hero />
+            <Stat label="On time (latest promise)" value={formatShare(summary.onTimeLatest)} note="after any revisions" />
+            <Stat label="Promises moved later" value={formatShare(summary.moved)} note="revised to a later time" />
+            <Stat label="Median lead time" value={optMinutes(summary.medianLeadMinutes)} note={`average ${optMinutes(summary.avgLeadMinutes)}`} />
+            <Stat label="Work share of lead time" value={formatShare(summary.workShare)} note={`${optMinutes(summary.avgWorkMinutes)} work per vehicle`} />
+            <Stat label="Vehicles delivered" value={String(summary.delivered)} note={`${from || '…'} to ${to || '…'}`} />
+          </section>
+
+          <section className="genie-card">
+            <h4 className="font-semibold text-genie-text">Work and waiting, average per vehicle</h4>
+            <div
+              className="flex h-6 w-full overflow-hidden rounded-genie-md bg-genie-muted"
+              role="img"
+              aria-label={`Work ${optMinutes(summary.avgWorkMinutes)}, waiting ${optMinutes(summary.avgWaitingMinutes)}`}
+            >
+              <div className="h-full bg-genie-primary" style={{ width: `${workPct}%` }} title={`Work ${optMinutes(summary.avgWorkMinutes)}`} />
+            </div>
+            <div className="flex flex-wrap justify-between gap-2 text-sm text-genie-text">
+              <span>
+                <span className="mr-1 inline-block h-3 w-3 rounded-sm bg-genie-primary align-middle" />
+                Work {optMinutes(summary.avgWorkMinutes)} ({workPct}%)
+              </span>
+              <span>
+                <span className="mr-1 inline-block h-3 w-3 rounded-sm border border-genie-border bg-genie-muted align-middle" />
+                Waiting {optMinutes(summary.avgWaitingMinutes)} ({100 - workPct}%)
+              </span>
+            </div>
+            <p className="text-xs text-genie-text-secondary">Waiting covers everything that is not stage work: queues, approvals, spares, nights and closed hours.</p>
+          </section>
+
+          <section className="genie-card">
+            <h4 className="font-semibold text-genie-text">Average time per phase</h4>
+            <ul className="flex flex-col gap-2">
+              {PHASES.map((p) => (
+                <li key={p} className="grid grid-cols-[9rem_1fr_5rem] items-center gap-3 text-sm">
+                  <span className="text-genie-text">{PHASE_LABEL[p]}</span>
+                  <span className="h-3 w-full rounded-full bg-genie-muted">
+                    <span className="block h-3 rounded-full bg-genie-primary" style={{ width: `${(summary.avgPhaseMinutes[p] / maxPhase) * 100}%` }} />
+                  </span>
+                  <span className="text-right tabular-nums text-genie-text">{formatMinutes(summary.avgPhaseMinutes[p])}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-genie-text-secondary">From the phase history (recorded since time tracking started). Phases a card skipped count as zero.</p>
+          </section>
+
+          <section className="genie-card">
+            <h4 className="font-semibold text-genie-text">Week by week</h4>
+            <div className="w-full overflow-x-auto">
+              <table className="w-full max-w-3xl text-left text-sm">
+                <thead>
+                  <tr className="text-genie-text-secondary">
+                    {['Week of', 'Delivered', 'On time (original)', 'On time (latest)', 'Median lead time', 'Work share'].map((h, i) => (
+                      <th key={h} className={`py-1 pr-4 font-medium ${i ? 'text-right' : ''}`}>
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {weeks.map(({ week, summary: s }) => (
+                    <tr key={week} className="border-t border-genie-border">
+                      <td className="py-1 pr-4">{week}</td>
+                      <td className="py-1 pr-4 text-right tabular-nums">{s.delivered}</td>
+                      <td className="py-1 pr-4 text-right tabular-nums">{formatShare(s.onTimeOriginal)}</td>
+                      <td className="py-1 pr-4 text-right tabular-nums">{formatShare(s.onTimeLatest)}</td>
+                      <td className="py-1 pr-4 text-right tabular-nums">{optMinutes(s.medianLeadMinutes)}</td>
+                      <td className="py-1 pr-4 text-right tabular-nums">{formatShare(s.workShare)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="genie-card">
+            <h4 className="font-semibold text-genie-text">Job cards ({measures.length})</h4>
+            <div className="w-full overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="text-genie-text-secondary">
+                    {['Job card', 'Delivered', 'Lead time', 'Work', 'Waiting', 'vs original promise', 'vs latest promise'].map((h, i) => (
+                      <th key={h} className={`py-1 pr-4 font-medium ${i > 1 ? 'text-right' : ''}`}>
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {measures.map((m) => (
+                    <tr key={m.card.id} className="border-t border-genie-border align-top">
+                      <td className="py-1 pr-4">
+                        <span className="font-mono">{m.card.job_card_no}</span>
+                        <span className="block text-xs text-genie-text-secondary">
+                          {typeName(m.card.service_type_id)} · {m.card.customer_name}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap py-1 pr-4">{formatDateTime(m.card.delivered_at)}</td>
+                      <td className="py-1 pr-4 text-right tabular-nums">{formatMinutes(m.leadMinutes)}</td>
+                      <td className="py-1 pr-4 text-right tabular-nums">{formatMinutes(m.workMinutes)}</td>
+                      <td className="py-1 pr-4 text-right tabular-nums">{formatMinutes(m.waitingMinutes)}</td>
+                      <td className={`whitespace-nowrap py-1 pr-4 text-right ${m.onTimeOriginal === false ? 'text-genie-danger-fg' : ''}`}>{vsText(m.vsOriginal)}</td>
+                      <td className={`whitespace-nowrap py-1 pr-4 text-right ${m.onTimeLatest === false ? 'text-genie-danger-fg' : ''}`}>
+                        {vsText(m.vsLatest)}
+                        {m.moved && <span className="block text-xs text-genie-text-secondary">promise moved</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Stat({ label, value, note, hero }: { label: string; value: string; note?: string; hero?: boolean }) {
+  return (
+    <div className="genie-card gap-1">
+      <span className="text-xs text-genie-text-secondary">{label}</span>
+      <span className={`font-semibold tabular-nums text-genie-text ${hero ? 'text-5xl' : 'text-3xl'}`}>{value}</span>
+      {note && <span className="text-xs text-genie-text-secondary">{note}</span>}
+    </div>
+  );
+}
