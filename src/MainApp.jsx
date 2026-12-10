@@ -12,6 +12,7 @@ import JobCards from "./components/vehicleService/JobCards";
 import ServiceSetup from "./components/vehicleService/ServiceSetup";
 import DeviationsReport from "./components/vehicleService/DeviationsReport";
 import AndonBoard from "./components/vehicleService/AndonBoard";
+import ProblemSolving from "./components/vehicleService/ProblemSolving";
 import { useRole } from "./hooks/useRole";
 import { useBranch } from "./hooks/useBranch";
 import { useCellGroupingAccess } from "./hooks/useCellGroupingAccess";
@@ -94,7 +95,7 @@ function MainApp() {
   // Redirect away from vehicle service views without access (vehicle_service permissions)
   useEffect(() => {
     if (serviceLoading) return;
-    if (((currentView === "job-cards" || currentView === "service-deviations" || currentView === "service-andon") && !canViewJobCards) || (currentView === "service-setup" && !canManageServiceSetup)) {
+    if (((currentView === "job-cards" || currentView === "service-deviations" || currentView === "service-andon" || currentView === "service-problem-solving") && !canViewJobCards) || (currentView === "service-setup" && !canManageServiceSetup)) {
       setCurrentView("ah-balancer");
     }
   }, [currentView, canViewJobCards, canManageServiceSetup, serviceLoading]);
@@ -140,6 +141,7 @@ function MainApp() {
                 { id: "job-cards", label: "Job cards", description: "Stages, time taken, technicians, spares and labour" },
                 { id: "service-andon", label: "Andon board", description: "Live board of job cards in the shop: red abnormal, amber at risk, green on plan" },
                 { id: "service-deviations", label: "Deviations", description: "Job cards that ran over their planned time, with reasons" },
+                { id: "service-problem-solving", label: "Problem solving", description: "Five whys, root cause and countermeasures for deviations and andon calls" },
               ]
             : []),
           ...(canManageServiceSetup ? [{ id: "service-setup", label: "Service set-up", description: "Service types, stages, problem types and technicians" }] : []),
@@ -294,7 +296,8 @@ function MainApp() {
               <JobCards api={vehicleService} access={serviceAccess} branchId={currentBranch?.id ?? null} initialUnitTag={scannedUnitTag} />
             )}
             {currentView === "service-andon" && canViewJobCards && <AndonBoard api={vehicleService} access={serviceAccess} />}
-            {currentView === "service-deviations" && canViewJobCards && <DeviationsReport api={vehicleService} />}
+            {currentView === "service-deviations" && canViewJobCards && <DeviationsReport api={vehicleService} access={serviceAccess} />}
+            {currentView === "service-problem-solving" && canViewJobCards && <ProblemSolving api={vehicleService} access={serviceAccess} />}
             {currentView === "service-setup" && canManageServiceSetup && (
               <ServiceSetup api={vehicleService} branchId={currentBranch?.id ?? null} />
             )}
