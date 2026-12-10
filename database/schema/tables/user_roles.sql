@@ -1,3 +1,5 @@
+-- atlas:import role_catalog.sql
+
 -- create "user_roles" table
 CREATE TABLE "user_roles" (
   "id" uuid NOT NULL DEFAULT gen_random_uuid(),
@@ -9,6 +11,7 @@ CREATE TABLE "user_roles" (
   PRIMARY KEY ("id"),
   CONSTRAINT "user_roles_user_id_role_key" UNIQUE ("user_id", "role"),
   CONSTRAINT "user_roles_assigned_by_fkey" FOREIGN KEY ("assigned_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "user_roles_role_fkey" FOREIGN KEY ("role") REFERENCES "role_catalog" ("role") ON UPDATE CASCADE ON DELETE RESTRICT,
   CONSTRAINT "user_roles_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE CASCADE
 );
 -- create index "user_roles_role_idx" to table: "user_roles"

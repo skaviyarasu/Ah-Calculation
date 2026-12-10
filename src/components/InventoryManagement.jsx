@@ -4,6 +4,7 @@ import { inventory, auth, rbac } from '../lib/supabase';
 import { useRole } from '../hooks/useRole';
 import { useBranch } from '../hooks/useBranch';
 import Barcode from './Barcode';
+import { ITEM_UNITS, PAYMENT_METHODS, SUPPLIER_STATUSES } from '../constants/inventoryCodes';
 
 export default function InventoryManagement() {
   const [items, setItems] = useState([]);
@@ -111,6 +112,8 @@ const branchResolved = !branchLoading;
     state: '',
     postal_code: '',
     country: 'India',
+    status: 'active',
+    payment_method: '',
     notes: ''
   });
 
@@ -454,7 +457,7 @@ const branchResolved = !branchLoading;
   async function handleSupplierSubmit(e) {
     e.preventDefault()
     try {
-      await inventory.createSupplier(supplierForm)
+      await inventory.createSupplier({ ...supplierForm, payment_method: supplierForm.payment_method || null })
       setShowSupplierForm(false)
       setSupplierForm({
         name: '',
@@ -472,6 +475,8 @@ const branchResolved = !branchLoading;
         state: '',
         postal_code: '',
         country: 'India',
+        status: 'active',
+        payment_method: '',
         notes: ''
       })
       if (currentBranch?.id) {
@@ -1497,14 +1502,17 @@ const branchResolved = !branchLoading;
                         </div>
                         <div>
                           <label className="block text-sm font-medium text-gray-700 mb-1">Unit *</label>
-                          <input
-                            type="text"
+                          <select
                             name="unit"
                             value={itemForm.unit}
                             onChange={handleItemFormChange}
                             required
-                            className={baseInputClass}
-                          />
+                            className="w-full p-2 border border-gray-300 rounded-md"
+                          >
+                            {ITEM_UNITS.map(u => (
+                              <option key={u.value} value={u.value}>{u.label}</option>
+                            ))}
+                          </select>
                         </div>
                         <div>
                           <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
@@ -1993,6 +2001,35 @@ const branchResolved = !branchLoading;
                           onChange={handleSupplierFormChange}
                           className={baseInputClass}
                         />
+                      </div>
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
+                          <select
+                            name="status"
+                            value={supplierForm.status}
+                            onChange={handleSupplierFormChange}
+                            className="w-full p-2 border border-gray-300 rounded-md"
+                          >
+                            {SUPPLIER_STATUSES.map(s => (
+                              <option key={s.value} value={s.value}>{s.label}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">Payment method</label>
+                          <select
+                            name="payment_method"
+                            value={supplierForm.payment_method}
+                            onChange={handleSupplierFormChange}
+                            className="w-full p-2 border border-gray-300 rounded-md"
+                          >
+                            <option value="">Not set</option>
+                            {PAYMENT_METHODS.map(m => (
+                              <option key={m.value} value={m.value}>{m.label}</option>
+                            ))}
+                          </select>
+                        </div>
                       </div>
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
