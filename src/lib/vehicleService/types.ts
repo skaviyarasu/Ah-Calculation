@@ -155,6 +155,8 @@ export interface DeviationRow extends Deviation {
   service_type_id: string | null;
   stage_name: string | null;
   problem_description: string | null;
+  /** Problem-solving records this deviation is linked to (KAN-97). */
+  kaizen_ids: string[];
 }
 
 /** A call for help on a job card (TPS andon). Open until resolved. */
@@ -185,6 +187,57 @@ export interface BoardItem {
   phaseEntry: PhaseLogEntry | null;
   unexplainedDeviations: number;
   openCalls: AndonCall[];
+}
+
+/** A countermeasure against a root cause: owner and due date, then done, then checked for effect. */
+export interface Countermeasure {
+  id: string;
+  kaizen_id: string;
+  action: string;
+  owner: string;
+  due_date: string;
+  done_at: string | null;
+  done_note: string | null;
+  /** When to check whether it worked. */
+  check_on: string | null;
+  checked_at: string | null;
+  effective: boolean | null;
+  check_note: string | null;
+}
+
+/** A problem-solving record (TPS kaizen): problem, five whys, root cause, countermeasures. */
+export interface Kaizen {
+  id: string;
+  kaizen_no: number;
+  title: string;
+  problem_statement: string | null;
+  service_type_id: string | null;
+  whys: string[];
+  root_cause: string | null;
+  created_at: string;
+  updated_at: string;
+  closed_at: string | null;
+  close_note: string | null;
+  countermeasures: Countermeasure[];
+  /** Number of linked deviations and andon calls. */
+  linkCount: number;
+}
+
+/** A deviation or andon call linked to a record, with its job card. */
+export interface KaizenLink {
+  id: string;
+  deviation: (Deviation & { job_card_no: string | null; customer_name: string | null }) | null;
+  andonCall: (AndonCall & { job_card_no: string | null; customer_name: string | null }) | null;
+}
+
+export type KaizenDraft = Partial<Pick<Kaizen, 'title' | 'problem_statement' | 'service_type_id' | 'whys' | 'root_cause'>> & { id?: string };
+export type CountermeasureDraft = Partial<Omit<Countermeasure, 'kaizen_id'>> & { kaizen_id: string };
+
+/** A job card's deviations and andon calls, for linking to a record. */
+export interface JobCardIssues {
+  card: Pick<JobCard, 'id' | 'job_card_no' | 'customer_name'>;
+  deviations: Deviation[];
+  andonCalls: AndonCall[];
 }
 
 export interface DeviationFilters {
@@ -402,6 +455,20 @@ export interface VehicleServiceApi {
   acknowledgeAndon(id: string): Promise<void>;
   resolveAndon(id: string, resolution: string): Promise<void>;
   listAndonCalls(filters: Pick<DeviationFilters, 'from' | 'to' | 'serviceTypeId'>): Promise<AndonCallRow[]>;
+
+  // Problem solving (KAN-97)
+  listKaizens(): Promise<Kaizen[]>;
+  getKaizen(id: string): Promise<{ kaizen: Kaizen; links: KaizenLink[] }>;
+  /** Creates or updates a record; returns its id. */
+  saveKaizen(draft: KaizenDraft): Promise<string>;
+  /** Closes (with a note) or reopens (closeNote undefined) a record. */
+  setKaizenClosed(id: string, closed: boolean, closeNote?: string | null): Promise<void>;
+  saveCountermeasure(draft: CountermeasureDraft): Promise<void>;
+  deleteCountermeasure(id: string): Promise<void>;
+  linkToKaizen(kaizenId: string, items: { deviationIds?: string[]; andonCallIds?: string[] }): Promise<void>;
+  unlinkFromKaizen(linkId: string): Promise<void>;
+  /** Deviations and andon calls of the job card with this number; null if there is none. */
+  findJobCardIssues(jobCardNo: string): Promise<JobCardIssues | null>;
 }
 
 export interface VehicleServiceAccess {

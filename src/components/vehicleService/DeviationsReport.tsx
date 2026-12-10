@@ -1,19 +1,27 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { AndonCallRow, DeviationFilters, DeviationKind, DeviationReason, DeviationRow, ServiceType, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
-import { DEVIATION_KIND_LABEL, PHASE_LABEL, andonStats, countByReason, formatMinutes } from '../../lib/vehicleService/index.ts';
+import type { AndonCallRow, Kaizen, VehicleServiceAccess, DeviationFilters, DeviationKind, DeviationReason, DeviationRow, ServiceType, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
+import { DEVIATION_KIND_LABEL, PHASE_LABEL, andonStats, countByReason, formatMinutes, kaizenRef } from '../../lib/vehicleService/index.ts';
 import { ErrorBox, Field, field, formatDateTime } from './ui.tsx';
 
 export interface DeviationsReportProps {
   api: VehicleServiceApi;
+  /** Service advisor / Accounts may link deviations to problem-solving records (KAN-97). */
+  access?: VehicleServiceAccess;
 }
 
 const isoDate = (d: Date) => d.toISOString().slice(0, 10);
 
 /** Times job cards went past their plan (KAN-95): filter by date, service type, kind and reason; counts per reason. */
-export default function DeviationsReport({ api }: DeviationsReportProps) {
+export default function DeviationsReport({ api, access }: DeviationsReportProps) {
   const [filters, setFilters] = useState<DeviationFilters>(() => ({ from: isoDate(new Date(Date.now() - 30 * 86400000)), to: isoDate(new Date()), kind: '' }));
   const [rows, setRows] = useState<DeviationRow[]>([]);
   const [calls, setCalls] = useState<AndonCallRow[]>([]);
+  const [kaizens, setKaizens] = useState<Kaizen[]>([]);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [target, setTarget] = useState('');
+  const [newTitle, setNewTitle] = useState('');
+  const [linkMessage, setLinkMessage] = useState<string | null>(null);
+  const canLink = !!access && (access.canManageJobCards || access.canRecordCharges);
   const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
   const [reasons, setReasons] = useState<DeviationReason[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -32,12 +40,15 @@ export default function DeviationsReport({ api }: DeviationsReportProps) {
     setLoading(true);
     setError(null);
     try {
-      const [deviations, andon] = await Promise.all([
+      const [deviations, andon, ks] = await Promise.all([
         api.listDeviations(filters),
         api.listAndonCalls({ from: filters.from, to: filters.to, serviceTypeId: filters.serviceTypeId }),
+        api.listKaizens(),
       ]);
       setRows(deviations);
       setCalls(andon);
+      setKaizens(ks);
+      setPicked(new Set());
     } catch (e) {
       setError(e instanceof Error ? e.message : String((e as { message?: unknown })?.message ?? e));
     } finally {
@@ -55,6 +66,33 @@ export default function DeviationsReport({ api }: DeviationsReportProps) {
   const counts = countByReason(rows, reasons);
   const andon = andonStats(calls, reasons);
   const optMinutes = (m: number | null) => (m === null ? '—' : formatMinutes(m));
+  const analysed = (reasonId: string | null) => rows.filter((r) => r.reason_id === reasonId && r.kaizen_ids.length > 0).length;
+  const kaizenLabel = (id: string) => {
+    const k = kaizens.find((x) => x.id === id);
+    return k ? kaizenRef(k) : '';
+  };
+  const openKaizens = kaizens.filter((k) => !k.closed_at);
+  const togglePick = (id: string) =>
+    setPicked((p) => {
+      const n = new Set(p);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const linkPicked = async () => {
+    setError(null);
+    try {
+      const id = target === 'new' ? await api.saveKaizen({ title: newTitle.trim() }) : target;
+      await api.linkToKaizen(id, { deviationIds: [...picked] });
+      const ref = target === 'new' ? 'a new record' : kaizenLabel(id);
+      setLinkMessage(`Linked ${picked.size} deviation${picked.size === 1 ? '' : 's'} to ${ref}. Open Service → Problem solving to work on it.`);
+      setTarget('');
+      setNewTitle('');
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String((e as { message?: unknown })?.message ?? e));
+    }
+  };
   const subject = (r: DeviationRow) =>
     r.kind === 'stage'
       ? [r.stage_name, r.problem_description].filter(Boolean).join(' · ')
@@ -124,7 +162,8 @@ export default function DeviationsReport({ api }: DeviationsReportProps) {
               <tr className="text-genie-text-secondary">
                 <th className="py-1 pr-4 font-medium">Reason</th>
                 <th className="py-1 pr-4 text-right font-medium">Deviations</th>
-                <th className="py-1 text-right font-medium">Time over plan</th>
+                <th className="py-1 pr-4 text-right font-medium">Time over plan</th>
+                <th className="py-1 text-right font-medium">In problem solving</th>
               </tr>
             </thead>
             <tbody>
@@ -132,7 +171,10 @@ export default function DeviationsReport({ api }: DeviationsReportProps) {
                 <tr key={c.reasonId ?? 'none'} className="border-t border-genie-border">
                   <td className={`py-1 pr-4 ${c.reasonId === null ? 'text-genie-warning-fg' : ''}`}>{c.name}</td>
                   <td className="py-1 pr-4 text-right tabular-nums">{c.count}</td>
-                  <td className="py-1 text-right tabular-nums">{formatMinutes(c.overMinutes)}</td>
+                  <td className="py-1 pr-4 text-right tabular-nums">{formatMinutes(c.overMinutes)}</td>
+                  <td className="py-1 text-right tabular-nums">
+                    {analysed(c.reasonId)} of {c.count}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -177,11 +219,37 @@ export default function DeviationsReport({ api }: DeviationsReportProps) {
         <h3 className="genie-card-title">
           All deviations <span className="text-sm font-normal text-genie-text-secondary">({rows.length}{rows.length === 1000 ? ', first 1000' : ''})</span>
         </h3>
+        {canLink && rows.length > 0 && (
+          <div className="flex flex-wrap items-end gap-3 rounded-genie-md bg-genie-muted px-3 py-2">
+            <span className="self-center text-sm text-genie-text">{picked.size ? `${picked.size} selected` : 'Tick deviations to link them to a problem-solving record'}</span>
+            <Field label="Link to" className="basis-64">
+              <select className={field} value={target} onChange={(e) => setTarget(e.target.value)}>
+                <option value="">Pick…</option>
+                <option value="new">New record…</option>
+                {openKaizens.map((k) => (
+                  <option key={k.id} value={k.id}>
+                    {kaizenRef(k)} · {k.title}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {target === 'new' && (
+              <Field label="Problem" className="min-w-56 flex-1">
+                <input className={field} value={newTitle} onChange={(e) => setNewTitle(e.target.value)} />
+              </Field>
+            )}
+            <button type="button" className="genie-btn-primary" disabled={!picked.size || !target || (target === 'new' && !newTitle.trim())} onClick={linkPicked}>
+              Link
+            </button>
+          </div>
+        )}
+        {linkMessage && <p className="text-sm text-genie-success-fg">{linkMessage}</p>}
         {rows.length > 0 && (
           <div className="w-full overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="text-genie-text-secondary">
+                  {canLink && <th className="py-1 pr-2" />}
                   <th className="py-1 pr-4 font-medium">Found</th>
                   <th className="py-1 pr-4 font-medium">Job card</th>
                   <th className="py-1 pr-4 font-medium">Kind</th>
@@ -189,12 +257,18 @@ export default function DeviationsReport({ api }: DeviationsReportProps) {
                   <th className="py-1 pr-4 text-right font-medium">Planned</th>
                   <th className="py-1 pr-4 text-right font-medium">Actual</th>
                   <th className="py-1 pr-4 text-right font-medium">Over</th>
-                  <th className="py-1 font-medium">Reason</th>
+                  <th className="py-1 pr-4 font-medium">Reason</th>
+                  <th className="py-1 font-medium">Problem solving</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id} className="border-t border-genie-border align-top">
+                    {canLink && (
+                      <td className="py-1 pr-2">
+                        <input type="checkbox" aria-label="Select" checked={picked.has(r.id)} onChange={() => togglePick(r.id)} />
+                      </td>
+                    )}
                     <td className="whitespace-nowrap py-1 pr-4">{formatDateTime(r.detected_at)}</td>
                     <td className="py-1 pr-4">
                       <span className="font-mono">{r.job_card_no ?? '—'}</span>
@@ -207,7 +281,7 @@ export default function DeviationsReport({ api }: DeviationsReportProps) {
                     <td className="py-1 pr-4 text-right tabular-nums">{formatMinutes(Number(r.planned_minutes))}</td>
                     <td className="py-1 pr-4 text-right tabular-nums">{formatMinutes(Number(r.actual_minutes))}</td>
                     <td className="py-1 pr-4 text-right tabular-nums text-genie-danger-fg">+{formatMinutes(Number(r.over_minutes))}</td>
-                    <td className="py-1">
+                    <td className="py-1 pr-4">
                       {r.reason_id === null ? (
                         <span className="text-genie-warning-fg">No reason yet</span>
                       ) : (
@@ -217,6 +291,7 @@ export default function DeviationsReport({ api }: DeviationsReportProps) {
                         </>
                       )}
                     </td>
+                    <td className="whitespace-nowrap py-1 font-mono text-xs">{r.kaizen_ids.map(kaizenLabel).filter(Boolean).join(', ') || <span className="font-sans text-genie-text-secondary">—</span>}</td>
                   </tr>
                 ))}
               </tbody>

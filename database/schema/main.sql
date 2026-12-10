@@ -185,6 +185,15 @@
 -- atlas:import policies/job_cards_created_by_advisors.sql
 -- atlas:import policies/job_cards_readable.sql
 -- atlas:import policies/open_job_cards_edited_by_advisors.sql
+-- atlas:import tables/vs_kaizens.sql
+-- atlas:import tables/vs_kaizen_countermeasures.sql
+-- atlas:import policies/kaizen_countermeasures_managed.sql
+-- atlas:import policies/kaizen_countermeasures_readable.sql
+-- atlas:import tables/vs_kaizen_links.sql
+-- atlas:import policies/kaizen_links_managed.sql
+-- atlas:import policies/kaizen_links_readable.sql
+-- atlas:import policies/kaizens_managed.sql
+-- atlas:import policies/kaizens_readable.sql
 -- atlas:import tables/vs_phase_limits.sql
 -- atlas:import policies/phase_limits_managed.sql
 -- atlas:import policies/phase_limits_readable.sql
@@ -269,6 +278,10 @@
 -- atlas:import functions/vs_fit_phase.sql
 -- atlas:import functions/vs_job_cards_before_update.sql
 -- atlas:import triggers/vs_job_cards_vs_job_cards_before_update.sql
+-- atlas:import functions/vs_kaizen_countermeasures_before_write.sql
+-- atlas:import triggers/vs_kaizen_countermeasures_vs_kaizen_countermeasures_before_write.sql
+-- atlas:import functions/vs_kaizens_before_update.sql
+-- atlas:import triggers/vs_kaizens_vs_kaizens_before_update.sql
 -- atlas:import functions/vs_service_types_before_write.sql
 -- atlas:import triggers/vs_service_types_vs_service_types_before_write.sql
 -- atlas:import functions/vs_service_types_after_update.sql

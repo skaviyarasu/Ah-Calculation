@@ -2395,6 +2395,13 @@ const vsCheck = ({ error }) => {
 // Job cards with their vehicle and unit (vs_vehicles / vs_units, KAN-85).
 const VS_CARD_SELECT = '*, vehicle:vs_vehicles!vs_job_cards_vehicle_id_fkey(*), unit:vs_units!vs_job_cards_unit_id_fkey(*)'
 
+/** vs_kaizens row with embedded countermeasures and link ids -> Kaizen. */
+const kaizenFromRow = ({ vs_kaizen_countermeasures: cms, vs_kaizen_links: links, ...k }) => ({
+  ...k,
+  countermeasures: (cms || []).slice().sort((a, b) => a.due_date.localeCompare(b.due_date) || a.created_at.localeCompare(b.created_at)),
+  linkCount: (links || []).length
+})
+
 export const vehicleService = {
   /** Which vehicle service actions the signed-in user may take (checks all their roles). */
   async getAccess() {
@@ -2770,7 +2777,7 @@ export const vehicleService = {
   async listDeviations({ from, to, serviceTypeId, kind, reasonId } = {}) {
     let query = supabase
       .from('vs_job_card_deviations')
-      .select('*, vs_job_cards!inner(job_card_no, customer_name, service_type_id), vs_stages(name), vs_job_card_problems(description)')
+      .select('*, vs_job_cards!inner(job_card_no, customer_name, service_type_id), vs_stages(name), vs_job_card_problems(description), vs_kaizen_links(kaizen_id)')
       .order('detected_at', { ascending: false })
       .limit(1000)
     if (from) query = query.gte('detected_at', from)
@@ -2781,13 +2788,14 @@ export const vehicleService = {
     else if (reasonId) query = query.eq('reason_id', reasonId)
     const { data, error } = await query
     if (error) throw error
-    return (data || []).map(({ vs_job_cards: card, vs_stages: stage, vs_job_card_problems: problem, ...d }) => ({
+    return (data || []).map(({ vs_job_cards: card, vs_stages: stage, vs_job_card_problems: problem, vs_kaizen_links: links, ...d }) => ({
       ...d,
       job_card_no: card?.job_card_no ?? null,
       customer_name: card?.customer_name ?? null,
       service_type_id: card?.service_type_id ?? null,
       stage_name: stage?.name ?? null,
-      problem_description: problem?.description ?? null
+      problem_description: problem?.description ?? null,
+      kaizen_ids: (links || []).map((l) => l.kaizen_id)
     }))
   },
 
@@ -2846,5 +2854,95 @@ export const vehicleService = {
     const { data, error } = await query
     if (error) throw error
     return (data || []).map(({ vs_job_cards: card, ...c }) => ({ ...c, job_card_no: card?.job_card_no ?? null, service_type_id: card?.service_type_id ?? null }))
+  },
+
+  // Problem solving (KAN-97)
+  async listKaizens() {
+    const { data, error } = await supabase
+      .from('vs_kaizens')
+      .select('*, vs_kaizen_countermeasures(*), vs_kaizen_links(id)')
+      .order('kaizen_no', { ascending: false })
+      .limit(500)
+    if (error) throw error
+    return (data || []).map(kaizenFromRow)
+  },
+
+  async getKaizen(id) {
+    const [kaizen, links] = await Promise.all([
+      supabase.from('vs_kaizens').select('*, vs_kaizen_countermeasures(*), vs_kaizen_links(id)').eq('id', id).single(),
+      supabase
+        .from('vs_kaizen_links')
+        .select('id, vs_job_card_deviations(*, vs_job_cards(job_card_no, customer_name)), vs_andon_calls(*, vs_job_cards(job_card_no, customer_name))')
+        .eq('kaizen_id', id)
+        .order('created_at')
+    ])
+    vsCheck(kaizen)
+    vsCheck(links)
+    const flat = (row) => {
+      if (!row) return null
+      const { vs_job_cards: card, ...rest } = row
+      return { ...rest, job_card_no: card?.job_card_no ?? null, customer_name: card?.customer_name ?? null }
+    }
+    return {
+      kaizen: kaizenFromRow(kaizen.data),
+      links: (links.data || []).map((l) => ({ id: l.id, deviation: flat(l.vs_job_card_deviations), andonCall: flat(l.vs_andon_calls) }))
+    }
+  },
+
+  async saveKaizen({ id, ...fields }) {
+    if (fields.whys) fields.whys = fields.whys.map((w) => w.trim()).filter(Boolean)
+    if (id) {
+      vsCheck(await supabase.from('vs_kaizens').update(fields).eq('id', id))
+      return id
+    }
+    const { data, error } = await supabase.from('vs_kaizens').insert(fields).select('id').single()
+    if (error) throw error
+    return data.id
+  },
+
+  async setKaizenClosed(id, closed, closeNote = null) {
+    const changes = closed ? { closed_at: new Date().toISOString(), close_note: closeNote } : { closed_at: null }
+    vsCheck(await supabase.from('vs_kaizens').update(changes).eq('id', id))
+  },
+
+  async saveCountermeasure({ id, ...fields }) {
+    if (id) vsCheck(await supabase.from('vs_kaizen_countermeasures').update(fields).eq('id', id))
+    else vsCheck(await supabase.from('vs_kaizen_countermeasures').insert(fields))
+  },
+
+  async deleteCountermeasure(id) {
+    vsCheck(await supabase.from('vs_kaizen_countermeasures').delete().eq('id', id))
+  },
+
+  async linkToKaizen(kaizenId, { deviationIds = [], andonCallIds = [] } = {}) {
+    const { data, error } = await supabase.from('vs_kaizen_links').select('deviation_id, andon_call_id').eq('kaizen_id', kaizenId)
+    if (error) throw error
+    const have = new Set((data || []).flatMap((l) => [l.deviation_id, l.andon_call_id]).filter(Boolean))
+    const rows = [
+      ...deviationIds.filter((d) => !have.has(d)).map((d) => ({ kaizen_id: kaizenId, deviation_id: d })),
+      ...andonCallIds.filter((a) => !have.has(a)).map((a) => ({ kaizen_id: kaizenId, andon_call_id: a }))
+    ]
+    if (rows.length) vsCheck(await supabase.from('vs_kaizen_links').insert(rows))
+  },
+
+  async unlinkFromKaizen(linkId) {
+    vsCheck(await supabase.from('vs_kaizen_links').delete().eq('id', linkId))
+  },
+
+  async findJobCardIssues(jobCardNo) {
+    const { data: card, error } = await supabase
+      .from('vs_job_cards')
+      .select('id, job_card_no, customer_name')
+      .ilike('job_card_no', jobCardNo.trim())
+      .maybeSingle()
+    if (error) throw error
+    if (!card) return null
+    const [deviations, calls] = await Promise.all([
+      supabase.from('vs_job_card_deviations').select('*').eq('job_card_id', card.id).order('detected_at'),
+      supabase.from('vs_andon_calls').select('*').eq('job_card_id', card.id).order('raised_at')
+    ])
+    vsCheck(deviations)
+    vsCheck(calls)
+    return { card, deviations: deviations.data || [], andonCalls: calls.data || [] }
   }
 }
