@@ -110,6 +110,35 @@ export interface PhaseLimit {
   limit_hours: number;
 }
 
+/** Opening hours of one ISO weekday (1 = Monday … 7 = Sunday); times as 'HH:MM[:SS]'. No row = closed. */
+export interface ShopHours {
+  weekday: number;
+  opens: string;
+  closes: string;
+  break_start: string | null;
+  break_end: string | null;
+}
+
+export interface ShopHoliday {
+  /** YYYY-MM-DD */
+  holiday: string;
+  name: string;
+}
+
+/** A shop calendar (KAN-100); branch_id null = the default for all branches. */
+export interface ShopCalendar {
+  id: string;
+  branch_id: string | null;
+  time_zone: string;
+  hours: ShopHours[];
+  holidays: ShopHoliday[];
+}
+
+export interface BranchSummary {
+  id: string;
+  name: string;
+}
+
 /** When an open job card entered and left a phase (written by the database). */
 export interface PhaseLogEntry {
   id: string;
@@ -461,6 +490,17 @@ export interface VehicleServiceApi {
   listPhaseLimits(): Promise<PhaseLimit[]>;
   /** null removes the limit. */
   savePhaseLimit(serviceTypeId: string, phase: JobCardPhase, limitHours: number | null): Promise<void>;
+  /** Shop calendars with their hours and holidays (KAN-100). */
+  listShopCalendars(): Promise<ShopCalendar[]>;
+  /** Replaces a calendar's weekly hours (weekdays not listed are closed) and sets its time zone. */
+  saveShopCalendar(calendarId: string, timeZone: string, hours: ShopHours[]): Promise<void>;
+  /** A branch's own calendar, copied from the default. */
+  createBranchCalendar(branchId: string): Promise<void>;
+  /** Deletes a branch calendar (the branch then uses the default). */
+  deleteShopCalendar(calendarId: string): Promise<void>;
+  addShopHoliday(calendarId: string, holiday: string, name: string): Promise<void>;
+  deleteShopHoliday(calendarId: string, holiday: string): Promise<void>;
+  listBranches(): Promise<BranchSummary[]>;
   listDeviationReasons(includeInactive?: boolean): Promise<DeviationReason[]>;
   saveDeviationReason(reason: Partial<DeviationReason> & { name: string }): Promise<void>;
   explainDeviation(id: string, reasonId: string, note: string): Promise<void>;

@@ -2757,6 +2757,71 @@ export const vehicleService = {
       : await supabase.from('vs_phase_limits').upsert([{ service_type_id: serviceTypeId, phase, limit_hours: limitHours }]))
   },
 
+  async listShopCalendars() {
+    const [c, h, x] = await Promise.all([
+      supabase.from('vs_shop_calendars').select('id, branch_id, time_zone'),
+      supabase.from('vs_shop_hours').select('calendar_id, weekday, opens, closes, break_start, break_end').order('weekday'),
+      supabase.from('vs_shop_holidays').select('calendar_id, holiday, name').order('holiday')
+    ])
+    vsCheck(c)
+    vsCheck(h)
+    vsCheck(x)
+    return (c.data || []).map((cal) => ({
+      ...cal,
+      hours: (h.data || []).filter((r) => r.calendar_id === cal.id).map(({ calendar_id, ...r }) => r),
+      holidays: (x.data || []).filter((r) => r.calendar_id === cal.id).map(({ calendar_id, ...r }) => r)
+    }))
+  },
+
+  async saveShopCalendar(calendarId, timeZone, hours) {
+    vsCheck(await supabase.from('vs_shop_calendars').update({ time_zone: timeZone }).eq('id', calendarId))
+    const keep = hours.map((h) => h.weekday)
+    let remove = supabase.from('vs_shop_hours').delete().eq('calendar_id', calendarId)
+    if (keep.length) remove = remove.not('weekday', 'in', `(${keep.join(',')})`)
+    vsCheck(await remove)
+    if (hours.length) {
+      vsCheck(await supabase.from('vs_shop_hours').upsert(hours.map((h) => ({
+        calendar_id: calendarId,
+        weekday: h.weekday,
+        opens: h.opens,
+        closes: h.closes,
+        break_start: h.break_start || null,
+        break_end: h.break_end || null
+      }))))
+    }
+  },
+
+  async createBranchCalendar(branchId) {
+    const calendars = await vehicleService.listShopCalendars()
+    const base = calendars.find((c) => c.branch_id === null)
+    const { data, error } = await supabase
+      .from('vs_shop_calendars')
+      .insert([{ branch_id: branchId, ...(base ? { time_zone: base.time_zone } : {}) }])
+      .select('id')
+      .single()
+    if (error) throw error
+    if (base?.hours.length) vsCheck(await supabase.from('vs_shop_hours').insert(base.hours.map((h) => ({ ...h, calendar_id: data.id }))))
+    if (base?.holidays.length) vsCheck(await supabase.from('vs_shop_holidays').insert(base.holidays.map((h) => ({ ...h, calendar_id: data.id }))))
+  },
+
+  async deleteShopCalendar(calendarId) {
+    vsCheck(await supabase.from('vs_shop_calendars').delete().eq('id', calendarId))
+  },
+
+  async addShopHoliday(calendarId, holiday, name) {
+    vsCheck(await supabase.from('vs_shop_holidays').upsert([{ calendar_id: calendarId, holiday, name: name.trim() }]))
+  },
+
+  async deleteShopHoliday(calendarId, holiday) {
+    vsCheck(await supabase.from('vs_shop_holidays').delete().eq('calendar_id', calendarId).eq('holiday', holiday))
+  },
+
+  async listBranches() {
+    const { data, error } = await supabase.from('branches').select('id, name').order('name')
+    if (error) throw error
+    return data || []
+  },
+
   async listDeviationReasons(includeInactive = false) {
     let query = supabase.from('vs_deviation_reasons').select('*').order('sort_order').order('name')
     if (!includeInactive) query = query.eq('active', true)
@@ -2958,7 +3023,7 @@ export const vehicleService = {
   async listDelivered({ from, to, serviceTypeId } = {}) {
     let query = supabase
       .from('vs_job_cards')
-      .select('id, job_card_no, service_type_id, status, customer_name, received_at, expected_delivery_at, revised_delivery_at, delivered_at')
+      .select('id, job_card_no, service_type_id, branch_id, status, customer_name, received_at, expected_delivery_at, revised_delivery_at, delivered_at')
       .not('delivered_at', 'is', null)
       .order('delivered_at', { ascending: false })
       .limit(1000)

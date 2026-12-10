@@ -1,3 +1,4 @@
+-- atlas:import vs_working_minutes.sql
 -- atlas:import ../tables/vs_job_card_phase_log.sql
 -- atlas:import ../tables/vs_job_card_problems.sql
 -- atlas:import ../tables/vs_job_card_stage_logs.sql
@@ -9,7 +10,7 @@
 -- create "vs_job_card_deviation_candidates" function
 CREATE FUNCTION "vs_job_card_deviation_candidates" ("p_job_card" uuid) RETURNS TABLE ("kind" text, "stage_id" uuid, "problem_id" uuid, "phase" text, "planned_minutes" numeric, "actual_minutes" numeric) LANGUAGE sql STABLE SECURITY DEFINER SET "search_path" = public AS $$
 WITH card AS (
-    SELECT jc.id, jc.service_type_id, jc.received_at, jc.delivered_at,
+    SELECT jc.id, jc.service_type_id, jc.branch_id, jc.received_at, jc.delivered_at,
            COALESCE(jc.revised_delivery_at, jc.expected_delivery_at) AS promise,
            1 + st.deviation_tolerance_pct / 100.0 AS factor
       FROM vs_job_cards jc JOIN vs_service_types st ON st.id = jc.service_type_id
@@ -28,8 +29,8 @@ WITH card AS (
      GROUP BY l.problem_id
   ),
   phase_time AS (
-    SELECT pl.phase, sum(EXTRACT(epoch FROM (pl.left_at - pl.entered_at)) / 60) AS actual
-      FROM vs_job_card_phase_log pl
+    SELECT pl.phase, sum(vs_working_minutes(card.branch_id, pl.entered_at, pl.left_at)) AS actual
+      FROM vs_job_card_phase_log pl CROSS JOIN card
      WHERE pl.job_card_id = p_job_card AND pl.left_at IS NOT NULL
      GROUP BY pl.phase
   )

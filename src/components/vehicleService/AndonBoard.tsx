@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AndonLevel, AndonState, BoardItem, DeviationReason, PhaseLimit, ServiceStage, ServiceType, Technician, VehicleServiceAccess, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
-import { BOARD_COLUMN_LABEL, andonState, boardColumns, formatMinutes, vehicleNumber } from '../../lib/vehicleService/index.ts';
+import type { AndonLevel, AndonState, BoardItem, DeviationReason, PhaseLimit, ServiceStage, ServiceType, ShopCalendar, Technician, VehicleServiceAccess, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
+import { BOARD_COLUMN_LABEL, andonState, boardColumns, calendarFor, formatMinutes, vehicleNumber } from '../../lib/vehicleService/index.ts';
 import JobCardDetail from './JobCardDetail.tsx';
 import { ErrorBox, Field, errorText, field } from './ui.tsx';
 
@@ -32,6 +32,7 @@ export default function AndonBoard({ api, access }: AndonBoardProps) {
   const [limits, setLimits] = useState<PhaseLimit[]>([]);
   const [reasons, setReasons] = useState<DeviationReason[]>([]);
   const [technicians, setTechnicians] = useState<Technician[]>([]);
+  const [calendars, setCalendars] = useState<ShopCalendar[]>([]);
   const [serviceTypeId, setServiceTypeId] = useState('');
   const [now, setNow] = useState(() => new Date());
   const [loadedAt, setLoadedAt] = useState<Date | null>(null);
@@ -41,8 +42,9 @@ export default function AndonBoard({ api, access }: AndonBoardProps) {
   const boardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    Promise.all([api.listServiceTypes(true), api.listStages(true), api.listPhaseLimits(), api.listDeviationReasons(true), api.listTechnicians(true)])
-      .then(([st, sg, pl, dr, te]) => {
+    Promise.all([api.listServiceTypes(true), api.listStages(true), api.listPhaseLimits(), api.listDeviationReasons(true), api.listTechnicians(true), api.listShopCalendars()])
+      .then(([st, sg, pl, dr, te, sc]) => {
+        setCalendars(sc);
         setServiceTypes(st);
         setStages(sg);
         setLimits(pl);
@@ -104,10 +106,11 @@ export default function AndonBoard({ api, access }: AndonBoardProps) {
           stageName,
           reasonName,
           now,
+          calendar: calendarFor(calendars, item.card.branch_id),
         });
         return { item, state };
       });
-  }, [items, serviceTypeId, serviceTypes, stages, limits, reasons, now]);
+  }, [items, serviceTypeId, serviceTypes, stages, limits, reasons, calendars, now]);
 
   const columns = boardColumns(cards);
   const totals = { red: cards.filter((c) => c.state.level === 'red').length, amber: cards.filter((c) => c.state.level === 'amber').length };

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import type { CardMeasure, ServiceType, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
-import { PHASES, PHASE_LABEL, cardMeasure, formatMinutes, formatShare, measuresByWeek, summarizeMeasures } from '../../lib/vehicleService/index.ts';
+import type { DeliveredCard, ServiceType, ShopCalendar, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
+import { PHASES, PHASE_LABEL, calendarFor, cardMeasure, formatMinutes, formatShare, measuresByWeek, summarizeMeasures } from '../../lib/vehicleService/index.ts';
 import { ErrorBox, Field, errorText, field, formatDateTime } from './ui.tsx';
 
 export interface CustomerMeasuresProps {
@@ -21,13 +21,17 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
   const [to, setTo] = useState(() => isoDate(new Date()));
   const [serviceTypeId, setServiceTypeId] = useState('');
   const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
-  const [measures, setMeasures] = useState<CardMeasure[]>([]);
+  const [rows, setRows] = useState<DeliveredCard[]>([]);
+  const [calendars, setCalendars] = useState<ShopCalendar[]>([]);
+  /** Lead time, waiting and phase time in clock time or shop working hours (KAN-100). */
+  const [basis, setBasis] = useState<'clock' | 'working'>('clock');
   const [truncated, setTruncated] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     api.listServiceTypes(true).then(setServiceTypes).catch((e) => setError(errorText(e)));
+    api.listShopCalendars().then(setCalendars).catch((e) => setError(errorText(e)));
   }, [api]);
 
   const load = useCallback(async () => {
@@ -36,7 +40,7 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
     try {
       const rows = await api.listDelivered({ from: from || undefined, to: to || undefined, serviceTypeId: serviceTypeId || undefined });
       setTruncated(rows.length >= 1000);
-      setMeasures(rows.map(cardMeasure));
+      setRows(rows);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -48,11 +52,17 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
     load();
   }, [load]);
 
+  const measures = useMemo(() => rows.map((r) => cardMeasure({ ...r, calendar: calendarFor(calendars, r.card.branch_id) })), [rows, calendars]);
   const summary = useMemo(() => summarizeMeasures(measures), [measures]);
   const weeks = useMemo(() => measuresByWeek(measures), [measures]);
   const typeName = (id: string) => serviceTypes.find((t) => t.id === id)?.name ?? '—';
-  const maxPhase = Math.max(1, ...PHASES.map((p) => summary.avgPhaseMinutes[p]));
-  const workPct = summary.workShare === null ? 0 : Math.round(summary.workShare * 100);
+  const working = basis === 'working';
+  const phaseAvg = working ? summary.avgWorkingPhaseMinutes : summary.avgPhaseMinutes;
+  const maxPhase = Math.max(1, ...PHASES.map((p) => phaseAvg[p]));
+  const workShare = working ? summary.workingWorkShare : summary.workShare;
+  const workPct = workShare === null ? 0 : Math.round(workShare * 100);
+  const avgWaiting = working ? summary.avgWorkingWaitingMinutes : summary.avgWaitingMinutes;
+  const unit = working ? ' (working hours)' : '';
 
   return (
     <div className="flex flex-col gap-6">
@@ -61,7 +71,8 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
         <p className="text-xs text-genie-text-secondary">
           Job cards delivered in the period. Lead time runs from receiving the vehicle to handing it back; work is time any stage was running (overlapping stages
           counted once); waiting is the rest. On time is measured against the promise first given to the customer. "Customer told in time" counts late or
-          moved deliveries where the customer was reached before the first promise passed. Clock hours.
+          moved deliveries where the customer was reached before the first promise passed. Lead time, waiting and phase time can be shown in clock time or in shop
+          working hours (Service set-up → Shop calendar); on time is always against the promised clock time.
         </p>
         <div className="flex flex-wrap items-end gap-4">
           <Field label="Delivered from" className="basis-40">
@@ -69,6 +80,12 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
           </Field>
           <Field label="To" className="basis-40">
             <input className={field} type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+          </Field>
+          <Field label="Count time in" className="basis-48">
+            <select className={field} value={basis} onChange={(e) => setBasis(e.target.value as 'clock' | 'working')}>
+              <option value="clock">Clock time</option>
+              <option value="working">Shop working hours</option>
+            </select>
           </Field>
           <Field label="Service type" className="basis-48">
             <select className={field} value={serviceTypeId} onChange={(e) => setServiceTypeId(e.target.value)}>
@@ -95,18 +112,22 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
             <Stat label="On time (original promise)" value={formatShare(summary.onTimeOriginal)} note={`of ${summary.withPromise} with a promise`} hero />
             <Stat label="On time (latest promise)" value={formatShare(summary.onTimeLatest)} note="after any revisions" />
             <Stat label="Promises moved later" value={formatShare(summary.moved)} note="revised to a later time" />
-            <Stat label="Median lead time" value={optMinutes(summary.medianLeadMinutes)} note={`average ${optMinutes(summary.avgLeadMinutes)}`} />
-            <Stat label="Work share of lead time" value={formatShare(summary.workShare)} note={`${optMinutes(summary.avgWorkMinutes)} work per vehicle`} />
+            <Stat
+              label={`Median lead time${unit}`}
+              value={optMinutes(working ? summary.medianWorkingLeadMinutes : summary.medianLeadMinutes)}
+              note={`average ${optMinutes(working ? summary.avgWorkingLeadMinutes : summary.avgLeadMinutes)}`}
+            />
+            <Stat label={`Work share of lead time${unit}`} value={formatShare(workShare)} note={`${optMinutes(summary.avgWorkMinutes)} work per vehicle`} />
             <Stat label="Customer told in time" value={formatShare(summary.informedInTime)} note={`of ${summary.slipped} late or moved`} />
             <Stat label="Vehicles delivered" value={String(summary.delivered)} note={`${from || '…'} to ${to || '…'}`} />
           </section>
 
           <section className="genie-card">
-            <h4 className="font-semibold text-genie-text">Work and waiting, average per vehicle</h4>
+            <h4 className="font-semibold text-genie-text">Work and waiting, average per vehicle{unit}</h4>
             <div
               className="flex h-6 w-full overflow-hidden rounded-genie-md bg-genie-muted"
               role="img"
-              aria-label={`Work ${optMinutes(summary.avgWorkMinutes)}, waiting ${optMinutes(summary.avgWaitingMinutes)}`}
+              aria-label={`Work ${optMinutes(summary.avgWorkMinutes)}, waiting ${optMinutes(avgWaiting)}`}
             >
               <div className="h-full bg-genie-primary" style={{ width: `${workPct}%` }} title={`Work ${optMinutes(summary.avgWorkMinutes)}`} />
             </div>
@@ -117,22 +138,26 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
               </span>
               <span>
                 <span className="mr-1 inline-block h-3 w-3 rounded-sm border border-genie-border bg-genie-muted align-middle" />
-                Waiting {optMinutes(summary.avgWaitingMinutes)} ({100 - workPct}%)
+                Waiting {optMinutes(avgWaiting)} ({100 - workPct}%)
               </span>
             </div>
-            <p className="text-xs text-genie-text-secondary">Waiting covers everything that is not stage work: queues, approvals, spares, nights and closed hours.</p>
+            <p className="text-xs text-genie-text-secondary">
+              {working
+                ? 'Waiting covers the shop’s open hours that were not stage work: queues, approvals, spares. Nights, closed days, holidays and breaks are left out.'
+                : 'Waiting covers everything that is not stage work: queues, approvals, spares, nights and closed hours.'}
+            </p>
           </section>
 
           <section className="genie-card">
-            <h4 className="font-semibold text-genie-text">Average time per phase</h4>
+            <h4 className="font-semibold text-genie-text">Average time per phase{unit}</h4>
             <ul className="flex flex-col gap-2">
               {PHASES.map((p) => (
                 <li key={p} className="grid grid-cols-[9rem_1fr_5rem] items-center gap-3 text-sm">
                   <span className="text-genie-text">{PHASE_LABEL[p]}</span>
                   <span className="h-3 w-full rounded-full bg-genie-muted">
-                    <span className="block h-3 rounded-full bg-genie-primary" style={{ width: `${(summary.avgPhaseMinutes[p] / maxPhase) * 100}%` }} />
+                    <span className="block h-3 rounded-full bg-genie-primary" style={{ width: `${(phaseAvg[p] / maxPhase) * 100}%` }} />
                   </span>
-                  <span className="text-right tabular-nums text-genie-text">{formatMinutes(summary.avgPhaseMinutes[p])}</span>
+                  <span className="text-right tabular-nums text-genie-text">{formatMinutes(phaseAvg[p])}</span>
                 </li>
               ))}
             </ul>
@@ -159,8 +184,8 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
                       <td className="py-1 pr-4 text-right tabular-nums">{s.delivered}</td>
                       <td className="py-1 pr-4 text-right tabular-nums">{formatShare(s.onTimeOriginal)}</td>
                       <td className="py-1 pr-4 text-right tabular-nums">{formatShare(s.onTimeLatest)}</td>
-                      <td className="py-1 pr-4 text-right tabular-nums">{optMinutes(s.medianLeadMinutes)}</td>
-                      <td className="py-1 pr-4 text-right tabular-nums">{formatShare(s.workShare)}</td>
+                      <td className="py-1 pr-4 text-right tabular-nums">{optMinutes(working ? s.medianWorkingLeadMinutes : s.medianLeadMinutes)}</td>
+                      <td className="py-1 pr-4 text-right tabular-nums">{formatShare(working ? s.workingWorkShare : s.workShare)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -191,9 +216,9 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
                         </span>
                       </td>
                       <td className="whitespace-nowrap py-1 pr-4">{formatDateTime(m.card.delivered_at)}</td>
-                      <td className="py-1 pr-4 text-right tabular-nums">{formatMinutes(m.leadMinutes)}</td>
+                      <td className="py-1 pr-4 text-right tabular-nums">{formatMinutes(working ? m.workingLeadMinutes : m.leadMinutes)}</td>
                       <td className="py-1 pr-4 text-right tabular-nums">{formatMinutes(m.workMinutes)}</td>
-                      <td className="py-1 pr-4 text-right tabular-nums">{formatMinutes(m.waitingMinutes)}</td>
+                      <td className="py-1 pr-4 text-right tabular-nums">{formatMinutes(working ? m.workingWaitingMinutes : m.waitingMinutes)}</td>
                       <td className={`whitespace-nowrap py-1 pr-4 text-right ${m.onTimeOriginal === false ? 'text-genie-danger-fg' : ''}`}>{vsText(m.vsOriginal)}</td>
                       <td className={`whitespace-nowrap py-1 pr-4 text-right ${m.onTimeLatest === false ? 'text-genie-danger-fg' : ''}`}>
                         {vsText(m.vsLatest)}

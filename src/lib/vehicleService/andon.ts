@@ -3,21 +3,23 @@
  * from what is happening now, so abnormalities are seen while there is still time to act.
  *   red   = abnormal: work running past target + tolerance, delivery overdue, a deviation without a
  *           reason, or an open andon call;
- *   amber = at risk: 80 % of a target used, or the delivery promise within 4 hours;
+ *   amber = at risk: 80 % of a target used, or the delivery promise within 4 working hours;
+ * Phase time and "due soon" count shop working hours (KAN-100) when a calendar is given.
  *   green = on plan.
  */
+import { workingMinutes } from './calendar.ts';
 import { contactPrompt } from './customerContact.ts';
 import { currentExpected } from './delivery.ts';
 import { formatMinutes, logMinutes } from './durations.ts';
 import { PHASES, PHASE_LABEL } from './phase.ts';
 import { problemTimes, stageTimes } from './timeline.ts';
-import type { AndonCallRow, BoardItem, DeviationReason, JobCardPhase, PhaseLimit, ServiceStage } from './types.ts';
+import type { AndonCallRow, BoardItem, DeviationReason, JobCardPhase, PhaseLimit, ServiceStage, ShopCalendar } from './types.ts';
 
 export type AndonLevel = 'green' | 'amber' | 'red';
 
 /** Share of a target at which a card turns amber. */
 export const AMBER_SHARE = 0.8;
-/** A delivery promise this close turns the card amber. */
+/** A delivery promise this close (working minutes) turns the card amber. */
 export const DUE_SOON_MINUTES = 4 * 60;
 
 export interface AndonSignal {
@@ -43,6 +45,8 @@ export interface AndonContext {
   stageName: (id: string) => string;
   reasonName: (id: string) => string;
   now: Date;
+  /** The card's shop calendar; without one, clock time. */
+  calendar?: ShopCalendar | null;
 }
 
 export interface AndonState {
@@ -69,10 +73,13 @@ export function andonState(item: BoardItem, ctx: AndonContext): AndonState {
   const minutesToPromise = promise && !card.delivered_at ? (Date.parse(promise) - ctx.now.getTime()) / 60000 : null;
   if (minutesToPromise !== null) {
     if (minutesToPromise < 0) add('red', `Delivery overdue by ${formatMinutes(-minutesToPromise)}`);
-    else if (minutesToPromise <= DUE_SOON_MINUTES) add('amber', `Delivery due in ${formatMinutes(minutesToPromise)}`);
+    else {
+      const working = workingMinutes(ctx.calendar ?? null, ctx.now, promise as string);
+      if (working <= DUE_SOON_MINUTES) add('amber', ctx.calendar ? `Delivery due in ${formatMinutes(working)} of working time` : `Delivery due in ${formatMinutes(minutesToPromise)}`);
+    }
   }
 
-  const tell = contactPrompt(card, item, item.contacts, ctx.now);
+  const tell = contactPrompt(card, item, item.contacts, ctx.now, ctx.calendar ?? null);
   if (tell) add('amber', tell.notReached ? 'Customer not reached yet – try again' : 'Customer not told');
 
   if (card.status === 'open') {
@@ -87,7 +94,7 @@ export function andonState(item: BoardItem, ctx: AndonContext): AndonState {
     }
     if (item.phaseEntry) {
       const limit = ctx.limits.find((l) => l.phase === item.phaseEntry?.phase);
-      const inPhase = logMinutes({ started_at: item.phaseEntry.entered_at, ended_at: null }, ctx.now);
+      const inPhase = ctx.calendar ? workingMinutes(ctx.calendar, item.phaseEntry.entered_at, ctx.now) : logMinutes({ started_at: item.phaseEntry.entered_at, ended_at: null }, ctx.now);
       const level = targetLevel(limit ? limit.limit_hours * 60 : null, inPhase, ctx.tolerancePct);
       add(level, `${PHASE_LABEL[item.phaseEntry.phase]} ${formatMinutes(inPhase)} of ${formatMinutes(limit ? limit.limit_hours * 60 : 0)}`);
     }

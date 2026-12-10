@@ -203,6 +203,15 @@
 -- atlas:import policies/problem_types_readable.sql
 -- atlas:import policies/service_types_managed.sql
 -- atlas:import policies/service_types_readable.sql
+-- atlas:import tables/vs_shop_calendars.sql
+-- atlas:import policies/shop_calendars_managed.sql
+-- atlas:import policies/shop_calendars_readable.sql
+-- atlas:import tables/vs_shop_holidays.sql
+-- atlas:import policies/shop_holidays_managed.sql
+-- atlas:import policies/shop_holidays_readable.sql
+-- atlas:import tables/vs_shop_hours.sql
+-- atlas:import policies/shop_hours_managed.sql
+-- atlas:import policies/shop_hours_readable.sql
 -- atlas:import policies/service_stages_managed.sql
 -- atlas:import policies/service_stages_readable.sql
 -- atlas:import tables/vs_technician_service_types.sql
@@ -260,6 +269,7 @@
 -- atlas:import triggers/vs_job_card_problems_vs_job_card_problems_default_estimate.sql
 -- atlas:import functions/vs_job_card_problems_service_type_check.sql
 -- atlas:import triggers/vs_job_card_problems_vs_job_card_problems_service_type_check.sql
+-- atlas:import functions/vs_working_minutes.sql
 -- atlas:import functions/vs_job_card_deviation_candidates.sql
 -- atlas:import functions/vs_refresh_job_card_deviations.sql
 -- atlas:import functions/vs_job_card_problems_after_estimate.sql
@@ -288,6 +298,8 @@
 -- atlas:import triggers/vs_service_types_vs_service_types_before_write.sql
 -- atlas:import functions/vs_service_types_after_update.sql
 -- atlas:import triggers/vs_service_types_vs_service_types_after_update.sql
+-- atlas:import functions/vs_shop_calendars_before_write.sql
+-- atlas:import triggers/vs_shop_calendars_vs_shop_calendars_before_write.sql
 -- atlas:import tables/vs_unit_tag_counter.sql
 -- atlas:import functions/vs_units_before_write.sql
 -- atlas:import triggers/vs_units_vs_units_before_write.sql
