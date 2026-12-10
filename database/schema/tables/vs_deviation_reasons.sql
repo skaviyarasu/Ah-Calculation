@@ -11,6 +11,6 @@ CREATE TABLE "vs_deviation_reasons" (
 -- create index "vs_deviation_reasons_name_idx" to table: "vs_deviation_reasons"
 CREATE UNIQUE INDEX "vs_deviation_reasons_name_idx" ON "vs_deviation_reasons" ((lower(name)));
 -- set comment to table: "vs_deviation_reasons"
-COMMENT ON TABLE "vs_deviation_reasons" IS 'Reasons offered when explaining a deviation from the planned time.';
+COMMENT ON TABLE "vs_deviation_reasons" IS 'Reasons offered when explaining a deviation from the planned time, and when raising an andon call.';
 -- enable row-level security for "vs_deviation_reasons" table
 ALTER TABLE "vs_deviation_reasons" ENABLE ROW LEVEL SECURITY;

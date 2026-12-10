@@ -248,6 +248,7 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
             )}
           </div>
         )}
+        <AndonPanel bundle={bundle} access={access} reasons={reasons} busy={busy} run={run} api={api} problemName={problemName} now={now} />
         <div className="flex flex-wrap gap-2 border-b border-genie-border">
           {(
             [
@@ -1722,6 +1723,177 @@ function DeviationItem({
             Save reason
           </button>
           {d.reason_id !== null && <LinkButton onClick={() => setEditing(false)}>Cancel</LinkButton>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Andon calls on the job card (KAN-96): anyone who can see the card pulls the cord with a reason;
+ * the card stays red on the andon board until the service advisor or Accounts resolve the call.
+ */
+function AndonPanel({
+  bundle,
+  access,
+  reasons,
+  busy,
+  run,
+  api,
+  problemName,
+  now,
+}: {
+  bundle: JobCardBundle;
+  access: VehicleServiceAccess;
+  reasons: DeviationReason[];
+  busy: boolean;
+  run: (action: () => Promise<unknown>) => Promise<boolean>;
+  api: VehicleServiceApi;
+  problemName: (id: string | null) => string;
+  now: Date;
+}) {
+  const [raising, setRaising] = useState(false);
+  const [reasonId, setReasonId] = useState('');
+  const [problemId, setProblemId] = useState('');
+  const [note, setNote] = useState('');
+  const [resolving, setResolving] = useState<string | null>(null);
+  const [resolution, setResolution] = useState('');
+  const { card } = bundle;
+  const open = bundle.andonCalls.filter((c) => !c.resolved_at);
+  const resolved = bundle.andonCalls.filter((c) => c.resolved_at);
+  const canRespond = access.canManageJobCards || access.canRecordCharges;
+  const canRaise = card.status !== 'closed';
+  const reasonName = (id: string) => reasons.find((r) => r.id === id)?.name ?? '—';
+  const ago = (iso: string) => formatMinutes(Math.max(0, (now.getTime() - Date.parse(iso)) / 60000));
+  const activeReasons = reasons.filter((r) => r.active);
+
+  if (!open.length && !raising && !resolved.length && !canRaise) return null;
+
+  return (
+    <div className="flex flex-col gap-2">
+      {open.map((c) => (
+        <div key={c.id} className="flex flex-col gap-2 rounded-genie-md border border-genie-danger bg-red-50 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-sm font-semibold text-genie-danger-fg">🔔 Andon: {reasonName(c.reason_id)}</span>
+            {c.problem_id && <span className="text-sm text-genie-text">{problemName(c.problem_id)}</span>}
+            <span className="text-xs text-genie-text-secondary">
+              raised {ago(c.raised_at)} ago{c.acknowledged_at ? ` · acknowledged after ${formatMinutes((Date.parse(c.acknowledged_at) - Date.parse(c.raised_at)) / 60000)}` : ' · waiting for a response'}
+            </span>
+            {canRespond && (
+              <div className="ml-auto flex gap-2">
+                {!c.acknowledged_at && (
+                  <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => run(() => api.acknowledgeAndon(c.id))}>
+                    Acknowledge
+                  </button>
+                )}
+                {resolving !== c.id && (
+                  <button
+                    type="button"
+                    className="genie-btn-primary"
+                    disabled={busy}
+                    onClick={() => {
+                      setResolving(c.id);
+                      setResolution('');
+                    }}
+                  >
+                    Resolve
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+          {c.note && <p className="text-sm text-genie-text">{c.note}</p>}
+          {resolving === c.id && (
+            <div className="flex flex-wrap items-end gap-3">
+              <Field label="How was it resolved?" className="min-w-64 flex-1">
+                <input className={field} value={resolution} onChange={(e) => setResolution(e.target.value)} autoFocus />
+              </Field>
+              <button
+                type="button"
+                className="genie-btn-primary"
+                disabled={busy || !resolution.trim()}
+                onClick={async () => {
+                  if (await run(() => api.resolveAndon(c.id, resolution.trim()))) setResolving(null);
+                }}
+              >
+                Save
+              </button>
+              <button type="button" className="genie-btn-secondary" onClick={() => setResolving(null)}>
+                Cancel
+              </button>
+            </div>
+          )}
+        </div>
+      ))}
+
+      {raising ? (
+        <div className="flex flex-wrap items-end gap-3 rounded-genie-md border border-genie-border bg-genie-muted px-4 py-3">
+          <Field label="Reason" className="basis-56">
+            <select className={field} value={reasonId} onChange={(e) => setReasonId(e.target.value)}>
+              <option value="">Pick…</option>
+              {activeReasons.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          {bundle.problems.length > 0 && (
+            <Field label="Problem (optional)" className="basis-56">
+              <select className={field} value={problemId} onChange={(e) => setProblemId(e.target.value)}>
+                <option value="">Whole job card</option>
+                {bundle.problems.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {problemName(p.id)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+          <Field label="What help is needed?" className="min-w-64 flex-1">
+            <input className={field} value={note} onChange={(e) => setNote(e.target.value)} />
+          </Field>
+          <button
+            type="button"
+            className="genie-btn-primary"
+            disabled={busy || !reasonId}
+            onClick={async () => {
+              if (await run(() => api.raiseAndon(card.id, problemId || null, reasonId, note.trim() || null))) {
+                setRaising(false);
+                setReasonId('');
+                setProblemId('');
+                setNote('');
+              }
+            }}
+          >
+            Raise andon
+          </button>
+          <button type="button" className="genie-btn-secondary" onClick={() => setRaising(false)}>
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3 text-xs text-genie-text-secondary">
+          {canRaise && (
+            <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => setRaising(true)} title="Ask for help: the job card shows red on the andon board until resolved">
+              🔔 Pull andon
+            </button>
+          )}
+          {resolved.length > 0 && (
+            <details>
+              <summary className="cursor-pointer">
+                {resolved.length} resolved andon call{resolved.length === 1 ? '' : 's'}
+              </summary>
+              <ul className="mt-1 flex flex-col gap-1">
+                {resolved.map((c) => (
+                  <li key={c.id}>
+                    <span className="font-medium text-genie-text">{reasonName(c.reason_id)}</span>
+                    {c.note && ` – ${c.note}`} · resolved in {formatMinutes((Date.parse(c.resolved_at as string) - Date.parse(c.raised_at)) / 60000)}: {c.resolution}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </div>
       )}
     </div>

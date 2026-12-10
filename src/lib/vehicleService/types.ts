@@ -157,6 +157,36 @@ export interface DeviationRow extends Deviation {
   problem_description: string | null;
 }
 
+/** A call for help on a job card (TPS andon). Open until resolved. */
+export interface AndonCall {
+  id: string;
+  job_card_id: string;
+  problem_id: string | null;
+  reason_id: string;
+  note: string | null;
+  raised_at: string;
+  acknowledged_at: string | null;
+  resolved_at: string | null;
+  resolution: string | null;
+}
+
+/** An andon call with its job card, for the report. */
+export interface AndonCallRow extends AndonCall {
+  job_card_no: string | null;
+  service_type_id: string | null;
+}
+
+/** An open job card (or completed, not delivered yet) with what the andon board needs. */
+export interface BoardItem {
+  card: JobCard;
+  stageLogs: StageLog[];
+  problems: Problem[];
+  /** The phase visit in progress (open cards). */
+  phaseEntry: PhaseLogEntry | null;
+  unexplainedDeviations: number;
+  openCalls: AndonCall[];
+}
+
 export interface DeviationFilters {
   from?: string;
   to?: string;
@@ -287,6 +317,7 @@ export interface JobCardBundle {
   labour: Labour[];
   phaseLog: PhaseLogEntry[];
   deviations: Deviation[];
+  andonCalls: AndonCall[];
 }
 
 export interface JobCardFilters {
@@ -364,6 +395,13 @@ export interface VehicleServiceApi {
   saveDeviationReason(reason: Partial<DeviationReason> & { name: string }): Promise<void>;
   explainDeviation(id: string, reasonId: string, note: string): Promise<void>;
   listDeviations(filters: DeviationFilters): Promise<DeviationRow[]>;
+
+  /** Open job cards and completed ones not delivered yet, for the andon board. */
+  listBoard(): Promise<BoardItem[]>;
+  raiseAndon(jobCardId: string, problemId: string | null, reasonId: string, note: string | null): Promise<void>;
+  acknowledgeAndon(id: string): Promise<void>;
+  resolveAndon(id: string, resolution: string): Promise<void>;
+  listAndonCalls(filters: Pick<DeviationFilters, 'from' | 'to' | 'serviceTypeId'>): Promise<AndonCallRow[]>;
 }
 
 export interface VehicleServiceAccess {

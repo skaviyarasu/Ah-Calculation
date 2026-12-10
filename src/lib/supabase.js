@@ -2444,7 +2444,7 @@ export const vehicleService = {
   },
 
   async getJobCard(id) {
-    const [card, revisions, problems, checks, stageLogs, spares, labour, phaseLog, deviations] = await Promise.all([
+    const [card, revisions, problems, checks, stageLogs, spares, labour, phaseLog, deviations, andonCalls] = await Promise.all([
       supabase.from('vs_job_cards').select(VS_CARD_SELECT).eq('id', id).single(),
       supabase.from('vs_job_card_delivery_revisions').select('*').eq('job_card_id', id).order('revised_at'),
       supabase.from('vs_job_card_problems').select('*').eq('job_card_id', id).order('sort_order').order('created_at'),
@@ -2453,9 +2453,10 @@ export const vehicleService = {
       supabase.from('vs_job_card_spares').select('*').eq('job_card_id', id).order('created_at'),
       supabase.from('vs_job_card_labour').select('*').eq('job_card_id', id).order('created_at'),
       supabase.from('vs_job_card_phase_log').select('*').eq('job_card_id', id).order('entered_at'),
-      supabase.from('vs_job_card_deviations').select('*').eq('job_card_id', id).order('detected_at')
+      supabase.from('vs_job_card_deviations').select('*').eq('job_card_id', id).order('detected_at'),
+      supabase.from('vs_andon_calls').select('*').eq('job_card_id', id).order('raised_at')
     ])
-    for (const r of [card, revisions, problems, checks, stageLogs, spares, labour, phaseLog, deviations]) vsCheck(r)
+    for (const r of [card, revisions, problems, checks, stageLogs, spares, labour, phaseLog, deviations, andonCalls]) vsCheck(r)
     return {
       card: card.data,
       revisions: revisions.data || [],
@@ -2465,7 +2466,8 @@ export const vehicleService = {
       spares: spares.data || [],
       labour: labour.data || [],
       phaseLog: phaseLog.data || [],
-      deviations: deviations.data || []
+      deviations: deviations.data || [],
+      andonCalls: andonCalls.data || []
     }
   },
 
@@ -2787,5 +2789,62 @@ export const vehicleService = {
       stage_name: stage?.name ?? null,
       problem_description: problem?.description ?? null
     }))
+  },
+
+  // Andon board and calls (KAN-96)
+  async listBoard() {
+    const { data: cards, error } = await supabase
+      .from('vs_job_cards')
+      .select(VS_CARD_SELECT)
+      .or('status.eq.open,and(status.eq.completed,delivered_at.is.null)')
+      .order('received_at')
+      .limit(300)
+    if (error) throw error
+    if (!cards?.length) return []
+    const ids = cards.map((c) => c.id)
+    const [logs, problems, phases, deviations, calls] = await Promise.all([
+      supabase.from('vs_job_card_stage_logs').select('*').in('job_card_id', ids).order('started_at'),
+      supabase.from('vs_job_card_problems').select('*').in('job_card_id', ids).order('sort_order').order('created_at'),
+      supabase.from('vs_job_card_phase_log').select('*').in('job_card_id', ids).is('left_at', null),
+      supabase.from('vs_job_card_deviations').select('id, job_card_id').in('job_card_id', ids).is('reason_id', null),
+      supabase.from('vs_andon_calls').select('*').in('job_card_id', ids).is('resolved_at', null).order('raised_at')
+    ])
+    for (const r of [logs, problems, phases, deviations, calls]) vsCheck(r)
+    const by = (rows, id) => (rows.data || []).filter((r) => r.job_card_id === id)
+    return cards.map((card) => ({
+      card,
+      stageLogs: by(logs, card.id),
+      problems: by(problems, card.id),
+      phaseEntry: by(phases, card.id)[0] ?? null,
+      unexplainedDeviations: by(deviations, card.id).length,
+      openCalls: by(calls, card.id)
+    }))
+  },
+
+  async raiseAndon(jobCardId, problemId, reasonId, note) {
+    vsCheck(await supabase.rpc('vs_raise_andon', { p_job_card: jobCardId, p_problem: problemId, p_reason: reasonId, p_note: note }))
+  },
+
+  async acknowledgeAndon(id) {
+    vsCheck(await supabase.rpc('vs_acknowledge_andon', { p_call: id }))
+  },
+
+  async resolveAndon(id, resolution) {
+    vsCheck(await supabase.rpc('vs_resolve_andon', { p_call: id, p_resolution: resolution }))
+  },
+
+  /** Andon calls raised in the period, newest first (at most 1000). */
+  async listAndonCalls({ from, to, serviceTypeId } = {}) {
+    let query = supabase
+      .from('vs_andon_calls')
+      .select('*, vs_job_cards!inner(job_card_no, service_type_id)')
+      .order('raised_at', { ascending: false })
+      .limit(1000)
+    if (from) query = query.gte('raised_at', from)
+    if (to) query = query.lte('raised_at', `${to}T23:59:59.999Z`)
+    if (serviceTypeId) query = query.eq('vs_job_cards.service_type_id', serviceTypeId)
+    const { data, error } = await query
+    if (error) throw error
+    return (data || []).map(({ vs_job_cards: card, ...c }) => ({ ...c, job_card_no: card?.job_card_no ?? null, service_type_id: card?.service_type_id ?? null }))
   }
 }
