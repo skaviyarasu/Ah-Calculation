@@ -23,7 +23,25 @@ export function tagProblem(value: string | null | undefined): string | null {
   return /^[A-Z0-9][A-Z0-9-]{1,29}$/.test(tag) ? null : 'A tag is 2 to 30 letters, digits or dashes.';
 }
 
-/** What a sticker's QR holds: the app address with ?unit=TAG. */
+/**
+ * The address a sticker's QR points to: the configured base (VITE_STICKER_BASE_URL) when it is a
+ * valid http(s) address, otherwise the app's own address. Stickers outlive deployments, so set the
+ * base to an address that can be redirected when the app moves.
+ */
+export function stickerBaseUrl(configured: string | null | undefined, origin: string): string {
+  const value = (configured ?? '').trim();
+  if (/^https?:\/\//i.test(value)) {
+    try {
+      new URL(value);
+      return value.replace(/\/+$/, '');
+    } catch {
+      // fall through to the app's own address
+    }
+  }
+  return origin.replace(/\/+$/, '');
+}
+
+/** What a sticker's QR holds: the base address with ?unit=TAG. */
 export const unitQrUrl = (tag: string, origin: string): string => `${origin.replace(/\/+$/, '')}/?unit=${encodeURIComponent(tag)}`;
 
 /** The tag in a scanned QR: our URL (?unit=TAG) or the bare tag of a pre-printed sticker. */

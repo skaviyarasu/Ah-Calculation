@@ -9,6 +9,7 @@ import {
   tagFromScan,
   tagProblem,
   unitLabel,
+  stickerBaseUrl,
   unitQrUrl,
   vehicleNumber,
 } from '../../lib/vehicleService/index.ts';
@@ -41,7 +42,7 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 /** Opens the print dialog with one sticker for the unit (in a hidden frame). */
 export async function printSticker(unit: Unit, size: LabelSize = loadLabelSize()): Promise<void> {
   const qrMm = Math.max(10, size.height - 3);
-  const qr = await QRCode.toDataURL(unitQrUrl(unit.tag_no, window.location.origin), { margin: 0, errorCorrectionLevel: 'M', width: 400 });
+  const qr = await QRCode.toDataURL(unitQrUrl(unit.tag_no, stickerBaseUrl(import.meta.env.VITE_STICKER_BASE_URL, window.location.origin)), { margin: 0, errorCorrectionLevel: 'M', width: 400 });
   const line = [UNIT_KIND_LABEL[unit.kind], unit.description].filter(Boolean).join(' · ');
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(unit.tag_no)}</title><style>
     @page { size: ${size.width}mm ${size.height}mm; margin: 0; }
