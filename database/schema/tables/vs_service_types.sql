@@ -9,9 +9,11 @@ CREATE TABLE "vs_service_types" (
   "sort_order" integer NOT NULL DEFAULT 0,
   "active" boolean NOT NULL DEFAULT true,
   "created_at" timestamptz NOT NULL DEFAULT timezone('utc'::text, now()),
+  "deviation_tolerance_pct" numeric NOT NULL DEFAULT 10,
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_service_types_code_key" UNIQUE ("code"),
   CONSTRAINT "vs_service_types_code_check" CHECK ((code ~ '^[A-Z]{1,5}$'::text) AND (code <> 'JC'::text)),
+  CONSTRAINT "vs_service_types_deviation_tolerance_pct_check" CHECK ((deviation_tolerance_pct >= (0)::numeric) AND (deviation_tolerance_pct <= (100)::numeric)),
   CONSTRAINT "vs_service_types_needs_check" CHECK (needs_vehicle OR needs_serial),
   CONSTRAINT "vs_service_types_phases_check" CHECK ((cardinality(phases) > 0) AND (phases <@ ARRAY['inspection'::text, 'quotation'::text, 'planning'::text, 'scheduled'::text, 'in_service'::text]))
 );

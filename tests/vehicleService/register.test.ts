@@ -21,6 +21,7 @@ const type = (over: Partial<ServiceType>): ServiceType => ({
   phases: ['inspection', 'in_service'],
   needs_vehicle: false,
   needs_serial: true,
+  deviation_tolerance_pct: 10,
   sort_order: 1,
   active: true,
   ...over,
