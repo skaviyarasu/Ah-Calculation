@@ -1,4 +1,4 @@
-h1:VoFeCli1wWigs/N/9DsH6aKTBNO/wQWUrgD5vTQPx+0=
+h1:4Df14jWZgsEge5Dct7dVl7LDxpiCqRorSKu0diP0JBM=
 20261207113121_baseline.sql h1:4MPvfJVF34sxPbj3B5957a5EBvwDEpdtRRNfJRJCMS4=
 20261209082929_function_privileges.sql h1:t8c5i3m83bm+o3wn6BkXYhjtXIDoHkA8pLrNyyLjMF8=
 20261209092601_vehicle_service.sql h1:fKc/qzeBJIRWBGAk35bL1tE+qkIu2R8Wr6MXP7Mn3R0=
@@ -7,3 +7,4 @@ h1:VoFeCli1wWigs/N/9DsH6aKTBNO/wQWUrgD5vTQPx+0=
 20261209110000_service_types.sql h1:Wuas7mvUpINOcQO1m8HTTaWxlLRlyOpjjltBlVq2U2U=
 20261209120000_vehicle_unit_register.sql h1:WE4ss5vjovnPTwtZ17x9rkeyHhSG/NdyPi3VHL5AIyw=
 20261210130000_code_column_values.sql h1:Q9NyGujMQ8B9lMZs4Jqe6cK3o94Y2pgKTD0nhBnL5i4=
+20261210160000_free_text_spares.sql h1:6Bfp+DqJ57tMqvcB0yWotfSVyLOLdODtNizJJ5vEwXM=

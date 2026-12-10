@@ -65,8 +65,11 @@ describe('charge totals', () => {
     id: `${problem}-${quantity}`,
     job_card_id: 'jc',
     problem_id: problem,
-    item_id: 'i',
-    location_id: 'l',
+    description: 'Spare',
+    part_no: null,
+    item_id: null,
+    location_id: null,
+    inventory_transaction_id: null,
     quantity,
     unit_price,
   });

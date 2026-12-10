@@ -11,7 +11,6 @@ import type {
   ServiceStage,
   ServiceType,
   StageLog,
-  StockOption,
   Technician,
   Unit,
   Vehicle,
@@ -1025,17 +1024,7 @@ function StageLogEditor({
 
 // ---------------------------------------------------------------------------------------
 function ChargesTab({ bundle, editable, busy, run, api, access }: TabProps & { access: VehicleServiceAccess }) {
-  const [stock, setStock] = useState<StockOption[]>([]);
-  const [stockError, setStockError] = useState<string | null>(null);
   const totals = chargeTotals(bundle.spares, bundle.labour);
-
-  useEffect(() => {
-    if (!editable) return;
-    api
-      .stockOptions(bundle.card.branch_id)
-      .then(setStock)
-      .catch((e) => setStockError(errorText(e)));
-  }, [api, editable, bundle.card.branch_id, bundle.spares.length]);
 
   const note =
     bundle.card.status === 'open'
@@ -1062,7 +1051,6 @@ function ChargesTab({ bundle, editable, busy, run, api, access }: TabProps & { a
           </span>
         </div>
         {note && <p className="text-xs text-genie-text-secondary">{note}</p>}
-        <ErrorBox message={stockError} />
       </section>
       {bundle.problems.length === 0 && (
         <section className="genie-card">
@@ -1075,7 +1063,6 @@ function ChargesTab({ bundle, editable, busy, run, api, access }: TabProps & { a
           index={i}
           problem={p}
           bundle={bundle}
-          stock={stock}
           editable={editable}
           busy={busy}
           run={run}
@@ -1091,31 +1078,39 @@ function ProblemCharges({
   index,
   problem,
   bundle,
-  stock,
   editable,
   busy,
   run,
   api,
   subtotal,
-}: TabProps & { index: number; problem: Problem; stock: StockOption[]; subtotal: number }) {
+}: TabProps & { index: number; problem: Problem; subtotal: number }) {
   const spares = bundle.spares.filter((s) => s.problem_id === problem.id);
   const labour = bundle.labour.filter((l) => l.problem_id === problem.id);
-  const [stockKey, setStockKey] = useState('');
+  const [spareText, setSpareText] = useState('');
+  const [partNo, setPartNo] = useState('');
   const [qty, setQty] = useState('1');
   const [price, setPrice] = useState('');
   const [labourText, setLabourText] = useState('');
   const [hours, setHours] = useState('');
   const [amount, setAmount] = useState('');
-  const option = stock.find((o) => `${o.item_id}|${o.location_id}` === stockKey);
-  const qtyNum = Math.floor(Number(qty));
-  const spareInvalid = !option ? 'Pick a spare.' : !(qtyNum > 0) ? 'Quantity must be at least 1.' : qtyNum > option.quantity ? `Only ${option.quantity} in stock.` : price !== '' && !(Number(price) >= 0) ? 'Enter a valid price.' : null;
+  const qtyNum = Number(qty);
+  const spareInvalid = !spareText.trim()
+    ? 'Describe the spare.'
+    : !(Number.isInteger(qtyNum) && qtyNum > 0)
+      ? 'Quantity must be a whole number, at least 1.'
+      : !(price !== '' && Number(price) >= 0)
+        ? 'Enter the unit price.'
+        : null;
   const labourInvalid = !labourText.trim() ? 'Describe the labour.' : !(amount !== '' && Number(amount) >= 0) ? 'Enter the amount.' : hours !== '' && !(Number(hours) >= 0) ? 'Enter valid hours.' : null;
 
   const addSpare = async () => {
-    if (!option || spareInvalid) return;
-    const ok = await run(() => api.addSpare(problem.id, option.item_id, option.location_id, qtyNum, price === '' ? null : Number(price)));
+    if (spareInvalid) return;
+    const ok = await run(() =>
+      api.addSpare(problem.id, { description: spareText.trim(), part_no: partNo.trim() || null, quantity: qtyNum, unit_price: Number(price) }),
+    );
     if (ok) {
-      setStockKey('');
+      setSpareText('');
+      setPartNo('');
       setQty('1');
       setPrice('');
     }
@@ -1149,7 +1144,7 @@ function ProblemCharges({
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="text-genie-text-secondary">
-              <th className="py-1 pr-4 font-medium">Item</th>
+              <th className="py-1 pr-4 font-medium">Spare</th>
               <th className="py-1 pr-4 text-right font-medium">Qty</th>
               <th className="py-1 pr-4 text-right font-medium">Unit price</th>
               <th className="py-1 pr-4 text-right font-medium">Amount</th>
@@ -1160,15 +1155,17 @@ function ProblemCharges({
             {spares.map((s) => (
               <tr key={s.id} className="border-t border-genie-border">
                 <td className="py-1 pr-4">
-                  {s.item_name ?? s.item_id}
-                  {s.item_code && <span className="ml-2 text-xs text-genie-text-secondary">{s.item_code}</span>}
+                  {s.description}
+                  {s.part_no && <span className="ml-2 text-xs text-genie-text-secondary">{s.part_no}</span>}
                 </td>
                 <td className="py-1 pr-4 text-right tabular-nums">{s.quantity}</td>
                 <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(Number(s.unit_price))}</td>
                 <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(spareAmount(s))}</td>
                 <td className="py-1 text-right">
                   {editable && (
-                    <LinkButton danger disabled={busy} onClick={() => window.confirm('Remove this spare? Its stock is put back.') && run(() => api.removeSpare(s.id))}>
+                    <LinkButton danger disabled={busy} onClick={() =>
+                        window.confirm(s.inventory_transaction_id ? 'Remove this spare? Its stock is put back.' : 'Remove this spare?') && run(() => api.removeSpare(s.id))
+                      }>
                       Remove
                     </LinkButton>
                   )}
@@ -1180,29 +1177,17 @@ function ProblemCharges({
       )}
       {editable && (
         <div className="flex flex-wrap items-end gap-4">
-          <Field label="Spare (from branch stock)" className="min-w-[280px] flex-1">
-            <select
-              className={field}
-              value={stockKey}
-              onChange={(e) => {
-                setStockKey(e.target.value);
-                const o = stock.find((x) => `${x.item_id}|${x.location_id}` === e.target.value);
-                setPrice(o?.selling_price != null ? String(o.selling_price) : '');
-              }}
-            >
-              <option value="">— Pick a spare —</option>
-              {stock.map((o) => (
-                <option key={`${o.item_id}|${o.location_id}`} value={`${o.item_id}|${o.location_id}`}>
-                  {o.item_name} ({o.item_code}) · {o.location_name} · {o.quantity} {o.unit} in stock
-                </option>
-              ))}
-            </select>
+          <Field label="Spare" className="min-w-[220px] flex-1">
+            <input className={field} value={spareText} onChange={(e) => setSpareText(e.target.value)} placeholder="e.g. Brake pad set" />
+          </Field>
+          <Field label="Part no." className="basis-36">
+            <input className={field} value={partNo} onChange={(e) => setPartNo(e.target.value)} placeholder="Optional" />
           </Field>
           <Field label="Qty" className="basis-24">
             <input className={field} type="number" min={1} step={1} value={qty} onChange={(e) => setQty(e.target.value)} />
           </Field>
           <Field label="Unit price" className="basis-32">
-            <input className={field} type="number" min={0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="Selling price" />
+            <input className={field} type="number" min={0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
           </Field>
           <button type="button" className="genie-btn-secondary" disabled={busy || spareInvalid !== null} title={spareInvalid ?? ''} onClick={addSpare}>
             Add spare

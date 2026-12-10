@@ -155,7 +155,7 @@ export const PERMISSION_MATRIX = [
         key: 'vehicle_service_charges',
         label: 'Spares & Labour',
         actions: {
-          others: [makeEntry('record_job_charges', 'vehicle_service', 'Record job charges', 'Record spares (reduces stock) and labour on completed job cards, and close them.')]
+          others: [makeEntry('record_job_charges', 'vehicle_service', 'Record job charges', 'Record spares and labour on completed job cards, and close them.')]
         }
       },
       {
