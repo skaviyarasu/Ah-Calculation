@@ -18,7 +18,7 @@ CREATE TABLE "inventory_items" (
   "max_stock_level" integer NULL,
   "current_stock" integer NOT NULL DEFAULT 0,
   "location" text NULL,
-  "status" text NULL DEFAULT 'active',
+  "status" text NOT NULL DEFAULT 'active',
   "notes" text NULL,
   "created_by" uuid NULL,
   "created_at" timestamptz NULL DEFAULT now(),
@@ -34,7 +34,10 @@ CREATE TABLE "inventory_items" (
   CONSTRAINT "inventory_items_serial_number_key" UNIQUE ("serial_number"),
   CONSTRAINT "inventory_items_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "inventory_items_tax_category_id_fkey" FOREIGN KEY ("tax_category_id") REFERENCES "tax_categories" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
-  CONSTRAINT "inventory_items_cost_method_check" CHECK (cost_method = ANY (ARRAY['fifo'::text, 'lifo'::text, 'weighted_average'::text]))
+  CONSTRAINT "inventory_items_category_check" CHECK (category = ANY (ARRAY['battery_cell'::text, 'component'::text, 'accessory'::text])),
+  CONSTRAINT "inventory_items_cost_method_check" CHECK (cost_method = ANY (ARRAY['fifo'::text, 'lifo'::text, 'weighted_average'::text])),
+  CONSTRAINT "inventory_items_status_check" CHECK (status = ANY (ARRAY['active'::text, 'discontinued'::text, 'obsolete'::text])),
+  CONSTRAINT "inventory_items_unit_check" CHECK (unit = ANY (ARRAY['pcs'::text, 'set'::text, 'pair'::text, 'kg'::text, 'g'::text, 'm'::text, 'l'::text, 'ml'::text]))
 );
 -- create index "idx_inventory_items_category" to table: "inventory_items"
 CREATE INDEX "idx_inventory_items_category" ON "inventory_items" ("category");

@@ -28,7 +28,9 @@ CREATE TABLE "inventory_transactions" (
   CONSTRAINT "inventory_transactions_item_id_fkey" FOREIGN KEY ("item_id") REFERENCES "inventory_items" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
   CONSTRAINT "inventory_transactions_location_id_fkey" FOREIGN KEY ("location_id") REFERENCES "inventory_locations" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "inventory_transactions_purchase_order_id_fkey" FOREIGN KEY ("purchase_order_id") REFERENCES "inv_purchase_orders" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
-  CONSTRAINT "inventory_transactions_target_location_id_fkey" FOREIGN KEY ("target_location_id") REFERENCES "inventory_locations" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION
+  CONSTRAINT "inventory_transactions_target_location_id_fkey" FOREIGN KEY ("target_location_id") REFERENCES "inventory_locations" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "inventory_transactions_reference_type_check" CHECK (reference_type = ANY (ARRAY['purchase_order'::text, 'goods_receipt'::text, 'job_card'::text, 'sale'::text, 'adjustment'::text, 'transfer'::text])),
+  CONSTRAINT "inventory_transactions_transaction_type_check" CHECK (transaction_type = ANY (ARRAY['in'::text, 'out'::text, 'adjustment'::text, 'transfer'::text]))
 );
 -- create index "idx_inventory_transactions_created_at" to table: "inventory_transactions"
 CREATE INDEX "idx_inventory_transactions_created_at" ON "inventory_transactions" ("created_at");

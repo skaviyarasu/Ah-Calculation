@@ -32,7 +32,9 @@ CREATE TABLE "inventory_suppliers" (
   "updated_at" timestamptz NOT NULL DEFAULT timezone('utc'::text, now()),
   PRIMARY KEY ("id"),
   CONSTRAINT "inventory_suppliers_code_key" UNIQUE ("code"),
-  CONSTRAINT "inventory_suppliers_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION
+  CONSTRAINT "inventory_suppliers_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "inventory_suppliers_payment_method_check" CHECK (payment_method = ANY (ARRAY['cash'::text, 'bank_transfer'::text, 'cheque'::text, 'card'::text, 'online'::text, 'other'::text])),
+  CONSTRAINT "inventory_suppliers_status_check" CHECK (status = ANY (ARRAY['active'::text, 'inactive'::text, 'archived'::text]))
 );
 -- create index "inventory_suppliers_name_idx" to table: "inventory_suppliers"
 CREATE INDEX "inventory_suppliers_name_idx" ON "inventory_suppliers" ("name");
