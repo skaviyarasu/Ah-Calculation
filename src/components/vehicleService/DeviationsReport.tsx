@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { DeviationFilters, DeviationKind, DeviationReason, DeviationRow, ServiceType, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
-import { DEVIATION_KIND_LABEL, PHASE_LABEL, countByReason, formatMinutes } from '../../lib/vehicleService/index.ts';
+import type { AndonCallRow, DeviationFilters, DeviationKind, DeviationReason, DeviationRow, ServiceType, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
+import { DEVIATION_KIND_LABEL, PHASE_LABEL, andonStats, countByReason, formatMinutes } from '../../lib/vehicleService/index.ts';
 import { ErrorBox, Field, field, formatDateTime } from './ui.tsx';
 
 export interface DeviationsReportProps {
@@ -13,6 +13,7 @@ const isoDate = (d: Date) => d.toISOString().slice(0, 10);
 export default function DeviationsReport({ api }: DeviationsReportProps) {
   const [filters, setFilters] = useState<DeviationFilters>(() => ({ from: isoDate(new Date(Date.now() - 30 * 86400000)), to: isoDate(new Date()), kind: '' }));
   const [rows, setRows] = useState<DeviationRow[]>([]);
+  const [calls, setCalls] = useState<AndonCallRow[]>([]);
   const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
   const [reasons, setReasons] = useState<DeviationReason[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +32,12 @@ export default function DeviationsReport({ api }: DeviationsReportProps) {
     setLoading(true);
     setError(null);
     try {
-      setRows(await api.listDeviations(filters));
+      const [deviations, andon] = await Promise.all([
+        api.listDeviations(filters),
+        api.listAndonCalls({ from: filters.from, to: filters.to, serviceTypeId: filters.serviceTypeId }),
+      ]);
+      setRows(deviations);
+      setCalls(andon);
     } catch (e) {
       setError(e instanceof Error ? e.message : String((e as { message?: unknown })?.message ?? e));
     } finally {
@@ -47,6 +53,8 @@ export default function DeviationsReport({ api }: DeviationsReportProps) {
   const reasonName = (id: string | null) => (id === null ? null : reasons.find((r) => r.id === id)?.name ?? '—');
   const typeName = (id: string | null) => serviceTypes.find((t) => t.id === id)?.name ?? '—';
   const counts = countByReason(rows, reasons);
+  const andon = andonStats(calls, reasons);
+  const optMinutes = (m: number | null) => (m === null ? '—' : formatMinutes(m));
   const subject = (r: DeviationRow) =>
     r.kind === 'stage'
       ? [r.stage_name, r.problem_description].filter(Boolean).join(' · ')
@@ -125,6 +133,39 @@ export default function DeviationsReport({ api }: DeviationsReportProps) {
                   <td className={`py-1 pr-4 ${c.reasonId === null ? 'text-genie-warning-fg' : ''}`}>{c.name}</td>
                   <td className="py-1 pr-4 text-right tabular-nums">{c.count}</td>
                   <td className="py-1 text-right tabular-nums">{formatMinutes(c.overMinutes)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      <section className="genie-card">
+        <h3 className="genie-card-title">
+          Andon calls <span className="text-sm font-normal text-genie-text-secondary">({calls.length})</span>
+        </h3>
+        <p className="text-xs text-genie-text-secondary">Calls for help raised in the period (by date raised; kind and reason filters above do not apply). Times are averages from raising the call.</p>
+        {andon.length === 0 ? (
+          <p className="text-sm text-genie-text-secondary">{loading ? 'Loading…' : 'No andon calls in this period.'}</p>
+        ) : (
+          <table className="w-full max-w-2xl text-left text-sm">
+            <thead>
+              <tr className="text-genie-text-secondary">
+                <th className="py-1 pr-4 font-medium">Reason</th>
+                <th className="py-1 pr-4 text-right font-medium">Calls</th>
+                <th className="py-1 pr-4 text-right font-medium">Still open</th>
+                <th className="py-1 pr-4 text-right font-medium">Time to respond</th>
+                <th className="py-1 text-right font-medium">Time to resolve</th>
+              </tr>
+            </thead>
+            <tbody>
+              {andon.map((a) => (
+                <tr key={a.reasonId} className="border-t border-genie-border">
+                  <td className="py-1 pr-4">{a.name}</td>
+                  <td className="py-1 pr-4 text-right tabular-nums">{a.calls}</td>
+                  <td className={`py-1 pr-4 text-right tabular-nums ${a.open ? 'text-genie-danger-fg' : ''}`}>{a.open}</td>
+                  <td className="py-1 pr-4 text-right tabular-nums">{optMinutes(a.avgToAcknowledge)}</td>
+                  <td className="py-1 text-right tabular-nums">{optMinutes(a.avgToResolve)}</td>
                 </tr>
               ))}
             </tbody>
