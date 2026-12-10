@@ -177,14 +177,18 @@ export interface Spare {
   id: string;
   job_card_id: string;
   problem_id: string;
-  item_id: string;
-  location_id: string;
+  /** Free text (KAN-94). */
+  description: string;
+  part_no: string | null;
   quantity: number;
   unit_price: number;
-  /** Joined from inventory_items for display. */
-  item_name?: string;
-  item_code?: string;
+  /** Set only on spares taken from inventory before KAN-94; removing one returns its stock. */
+  item_id: string | null;
+  location_id: string | null;
+  inventory_transaction_id: string | null;
 }
+
+export type SpareDraft = Pick<Spare, 'description' | 'part_no' | 'quantity' | 'unit_price'>;
 
 export interface Labour {
   id: string;
@@ -215,17 +219,6 @@ export interface JobCardBundle {
 }
 
 /** One inventory item with its stock at one location of a branch. */
-export interface StockOption {
-  item_id: string;
-  item_code: string;
-  item_name: string;
-  unit: string;
-  selling_price: number | null;
-  location_id: string;
-  location_name: string;
-  quantity: number;
-}
-
 export interface JobCardFilters {
   status?: JobCardStatus | '';
   serviceTypeId?: string;
@@ -264,8 +257,7 @@ export interface VehicleServiceApi {
   updateStageLog(id: string, changes: Partial<Pick<StageLog, 'stage_id' | 'problem_id' | 'technician_id' | 'started_at' | 'ended_at' | 'notes'>>): Promise<void>;
   deleteStageLog(id: string): Promise<void>;
 
-  stockOptions(branchId: string | null): Promise<StockOption[]>;
-  addSpare(problemId: string, itemId: string, locationId: string, quantity: number, unitPrice: number | null): Promise<void>;
+  addSpare(problemId: string, spare: SpareDraft): Promise<void>;
   removeSpare(id: string): Promise<void>;
   addLabour(jobCardId: string, problemId: string, labour: Pick<Labour, 'description' | 'hours' | 'amount'>): Promise<void>;
   deleteLabour(id: string): Promise<void>;

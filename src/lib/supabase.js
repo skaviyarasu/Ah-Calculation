@@ -2386,7 +2386,8 @@ export const adminUsers = {
 }
 
 // Service job cards (vehicle / electronics / battery service types; database/schema, vs_* objects).
-// Status changes and spares go through RPCs; spares move inventory stock.
+// Status changes and spares go through RPCs. Spares are free text (KAN-94); only spares
+// taken from inventory before that return stock when removed.
 const vsCheck = ({ error }) => {
   if (error) throw error
 }
@@ -2449,7 +2450,7 @@ export const vehicleService = {
       supabase.from('vs_job_card_problems').select('*').eq('job_card_id', id).order('sort_order').order('created_at'),
       supabase.from('vs_job_card_checks').select('*').eq('job_card_id', id).order('sort_order').order('created_at'),
       supabase.from('vs_job_card_stage_logs').select('*').eq('job_card_id', id).order('started_at'),
-      supabase.from('vs_job_card_spares').select('*, inventory_items(item_name, item_code)').eq('job_card_id', id).order('created_at'),
+      supabase.from('vs_job_card_spares').select('*').eq('job_card_id', id).order('created_at'),
       supabase.from('vs_job_card_labour').select('*').eq('job_card_id', id).order('created_at')
     ])
     for (const r of [card, revisions, problems, checks, stageLogs, spares, labour]) vsCheck(r)
@@ -2459,7 +2460,7 @@ export const vehicleService = {
       problems: problems.data || [],
       checks: checks.data || [],
       stageLogs: stageLogs.data || [],
-      spares: (spares.data || []).map(({ inventory_items: item, ...s }) => ({ ...s, item_name: item?.item_name, item_code: item?.item_code })),
+      spares: spares.data || [],
       labour: labour.data || []
     }
   },
@@ -2550,37 +2551,13 @@ export const vehicleService = {
     vsCheck(await supabase.from('vs_job_card_stage_logs').delete().eq('id', id))
   },
 
-  /** Inventory items with stock at the branch's locations (all branches when branchId is empty). */
-  async stockOptions(branchId) {
-    let levels = supabase
-      .from('inventory_stock_levels')
-      .select('item_id, location_id, quantity, inventory_locations!inner(name, branch_id), inventory_items!inner(item_code, item_name, unit, selling_price, status)')
-      .gt('quantity', 0)
-    if (branchId) levels = levels.eq('inventory_locations.branch_id', branchId)
-    const { data, error } = await levels
-    if (error) throw error
-    return (data || [])
-      .filter((r) => (r.inventory_items?.status ?? 'active') === 'active')
-      .map((r) => ({
-        item_id: r.item_id,
-        item_code: r.inventory_items.item_code,
-        item_name: r.inventory_items.item_name,
-        unit: r.inventory_items.unit,
-        selling_price: r.inventory_items.selling_price,
-        location_id: r.location_id,
-        location_name: r.inventory_locations.name,
-        quantity: Number(r.quantity)
-      }))
-      .sort((a, b) => a.item_name.localeCompare(b.item_name))
-  },
-
-  async addSpare(problemId, itemId, locationId, quantity, unitPrice) {
+  async addSpare(problemId, spare) {
     vsCheck(await supabase.rpc('vs_add_job_card_spare', {
       p_problem: problemId,
-      p_item: itemId,
-      p_location: locationId,
-      p_quantity: quantity,
-      p_unit_price: unitPrice
+      p_description: spare.description,
+      p_part_no: spare.part_no,
+      p_quantity: spare.quantity,
+      p_unit_price: spare.unit_price
     }))
   },
 
