@@ -48,6 +48,19 @@ describe('card measure', () => {
   });
 });
 
+describe('informed in time', () => {
+  it('counts slipped cards where the customer was reached before the original promise', () => {
+    const late = (contacts: Array<{ contacted_at: string; reached: boolean }>) =>
+      cardMeasure({ card: card({ expected_delivery_at: at('12:00') }), stageLogs: [], phaseLog: [], contacts });
+    expect(late([{ contacted_at: at('11:00'), reached: true }])).toMatchObject({ slipped: true, informedInTime: true });
+    expect(late([{ contacted_at: at('11:00'), reached: false }]).informedInTime).toBe(false);
+    expect(late([{ contacted_at: at('13:00'), reached: true }]).informedInTime).toBe(false);
+    expect(cardMeasure({ card: card(), stageLogs: [], phaseLog: [] })).toMatchObject({ slipped: false, informedInTime: null });
+    const s = summarizeMeasures([late([{ contacted_at: at('11:00'), reached: true }]), late([]), cardMeasure({ card: card(), stageLogs: [], phaseLog: [] })]);
+    expect(s).toMatchObject({ slipped: 2, informedInTime: 0.5 });
+  });
+});
+
 describe('summary', () => {
   const a = cardMeasure({ card: card(), stageLogs: [log('09:00', '11:00')], phaseLog: [visit('inspection', '08:00', '10:00')] }); // lead 360, work 120, on time
   const b = cardMeasure({ card: card({ id: 'b', expected_delivery_at: at('12:00'), revised_delivery_at: at('15:00') }), stageLogs: [], phaseLog: [] }); // lead 360, late vs original

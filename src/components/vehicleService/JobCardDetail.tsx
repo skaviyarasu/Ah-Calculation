@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   CheckResult,
+  ContactChannel,
   Deviation,
   DeviationReason,
   PhaseLimit,
@@ -56,6 +57,9 @@ import {
   UNIT_KIND_LABEL,
   needsSticker,
   vehicleNumber,
+  CHANNEL_LABEL,
+  CONTACT_TRIGGER_TEXT,
+  contactPrompt,
 } from '../../lib/vehicleService/index.ts';
 import { HistoryList, StickerButton, UnitEditor, VehicleEditor } from './register.tsx';
 import { DeliveryBadge, JobCardForm, jobCardInputError } from './JobCards.tsx';
@@ -249,6 +253,7 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
           </div>
         )}
         <AndonPanel bundle={bundle} access={access} reasons={reasons} busy={busy} run={run} api={api} problemName={problemName} now={now} />
+        <CustomerContactPanel bundle={bundle} access={access} busy={busy} run={run} api={api} now={now} />
         <div className="flex flex-wrap gap-2 border-b border-genie-border">
           {(
             [
@@ -1889,6 +1894,129 @@ function AndonPanel({
                   <li key={c.id}>
                     <span className="font-medium text-genie-text">{reasonName(c.reason_id)}</span>
                     {c.note && ` – ${c.note}`} · resolved in {formatMinutes((Date.parse(c.resolved_at as string) - Date.parse(c.raised_at)) / 60000)}: {c.resolution}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Tell the customer when the plan slips (KAN-99): a prompt after a promise change, when the
+ * delivery is due soon or overdue, or after an andon call; and the log of contacts.
+ */
+function CustomerContactPanel({
+  bundle,
+  access,
+  busy,
+  run,
+  api,
+  now,
+}: {
+  bundle: JobCardBundle;
+  access: VehicleServiceAccess;
+  busy: boolean;
+  run: (action: () => Promise<unknown>) => Promise<boolean>;
+  api: VehicleServiceApi;
+  now: Date;
+}) {
+  const [open, setOpen] = useState(false);
+  const [channel, setChannel] = useState<ContactChannel>('phone');
+  const [reached, setReached] = useState(true);
+  const [note, setNote] = useState('');
+  const { card } = bundle;
+  const canLog = (access.canManageJobCards || access.canRecordCharges) && card.status !== 'closed';
+  const latest = (rows: string[]) => rows.reduce<string | null>((max, r) => (max === null || r > max ? r : max), null);
+  const prompt = contactPrompt(
+    card,
+    { lastRevisionAt: latest(bundle.revisions.map((r) => r.revised_at)), lastAndonAt: latest(bundle.andonCalls.map((c) => c.raised_at)) },
+    bundle.contacts,
+    now,
+  );
+  const contacts = [...bundle.contacts].reverse();
+  if (!prompt && !contacts.length && !canLog) return null;
+
+  const form = (
+    <div className="flex flex-wrap items-end gap-3">
+      <Field label="How" className="basis-36">
+        <select className={field} value={channel} onChange={(e) => setChannel(e.target.value as ContactChannel)}>
+          {(Object.keys(CHANNEL_LABEL) as ContactChannel[]).map((c) => (
+            <option key={c} value={c}>
+              {CHANNEL_LABEL[c]}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Reached?" className="basis-40">
+        <select className={field} value={reached ? 'yes' : 'no'} onChange={(e) => setReached(e.target.value === 'yes')}>
+          <option value="yes">Yes, spoke / replied</option>
+          <option value="no">No answer</option>
+        </select>
+      </Field>
+      <Field label="What was said" className="min-w-64 flex-1">
+        <input className={field} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Told new time 5 pm, customer OK" />
+      </Field>
+      <button
+        type="button"
+        className="genie-btn-primary"
+        disabled={busy || !note.trim()}
+        onClick={async () => {
+          if (await run(() => api.logCustomerContact(card.id, channel, reached, note.trim()))) {
+            setOpen(false);
+            setNote('');
+            setReached(true);
+          }
+        }}
+      >
+        Save contact
+      </button>
+      <button type="button" className="genie-btn-secondary" onClick={() => setOpen(false)}>
+        Cancel
+      </button>
+    </div>
+  );
+
+  return (
+    <div className="flex flex-col gap-2">
+      {prompt && (
+        <div className="flex flex-col gap-2 rounded-genie-md border border-genie-warning-border bg-[#fff6e5] px-4 py-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-sm text-genie-warning-fg">
+              📞 <strong>Tell the customer</strong>: {CONTACT_TRIGGER_TEXT[prompt.trigger.kind]}
+              {prompt.notReached && ` – last try (${formatDateTime(prompt.notReached.contacted_at)}) did not reach them`}.
+            </span>
+            {canLog && !open && (
+              <button type="button" className="genie-btn-secondary ml-auto" onClick={() => setOpen(true)}>
+                Log contact
+              </button>
+            )}
+          </div>
+          {open && form}
+        </div>
+      )}
+      {!prompt && open && <div className="rounded-genie-md bg-genie-muted px-4 py-3">{form}</div>}
+      {(contacts.length > 0 || (canLog && !prompt && !open)) && (
+        <div className="flex flex-wrap items-center gap-3 text-xs text-genie-text-secondary">
+          {canLog && !prompt && !open && (
+            <button type="button" className="genie-btn-secondary" onClick={() => setOpen(true)}>
+              📞 Log customer contact
+            </button>
+          )}
+          {contacts.length > 0 && (
+            <details>
+              <summary className="cursor-pointer">
+                {contacts.length} customer contact{contacts.length === 1 ? '' : 's'}
+                {` · last ${formatDateTime(contacts[0].contacted_at)}`}
+              </summary>
+              <ul className="mt-1 flex flex-col gap-1">
+                {contacts.map((c) => (
+                  <li key={c.id}>
+                    {formatDateTime(c.contacted_at)} · {CHANNEL_LABEL[c.channel]} · {c.reached ? 'reached' : <span className="text-genie-warning-fg">not reached</span>} –{' '}
+                    <span className="text-genie-text">{c.note}</span>
                   </li>
                 ))}
               </ul>

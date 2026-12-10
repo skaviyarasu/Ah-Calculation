@@ -22,7 +22,7 @@ const card = (over: Partial<JobCard> = {}): JobCard =>
 const stage: ServiceStage = { id: 'wash', service_type_id: 't', name: 'Washing', sort_order: 10, active: true, standard_minutes: 30 };
 const running = (startedMinsAgo: number, problemId: string | null = null): StageLog =>
   ({ id: `l${startedMinsAgo}`, job_card_id: 'jc', stage_id: 'wash', problem_id: problemId, technician_id: null, started_at: minsAgo(startedMinsAgo), ended_at: null, notes: null }) as StageLog;
-const item = (over: Partial<BoardItem> = {}): BoardItem => ({ card: card(), stageLogs: [], problems: [], phaseEntry: null, unexplainedDeviations: 0, openCalls: [], ...over });
+const item = (over: Partial<BoardItem> = {}): BoardItem => ({ card: card(), stageLogs: [], problems: [], phaseEntry: null, unexplainedDeviations: 0, openCalls: [], lastRevisionAt: null, lastAndonAt: null, contacts: [], ...over });
 const ctx = (limits: PhaseLimit[] = []) => ({ stages: [stage], limits, tolerancePct: 10, stageName: () => 'Washing', reasonName: () => 'Spares not available', now });
 
 describe('target level', () => {
@@ -66,6 +66,13 @@ describe('andon state', () => {
     const s = andonState(item({ problems: [problem], stageLogs: [running(20, 'p1')] }), ctx());
     expect(s.level).toBe('red');
     expect(s.signals.map((x) => x.text)).toContain('Problem 1: 20 min of 15 min estimated');
+  });
+  it('warns (amber) when the customer has not been told about a change', () => {
+    const s = andonState(item({ lastRevisionAt: minsAgo(10) }), ctx());
+    expect(s).toMatchObject({ level: 'amber' });
+    expect(s.signals[0].text).toBe('Customer not told');
+    const told = { id: 'k', job_card_id: 'jc', contacted_at: minsAgo(5), channel: 'phone' as const, reached: true, note: 'ok' };
+    expect(andonState(item({ lastRevisionAt: minsAgo(10), contacts: [told] }), ctx()).level).toBe('green');
   });
   it('ignores running work on a completed card', () => {
     expect(andonState(item({ card: card({ status: 'completed' }), stageLogs: [running(40)] }), ctx()).level).toBe('green');

@@ -187,6 +187,22 @@ export interface BoardItem {
   phaseEntry: PhaseLogEntry | null;
   unexplainedDeviations: number;
   openCalls: AndonCall[];
+  /** Time of the latest delivery revision, and of the latest andon call raised (KAN-99). */
+  lastRevisionAt: string | null;
+  lastAndonAt: string | null;
+  contacts: CustomerContact[];
+}
+
+export type ContactChannel = 'phone' | 'whatsapp' | 'sms' | 'email' | 'in_person';
+
+/** A contact with the customer about a job card (KAN-99). Kept, not edited. */
+export interface CustomerContact {
+  id: string;
+  job_card_id: string;
+  contacted_at: string;
+  channel: ContactChannel;
+  reached: boolean;
+  note: string;
 }
 
 /** A countermeasure against a root cause: owner and due date, then done, then checked for effect. */
@@ -371,6 +387,7 @@ export interface JobCardBundle {
   phaseLog: PhaseLogEntry[];
   deviations: Deviation[];
   andonCalls: AndonCall[];
+  contacts: CustomerContact[];
 }
 
 export interface JobCardFilters {
@@ -471,7 +488,10 @@ export interface VehicleServiceApi {
   findJobCardIssues(jobCardNo: string): Promise<JobCardIssues | null>;
 
   /** Job cards delivered in the period (by delivery date) with their stage logs and phase history (KAN-98). At most 1000. */
-  listDelivered(filters: Pick<DeviationFilters, 'from' | 'to' | 'serviceTypeId'>): Promise<Array<{ card: JobCard; stageLogs: StageLog[]; phaseLog: PhaseLogEntry[] }>>;
+  listDelivered(filters: Pick<DeviationFilters, 'from' | 'to' | 'serviceTypeId'>): Promise<Array<{ card: JobCard; stageLogs: StageLog[]; phaseLog: PhaseLogEntry[]; contacts: CustomerContact[] }>>;
+
+  /** Logs a contact with the customer (KAN-99). */
+  logCustomerContact(jobCardId: string, channel: ContactChannel, reached: boolean, note: string): Promise<void>;
 }
 
 export interface VehicleServiceAccess {

@@ -7,12 +7,13 @@
  * Clock time; working hours wait for the shop calendar (KAN-92).
  */
 import { PHASES } from './phase.ts';
-import type { JobCard, JobCardPhase, PhaseLogEntry, StageLog } from './types.ts';
+import type { CustomerContact, JobCard, JobCardPhase, PhaseLogEntry, StageLog } from './types.ts';
 
 export interface DeliveredCard {
   card: JobCard;
   stageLogs: StageLog[];
   phaseLog: PhaseLogEntry[];
+  contacts?: Pick<CustomerContact, 'contacted_at' | 'reached'>[];
 }
 
 export interface CardMeasure {
@@ -27,6 +28,10 @@ export interface CardMeasure {
   onTimeLatest: boolean | null;
   /** The promise was revised to a later time. */
   moved: boolean;
+  /** Late against the original promise, or the promise was moved later (needs an original promise). */
+  slipped: boolean;
+  /** For a slipped card: the customer was reached before the original promise passed (KAN-99). */
+  informedInTime: boolean | null;
   phaseMinutes: Partial<Record<JobCardPhase, number>>;
 }
 
@@ -53,7 +58,7 @@ export function unionMinutes(intervals: Array<[number, number]>, from: number, t
 }
 
 /** Measures for one delivered job card. Stage logs still running at delivery count up to delivery. */
-export function cardMeasure({ card, stageLogs, phaseLog }: DeliveredCard): CardMeasure {
+export function cardMeasure({ card, stageLogs, phaseLog, contacts = [] }: DeliveredCard): CardMeasure {
   const start = ms(card.received_at);
   const end = ms(card.delivered_at as string);
   const leadMinutes = Math.max(0, (end - start) / 60000);
@@ -66,6 +71,9 @@ export function cardMeasure({ card, stageLogs, phaseLog }: DeliveredCard): CardM
     const minutes = Math.max(0, (Math.min(visit.left_at ? ms(visit.left_at) : end, end) - ms(visit.entered_at)) / 60000);
     phaseMinutes[visit.phase] = (phaseMinutes[visit.phase] ?? 0) + minutes;
   }
+  const moved = Boolean(card.revised_delivery_at && card.expected_delivery_at && ms(card.revised_delivery_at) > ms(card.expected_delivery_at));
+  const slipped = vsOriginal !== null && (vsOriginal > 0 || moved);
+  const informedInTime = slipped ? contacts.some((c) => c.reached && ms(c.contacted_at) <= ms(card.expected_delivery_at as string)) : null;
   return {
     card,
     leadMinutes,
@@ -75,7 +83,9 @@ export function cardMeasure({ card, stageLogs, phaseLog }: DeliveredCard): CardM
     vsLatest,
     onTimeOriginal: vsOriginal === null ? null : vsOriginal <= 0,
     onTimeLatest: vsLatest === null ? null : vsLatest <= 0,
-    moved: Boolean(card.revised_delivery_at && card.expected_delivery_at && ms(card.revised_delivery_at) > ms(card.expected_delivery_at)),
+    moved,
+    slipped,
+    informedInTime,
     phaseMinutes,
   };
 }
@@ -88,6 +98,10 @@ export interface MeasureSummary {
   onTimeOriginal: number | null;
   onTimeLatest: number | null;
   moved: number | null;
+  /** Cards that slipped (late vs original promise, or promise moved later). */
+  slipped: number;
+  /** Share of slipped cards where the customer was reached before the original promise; null = none slipped. */
+  informedInTime: number | null;
   avgLeadMinutes: number | null;
   medianLeadMinutes: number | null;
   /** Work as a share of all lead time, 0–1. */
@@ -120,6 +134,8 @@ export function summarizeMeasures(measures: CardMeasure[]): MeasureSummary {
     onTimeOriginal: share(promised.filter((m) => m.onTimeOriginal).length, promised.length),
     onTimeLatest: share(latestPromised.filter((m) => m.onTimeLatest).length, latestPromised.length),
     moved: share(promised.filter((m) => m.moved).length, promised.length),
+    slipped: measures.filter((m) => m.slipped).length,
+    informedInTime: share(measures.filter((m) => m.informedInTime).length, measures.filter((m) => m.slipped).length),
     avgLeadMinutes: n ? lead / n : null,
     medianLeadMinutes: median(measures.map((m) => m.leadMinutes)),
     workShare: lead ? work / lead : null,

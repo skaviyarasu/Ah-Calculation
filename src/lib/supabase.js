@@ -2451,7 +2451,7 @@ export const vehicleService = {
   },
 
   async getJobCard(id) {
-    const [card, revisions, problems, checks, stageLogs, spares, labour, phaseLog, deviations, andonCalls] = await Promise.all([
+    const [card, revisions, problems, checks, stageLogs, spares, labour, phaseLog, deviations, andonCalls, contacts] = await Promise.all([
       supabase.from('vs_job_cards').select(VS_CARD_SELECT).eq('id', id).single(),
       supabase.from('vs_job_card_delivery_revisions').select('*').eq('job_card_id', id).order('revised_at'),
       supabase.from('vs_job_card_problems').select('*').eq('job_card_id', id).order('sort_order').order('created_at'),
@@ -2461,9 +2461,10 @@ export const vehicleService = {
       supabase.from('vs_job_card_labour').select('*').eq('job_card_id', id).order('created_at'),
       supabase.from('vs_job_card_phase_log').select('*').eq('job_card_id', id).order('entered_at'),
       supabase.from('vs_job_card_deviations').select('*').eq('job_card_id', id).order('detected_at'),
-      supabase.from('vs_andon_calls').select('*').eq('job_card_id', id).order('raised_at')
+      supabase.from('vs_andon_calls').select('*').eq('job_card_id', id).order('raised_at'),
+      supabase.from('vs_customer_contacts').select('*').eq('job_card_id', id).order('contacted_at')
     ])
-    for (const r of [card, revisions, problems, checks, stageLogs, spares, labour, phaseLog, deviations, andonCalls]) vsCheck(r)
+    for (const r of [card, revisions, problems, checks, stageLogs, spares, labour, phaseLog, deviations, andonCalls, contacts]) vsCheck(r)
     return {
       card: card.data,
       revisions: revisions.data || [],
@@ -2474,7 +2475,8 @@ export const vehicleService = {
       labour: labour.data || [],
       phaseLog: phaseLog.data || [],
       deviations: deviations.data || [],
-      andonCalls: andonCalls.data || []
+      andonCalls: andonCalls.data || [],
+      contacts: contacts.data || []
     }
   },
 
@@ -2810,22 +2812,28 @@ export const vehicleService = {
     if (error) throw error
     if (!cards?.length) return []
     const ids = cards.map((c) => c.id)
-    const [logs, problems, phases, deviations, calls] = await Promise.all([
+    const [logs, problems, phases, deviations, calls, revisions, contacts] = await Promise.all([
       supabase.from('vs_job_card_stage_logs').select('*').in('job_card_id', ids).order('started_at'),
       supabase.from('vs_job_card_problems').select('*').in('job_card_id', ids).order('sort_order').order('created_at'),
       supabase.from('vs_job_card_phase_log').select('*').in('job_card_id', ids).is('left_at', null),
       supabase.from('vs_job_card_deviations').select('id, job_card_id').in('job_card_id', ids).is('reason_id', null),
-      supabase.from('vs_andon_calls').select('*').in('job_card_id', ids).is('resolved_at', null).order('raised_at')
+      supabase.from('vs_andon_calls').select('*').in('job_card_id', ids).order('raised_at'),
+      supabase.from('vs_job_card_delivery_revisions').select('job_card_id, revised_at').in('job_card_id', ids),
+      supabase.from('vs_customer_contacts').select('*').in('job_card_id', ids).order('contacted_at')
     ])
-    for (const r of [logs, problems, phases, deviations, calls]) vsCheck(r)
+    for (const r of [logs, problems, phases, deviations, calls, revisions, contacts]) vsCheck(r)
     const by = (rows, id) => (rows.data || []).filter((r) => r.job_card_id === id)
+    const latest = (rows, id, key) => by(rows, id).reduce((max, r) => (max === null || r[key] > max ? r[key] : max), null)
     return cards.map((card) => ({
       card,
       stageLogs: by(logs, card.id),
       problems: by(problems, card.id),
       phaseEntry: by(phases, card.id)[0] ?? null,
       unexplainedDeviations: by(deviations, card.id).length,
-      openCalls: by(calls, card.id)
+      openCalls: by(calls, card.id).filter((c) => !c.resolved_at),
+      lastRevisionAt: latest(revisions, card.id, 'revised_at'),
+      lastAndonAt: latest(calls, card.id, 'raised_at'),
+      contacts: by(contacts, card.id)
     }))
   },
 
@@ -2964,21 +2972,30 @@ export const vehicleService = {
     const ids = cards.map((c) => c.id)
     const logs = []
     const phases = []
+    const contacts = []
     for (let i = 0; i < ids.length; i += 150) {
       const chunk = ids.slice(i, i + 150)
-      const [l, p] = await Promise.all([
+      const [l, p, c] = await Promise.all([
         supabase.from('vs_job_card_stage_logs').select('job_card_id, started_at, ended_at').in('job_card_id', chunk),
-        supabase.from('vs_job_card_phase_log').select('job_card_id, phase, entered_at, left_at').in('job_card_id', chunk)
+        supabase.from('vs_job_card_phase_log').select('job_card_id, phase, entered_at, left_at').in('job_card_id', chunk),
+        supabase.from('vs_customer_contacts').select('job_card_id, contacted_at, reached').in('job_card_id', chunk)
       ])
       vsCheck(l)
       vsCheck(p)
+      vsCheck(c)
       logs.push(...(l.data || []))
       phases.push(...(p.data || []))
+      contacts.push(...(c.data || []))
     }
     return cards.map((card) => ({
       card,
       stageLogs: logs.filter((l) => l.job_card_id === card.id),
-      phaseLog: phases.filter((p) => p.job_card_id === card.id)
+      phaseLog: phases.filter((p) => p.job_card_id === card.id),
+      contacts: contacts.filter((c) => c.job_card_id === card.id)
     }))
+  },
+
+  async logCustomerContact(jobCardId, channel, reached, note) {
+    vsCheck(await supabase.rpc('vs_log_customer_contact', { p_job_card: jobCardId, p_channel: channel, p_reached: reached, p_note: note }))
   }
 }

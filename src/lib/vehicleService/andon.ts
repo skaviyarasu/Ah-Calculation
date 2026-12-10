@@ -6,6 +6,7 @@
  *   amber = at risk: 80 % of a target used, or the delivery promise within 4 hours;
  *   green = on plan.
  */
+import { contactPrompt } from './customerContact.ts';
 import { currentExpected } from './delivery.ts';
 import { formatMinutes, logMinutes } from './durations.ts';
 import { PHASES, PHASE_LABEL } from './phase.ts';
@@ -70,6 +71,9 @@ export function andonState(item: BoardItem, ctx: AndonContext): AndonState {
     if (minutesToPromise < 0) add('red', `Delivery overdue by ${formatMinutes(-minutesToPromise)}`);
     else if (minutesToPromise <= DUE_SOON_MINUTES) add('amber', `Delivery due in ${formatMinutes(minutesToPromise)}`);
   }
+
+  const tell = contactPrompt(card, item, item.contacts, ctx.now);
+  if (tell) add('amber', tell.notReached ? 'Customer not reached yet – try again' : 'Customer not told');
 
   if (card.status === 'open') {
     for (const row of stageTimes(item.stageLogs, ctx.stages, ctx.now).filter((r) => r.running)) {
