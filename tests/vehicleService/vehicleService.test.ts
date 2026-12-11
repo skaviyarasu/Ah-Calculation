@@ -126,10 +126,12 @@ describe('status rules', () => {
   });
 
   it('blocks completing without problems or with a running stage', () => {
-    expect(completeBlocker({ card: card('open'), problems: [], stageLogs: [] }, advisor)).toMatch(/at least one problem/);
-    expect(completeBlocker({ card: card('open'), problems: [problem], stageLogs: [log('1', 's', null, null, '2026-12-01T09:00:00Z', null)] }, advisor)).toMatch(/running stage/);
-    expect(completeBlocker({ card: card('open'), problems: [problem], stageLogs: [] }, advisor)).toBeNull();
-    expect(completeBlocker({ card: card('open'), problems: [problem], stageLogs: [] }, accounts)).toMatch(/service advisor/);
+    const passed = [{ id: 'q', job_card_id: 'jc', checker_id: 't', checked_at: '2026-12-01T12:00:00Z', passed: true, note: null, items: [] }];
+    expect(completeBlocker({ card: card('open'), problems: [], stageLogs: [], qualityChecks: [] }, advisor)).toMatch(/at least one problem/);
+    expect(completeBlocker({ card: card('open'), problems: [problem], stageLogs: [log('1', 's', null, null, '2026-12-01T09:00:00Z', null)], qualityChecks: [] }, advisor)).toMatch(/running stage/);
+    expect(completeBlocker({ card: card('open'), problems: [problem], stageLogs: [], qualityChecks: [] }, advisor)).toMatch(/quality check/);
+    expect(completeBlocker({ card: card('open'), problems: [problem], stageLogs: [], qualityChecks: passed }, advisor)).toBeNull();
+    expect(completeBlocker({ card: card('open'), problems: [problem], stageLogs: [], qualityChecks: passed }, accounts)).toMatch(/service advisor/);
   });
 
   it('closes only completed cards, by accounts', () => {

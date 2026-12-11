@@ -2,6 +2,7 @@
  * Who may change what on a job card, by status. Mirrors the RLS policies and RPCs of
  * the vehicle service policies and RPCs (database/schema) so the screens only offer what the database allows.
  */
+import { completeQualityBlocker } from './quality.ts';
 import type { JobCardBundle, JobCardPhase, JobCardStatus, VehicleServiceAccess } from './types.ts';
 
 export const STATUS_LABEL: Record<JobCardStatus, string> = {
@@ -26,12 +27,13 @@ export const canReopen = (status: JobCardStatus, access: VehicleServiceAccess): 
   status !== 'open' && access.isAdmin;
 
 /** Why the job card cannot be marked completed yet (null = it can). */
-export function completeBlocker(bundle: Pick<JobCardBundle, 'card' | 'problems' | 'stageLogs'>, access: VehicleServiceAccess): string | null {
+export function completeBlocker(bundle: Pick<JobCardBundle, 'card' | 'problems' | 'stageLogs' | 'qualityChecks'>, access: VehicleServiceAccess): string | null {
   if (!access.canManageJobCards) return 'Only a service advisor can complete a job card.';
   if (bundle.card.status !== 'open') return `The job card is already ${STATUS_LABEL[bundle.card.status].toLowerCase()}.`;
   if (bundle.problems.length === 0) return 'Add at least one problem first.';
   if (bundle.stageLogs.some((l) => !l.ended_at)) return 'Stop the running stage first.';
-  return null;
+  // KAN-101: a passed final quality check, covering every approved problem, no work after it.
+  return completeQualityBlocker(bundle);
 }
 
 /** Why the job card cannot be closed yet (null = it can). */

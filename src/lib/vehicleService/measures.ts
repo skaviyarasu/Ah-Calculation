@@ -11,7 +11,7 @@
 import { workingMinutes } from './calendar.ts';
 import { baselinePromise } from './delivery.ts';
 import { PHASES } from './phase.ts';
-import type { CustomerContact, JobCard, JobCardPhase, PhaseLogEntry, ShopCalendar, StageLog, JobCardWait } from './types.ts';
+import type { CustomerContact, JobCard, JobCardPhase, PhaseLogEntry, ShopCalendar, StageLog, JobCardWait, Problem, QualityCheck } from './types.ts';
 
 export interface DeliveredCard {
   card: JobCard;
@@ -20,6 +20,9 @@ export interface DeliveredCard {
   contacts?: Pick<CustomerContact, 'contacted_at' | 'reached'>[];
   /** Recorded waiting periods (KAN-92). */
   waits?: JobCardWait[];
+  /** Quality checks with items, and the problems they cover (KAN-101). */
+  qualityChecks?: QualityCheck[];
+  problems?: Pick<Problem, 'id' | 'technician_id' | 'problem_type_id'>[];
   /** The card's shop calendar; without one, working figures equal clock figures. */
   calendar?: ShopCalendar | null;
 }

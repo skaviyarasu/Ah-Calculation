@@ -547,6 +547,48 @@ export interface DeliveryRevision {
   revised_at: string;
 }
 
+export type TestResult = 'passed' | 'failed' | 'not_tested';
+
+/** One approved problem in a quality check (KAN-101). */
+export interface QualityCheckItem {
+  id: string;
+  check_id: string;
+  problem_id: string;
+  /** Checker confirms the problem is fixed. */
+  fixed: boolean;
+  test_result: TestResult;
+  note: string | null;
+  passed: boolean;
+}
+
+/** Final quality check of a job card (KAN-101), by a technician who did not do the work. */
+export interface QualityCheck {
+  id: string;
+  job_card_id: string;
+  checker_id: string;
+  checked_at: string;
+  passed: boolean;
+  note: string | null;
+  items: QualityCheckItem[];
+}
+
+/** Handover to the customer at delivery (KAN-101). */
+export interface Handover {
+  job_card_id: string;
+  work_explained: boolean;
+  old_parts_shown: boolean;
+  advice_given: boolean;
+  note: string | null;
+  recorded_at: string;
+}
+
+export interface QualityCheckInput {
+  problem_id: string;
+  fixed: boolean;
+  test_result: TestResult;
+  note: string | null;
+}
+
 export interface JobCardBundle {
   card: JobCard;
   revisions: DeliveryRevision[];
@@ -564,6 +606,9 @@ export interface JobCardBundle {
   waits: JobCardWait[];
   /** Issued versions, oldest first. */
   quotations: Quotation[];
+  /** Quality checks, oldest first, with their items (KAN-101). */
+  qualityChecks: QualityCheck[];
+  handover: Handover | null;
 }
 
 export interface JobCardFilters {
@@ -586,6 +631,9 @@ export interface VehicleServiceApi {
   reviseDelivery(id: string, revisedAt: string, reason: string): Promise<void>;
   /** null clears a delivery recorded by mistake. */
   recordDelivery(id: string, deliveredAt: string | null): Promise<void>;
+  /** KAN-101: returns whether the check passed (a failed one reopens the failing problems). */
+  recordQualityCheck(jobCardId: string, checkerId: string, items: QualityCheckInput[], note: string): Promise<boolean>;
+  recordHandover(jobCardId: string, h: Pick<Handover, 'work_explained' | 'old_parts_shown' | 'advice_given' | 'note'>): Promise<void>;
 
   /** One phase forward (advisor) or back (admin); the database checks phaseBlocker's rules. */
   setPhase(id: string, phase: JobCardPhase): Promise<void>;

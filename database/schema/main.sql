@@ -174,6 +174,8 @@
 -- atlas:import tables/vs_stages.sql
 -- atlas:import tables/vs_job_card_deviations.sql
 -- atlas:import policies/deviations_readable.sql
+-- atlas:import tables/vs_job_card_handovers.sql
+-- atlas:import policies/handovers_readable.sql
 -- atlas:import tables/vs_job_card_labour.sql
 -- atlas:import policies/labour_edited_while_completed.sql
 -- atlas:import policies/labour_readable.sql
@@ -183,6 +185,10 @@
 -- atlas:import policies/phase_log_readable.sql
 -- atlas:import policies/problems_edited_while_open.sql
 -- atlas:import policies/problems_readable.sql
+-- atlas:import tables/vs_job_card_quality_checks.sql
+-- atlas:import tables/vs_job_card_quality_check_items.sql
+-- atlas:import policies/quality_check_items_readable.sql
+-- atlas:import policies/quality_checks_readable.sql
 -- atlas:import policies/quotations_readable.sql
 -- atlas:import functions/vs_job_card_quotable.sql
 -- atlas:import tables/vs_job_card_quote_lines.sql
@@ -400,7 +406,9 @@
 -- atlas:import functions/vs_log_customer_contact.sql
 -- atlas:import functions/vs_raise_andon.sql
 -- atlas:import functions/vs_raise_problem_from_check.sql
+-- atlas:import functions/vs_record_handover.sql
 -- atlas:import functions/vs_record_job_card_delivery.sql
+-- atlas:import functions/vs_record_quality_check.sql
 -- atlas:import functions/vs_remove_job_card_spare.sql
 -- atlas:import functions/vs_reopen_job_card.sql
 -- atlas:import functions/vs_resolve_andon.sql

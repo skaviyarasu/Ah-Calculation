@@ -26,6 +26,7 @@ import type {
 } from '../../lib/vehicleService/index.ts';
 import QuotationTab, { ApprovalPill } from './QuotationTab.tsx';
 import { FlowPanel, ReadinessPanel } from './ReadinessPanels.tsx';
+import { HandoverFields, HandoverSummary, QualityCheckTab, emptyHandover, handoverError } from './QualityPanels.tsx';
 import type { Vendor, WaitingReason } from '../../lib/vehicleService/index.ts';
 import {
   CHECK_RESULT_LABEL,
@@ -86,7 +87,7 @@ export interface JobCardDetailProps {
   onOpenUnit?: (tag: string) => void;
 }
 
-type Tab = 'details' | 'problems' | 'inspection' | 'quotation' | 'stages' | 'time' | 'charges';
+type Tab = 'details' | 'problems' | 'inspection' | 'quotation' | 'stages' | 'quality' | 'time' | 'charges';
 
 const PROBLEM_STATUS: Record<Problem['status'], string> = { open: 'Open', fixed: 'Fixed', not_fixed: 'Not fixed' };
 
@@ -302,6 +303,9 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
               ['inspection', `Inspection (${progress.answered}/${progress.total})`],
               ...(usesQuotation || bundle.quotations.length ? ([['quotation', pendingDecisions && card.phase !== 'inspection' ? `Quotation (${pendingDecisions} awaiting)` : 'Quotation']] as Array<[Tab, string]>) : []),
               ['stages', 'Stages & time'],
+              ...((card.status === 'open' && card.phase === 'in_service') || bundle.qualityChecks.length
+                ? ([['quality', bundle.qualityChecks.length ? `Quality check (${bundle.qualityChecks[bundle.qualityChecks.length - 1].passed ? 'passed' : 'failed'})` : 'Quality check']] as Array<[Tab, string]>)
+                : []),
               ['time', bundle.deviations.length ? `Plan vs actual (${bundle.deviations.length} deviation${bundle.deviations.length === 1 ? '' : 's'})` : 'Plan vs actual'],
               ['charges', 'Spares & labour'],
             ] as Array<[Tab, string]>
@@ -360,6 +364,7 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
           lookups={lookups}
         />
       )}
+      {tab === 'quality' && <QualityCheckTab bundle={bundle} access={access} busy={busy} run={run} api={api} technicians={technicians} />}
       {tab === 'charges' && <ChargesTab bundle={bundle} editable={editCharges} busy={busy} run={run} api={api} access={access} serviceType={serviceType} />}
     </div>
   );
@@ -538,6 +543,8 @@ function DeliverySection({ bundle, access, busy, run, api, now }: Omit<TabProps,
   const [reason, setReason] = useState('');
   const [delivering, setDelivering] = useState(false);
   const [deliveredAt, setDeliveredAt] = useState('');
+  const [handover, setHandover] = useState(emptyHandover);
+  const needsHandover = !card.delivered_at;
 
   const reviseError = !revisedAt
     ? 'Enter the revised date.'
@@ -656,16 +663,22 @@ function DeliverySection({ bundle, access, busy, run, api, now }: Omit<TabProps,
 
       {delivering && (
         <div className="flex flex-wrap items-end gap-4 rounded-genie-md border border-genie-border p-4">
+          {!card.delivered_at && <HandoverFields value={handover} onChange={setHandover} disabled={busy} />}
           <Field label="Delivered at">
             <input type="datetime-local" className={field} value={deliveredAt} onChange={(e) => setDeliveredAt(e.target.value)} />
           </Field>
           <button
             type="button"
             className="genie-btn-primary"
-            disabled={busy || deliverError !== null}
-            title={deliverError ?? ''}
+            disabled={busy || deliverError !== null || (needsHandover && handoverError(handover) !== null)}
+            title={deliverError ?? (needsHandover ? handoverError(handover) : null) ?? ''}
             onClick={async () => {
-              if (deliverIso && (await run(() => api.recordDelivery(card.id, deliverIso)))) setDelivering(false);
+              if (!deliverIso) return;
+              const ok = await run(async () => {
+                if (!card.delivered_at) await api.recordHandover(card.id, { ...handover, note: handover.note.trim() || null });
+                await api.recordDelivery(card.id, deliverIso);
+              });
+              if (ok) setDelivering(false);
             }}
           >
             Save delivery
@@ -688,6 +701,8 @@ function DeliverySection({ bundle, access, busy, run, api, now }: Omit<TabProps,
           {deliverError && deliveredAt && <span className="text-xs text-genie-danger-fg">{deliverError}</span>}
         </div>
       )}
+
+      {bundle.handover && <HandoverSummary handover={bundle.handover} />}
 
       {revisions.length > 0 && (
         <div className="w-full overflow-x-auto">
