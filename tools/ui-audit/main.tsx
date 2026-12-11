@@ -20,6 +20,7 @@ import CustomerMeasures from '../../src/components/vehicleService/CustomerMeasur
 import ProblemSolving from '../../src/components/vehicleService/ProblemSolving.tsx';
 import ServiceSetup from '../../src/components/vehicleService/ServiceSetup.tsx';
 import MyWork from '../../src/components/vehicleService/MyWork.tsx';
+import TechnicianSkills from '../../src/components/vehicleService/TechnicianSkills.tsx';
 import LoginGate from '../../src/LoginGate.jsx';
 import { fakeApi, fullAccess, technicianAccess } from './fixtures.ts';
 
@@ -37,6 +38,8 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'service-measures': { label: 'Customer measures', render: () => <CustomerMeasures api={api} /> },
   'service-problem-solving': { label: 'Problem solving', render: () => <ProblemSolving api={api} access={a} /> },
   'service-setup': { label: 'Service set-up', render: () => <ServiceSetup api={api} branchId="b1" /> },
+  'service-skills': { label: 'Technician skills', render: () => <TechnicianSkills api={api} access={a} /> },
+  'service-skills-cell': { label: 'Technician skills (cell open)', render: () => <TechnicianSkills api={api} access={a} initialSelection={{ technicianId: 't2', problemTypeId: 'pt2' }} /> },
 };
 
 const screen = new URLSearchParams(location.search).get('screen') ?? 'job-cards';

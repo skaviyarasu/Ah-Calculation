@@ -2551,6 +2551,81 @@ export const vehicleService = {
     vsCheck(await supabase.rpc('vs_log_follow_up', { p_job_card: jobCardId, p_channel: channel, p_reached: reached, p_outcome: outcome, p_note: note }))
   },
 
+  // Skill matrix (KAN-109)
+  async listSkillWork(since) {
+    const r = await supabase
+      .from('vs_job_cards')
+      .select('id, service_type_id, delivered_at')
+      .not('delivered_at', 'is', null)
+      .gte('delivered_at', since)
+      .order('delivered_at', { ascending: false })
+      .limit(2000)
+    vsCheck(r)
+    const cards = r.data || []
+    const problems = []
+    const stageLogs = []
+    const checkItems = []
+    const ids = cards.map((c) => c.id)
+    // In chunks, to keep request URLs short.
+    for (let i = 0; i < ids.length; i += 150) {
+      const chunk = ids.slice(i, i + 150)
+      const [pr, l, q] = await Promise.all([
+        supabase.from('vs_job_card_problems').select('id, job_card_id, technician_id, problem_type_id, estimated_hours, approval, status').in('job_card_id', chunk),
+        supabase.from('vs_job_card_stage_logs').select('problem_id, technician_id, started_at, ended_at').in('job_card_id', chunk).not('problem_id', 'is', null),
+        supabase.from('vs_job_card_quality_checks').select('checked_at, items:vs_job_card_quality_check_items(problem_id, passed)').in('job_card_id', chunk)
+      ])
+      vsCheck(pr)
+      vsCheck(l)
+      vsCheck(q)
+      problems.push(...(pr.data || []))
+      stageLogs.push(...(l.data || []))
+      for (const c of q.data || []) for (const item of c.items || []) checkItems.push({ problem_id: item.problem_id, passed: item.passed, checked_at: c.checked_at })
+    }
+    const cameBack = new Set()
+    const probIds = problems.map((p) => p.id)
+    for (let i = 0; i < probIds.length; i += 150) {
+      const c = await supabase
+        .from('vs_job_card_problems')
+        .select('comeback_of_problem_id')
+        .eq('comeback_state', 'confirmed')
+        .in('comeback_of_problem_id', probIds.slice(i, i + 150))
+      vsCheck(c)
+      for (const row of c.data || []) cameBack.add(row.comeback_of_problem_id)
+    }
+    return { cards, problems, stageLogs, checkItems, cameBack: [...cameBack] }
+  },
+
+  async listSkillLevels(technicianId) {
+    let query = supabase.from('vs_skill_levels').select('*').order('set_at', { ascending: false }).limit(5000)
+    if (technicianId) query = query.eq('technician_id', technicianId)
+    const r = await query
+    vsCheck(r)
+    return r.data || []
+  },
+
+  async confirmSkillLevel({ technician_id, problem_type_id, level, suggested_level, note }) {
+    const { data: { user } } = await supabase.auth.getUser()
+    vsCheck(await supabase.from('vs_skill_levels').insert([{ technician_id, problem_type_id, level, suggested_level, note, set_by: user?.id }]))
+  },
+
+  async listSkillPlans(technicianId) {
+    let query = supabase.from('vs_skill_plans').select('*').order('closed_at', { ascending: false, nullsFirst: true }).order('next_review_on').limit(2000)
+    if (technicianId) query = query.eq('technician_id', technicianId)
+    const r = await query
+    vsCheck(r)
+    return r.data || []
+  },
+
+  async saveSkillPlan({ id, ...plan }) {
+    vsCheck(id
+      ? await supabase.from('vs_skill_plans').update(plan).eq('id', id)
+      : await supabase.from('vs_skill_plans').insert([plan]))
+  },
+
+  async closeSkillPlan(id, note) {
+    vsCheck(await supabase.from('vs_skill_plans').update({ closed_at: new Date().toISOString(), close_note: note }).eq('id', id))
+  },
+
   async listFollowUps() {
     const since = new Date(Date.now() - 120 * 86400000).toISOString()
     const [types, cards] = await Promise.all([

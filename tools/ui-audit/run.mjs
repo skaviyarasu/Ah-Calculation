@@ -42,6 +42,7 @@ const SIZES = [
 const SCREENS = [
   'login', 'service-my-work', 'job-cards', 'job-card', 'service-andon', 'service-priority', 'service-technician-day',
   'service-follow-ups', 'service-deviations', 'service-measures', 'service-problem-solving', 'service-setup',
+  'service-skills', 'service-skills-cell',
 ];
 /** Tabs opened on the job card, by the start of their label. */
 const JOB_CARD_TABS = ['Details', 'Problems', 'Inspection', 'Quotation', 'Stages', 'Quality', 'Plan vs actual', 'Spares'];
