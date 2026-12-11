@@ -16,6 +16,7 @@ import PriorityBoard from "./components/vehicleService/PriorityBoard";
 import FollowUps from "./components/vehicleService/FollowUps";
 import TechnicianDay from "./components/vehicleService/TechnicianDay";
 import TechnicianSkills from "./components/vehicleService/TechnicianSkills";
+import TechnicianTime from "./components/vehicleService/TechnicianTime";
 import MyWork from "./components/vehicleService/MyWork";
 import { KindNotice, KindNoticeButton } from "./components/vehicleService/ui.tsx";
 import ProblemSolving from "./components/vehicleService/ProblemSolving";
@@ -88,6 +89,7 @@ function MainApp() {
     canRecordCharges,
     canManageSetup: canManageServiceSetup,
     canRecordOwnWork,
+    canSeeCost,
     loading: serviceLoading,
   } = useVehicleServiceAccess(isAdmin, loading);
   // A scanned unit sticker opens the app at ?unit=TAG: show that unit under Job cards.
@@ -100,8 +102,8 @@ function MainApp() {
     window.history.replaceState(null, "", url.pathname + url.search + url.hash);
   }, [scannedUnitTag]);
   const serviceAccess = useMemo(
-    () => ({ canView: canViewJobCards, canManageJobCards, canRecordCharges, canManageSetup: canManageServiceSetup, canRecordOwnWork, isAdmin }),
-    [canViewJobCards, canManageJobCards, canRecordCharges, canManageServiceSetup, canRecordOwnWork, isAdmin]
+    () => ({ canView: canViewJobCards, canManageJobCards, canRecordCharges, canManageSetup: canManageServiceSetup, canRecordOwnWork, canSeeCost, isAdmin }),
+    [canViewJobCards, canManageJobCards, canRecordCharges, canManageServiceSetup, canRecordOwnWork, canSeeCost, isAdmin]
   );
 
   // KAN-106: a technician (records own work, does not run job cards) opens the app on My work.
@@ -131,7 +133,7 @@ function MainApp() {
   // Redirect away from vehicle service views without access (vehicle_service permissions)
   useEffect(() => {
     if (serviceLoading) return;
-    if (((currentView === "job-cards" || currentView === "service-deviations" || currentView === "service-andon" || currentView === "service-priority" || currentView === "service-follow-ups" || currentView === "service-technician-day" || currentView === "service-problem-solving" || currentView === "service-measures") && !canViewJobCards) || (currentView === "service-setup" && !canManageServiceSetup) || (currentView === "service-my-work" && !canRecordOwnWork) || (currentView === "service-skills" && !canManageJobCards && !isAdmin)) {
+    if (((currentView === "job-cards" || currentView === "service-deviations" || currentView === "service-andon" || currentView === "service-priority" || currentView === "service-follow-ups" || currentView === "service-technician-day" || currentView === "service-problem-solving" || currentView === "service-measures") && !canViewJobCards) || (currentView === "service-setup" && !canManageServiceSetup) || (currentView === "service-my-work" && !canRecordOwnWork) || (currentView === "service-skills" && !canManageJobCards && !isAdmin) || (currentView === "service-time" && !canManageJobCards && !canSeeCost && !isAdmin)) {
       setCurrentView("ah-balancer");
     }
   }, [currentView, canViewJobCards, canManageServiceSetup, canRecordOwnWork, canManageJobCards, isAdmin, serviceLoading]);
@@ -186,6 +188,7 @@ function MainApp() {
               ]
             : []),
           ...(canManageJobCards || isAdmin ? [{ id: "service-skills", label: "Technician skills", description: "Skill matrix per problem type, time vs standard, first-time-right and improvement plans" }] : []),
+          ...(canManageJobCards || canSeeCost || isAdmin ? [{ id: "service-time", label: "Technician time", description: "Hours available, productive and non-productive hours; cost per hour and earnings for Admin and Accounts" }] : []),
           ...(canManageServiceSetup ? [{ id: "service-setup", label: "Service set-up", description: "Service types, stages, problem types, technicians and shop calendar" }] : []),
         ],
       },
@@ -363,6 +366,7 @@ function MainApp() {
             {currentView === "service-problem-solving" && canViewJobCards && <ProblemSolving api={vehicleService} access={serviceAccess} />}
             {currentView === "service-measures" && canViewJobCards && <CustomerMeasures api={vehicleService} />}
             {currentView === "service-skills" && (canManageJobCards || isAdmin) && <TechnicianSkills api={vehicleService} access={serviceAccess} />}
+            {currentView === "service-time" && (canManageJobCards || canSeeCost || isAdmin) && <TechnicianTime api={vehicleService} access={serviceAccess} />}
             {currentView === "service-setup" && canManageServiceSetup && (
               <ServiceSetup api={vehicleService} branchId={currentBranch?.id ?? null} />
             )}

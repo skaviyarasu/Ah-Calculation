@@ -2428,14 +2428,15 @@ export const vehicleService = {
       }
       return Boolean(data)
     }
-    const [canView, canManageJobCards, canRecordCharges, canManageSetup, canRecordOwnWork] = await Promise.all([
+    const [canView, canManageJobCards, canRecordCharges, canManageSetup, canRecordOwnWork, canSeeCost] = await Promise.all([
       check('view_job_cards'),
       check('manage_job_cards'),
       check('record_job_charges'),
       check('manage_service_setup'),
-      check('record_own_work')
+      check('record_own_work'),
+      check('view_technician_cost')
     ])
-    return { canView, canManageJobCards, canRecordCharges, canManageSetup, canRecordOwnWork }
+    return { canView, canManageJobCards, canRecordCharges, canManageSetup, canRecordOwnWork, canSeeCost }
   },
 
   async listJobCards({ status, serviceTypeId, search, from, to } = {}) {
@@ -3204,6 +3205,71 @@ export const vehicleService = {
   // Inspection by a technician (KAN-110)
   async assignInspection(jobCardId, technicianId, startIso, endIso) {
     vsCheck(await supabase.rpc('vs_assign_inspection', { p_job_card: jobCardId, p_technician: technicianId, p_start: startIso, p_end: endIso }))
+  },
+
+  // KAN-111: technician time and cost.
+  async listNonProductiveReasons(includeInactive = false) {
+    let query = supabase.from('vs_non_productive_reasons').select('*').order('sort_order').order('name')
+    if (!includeInactive) query = query.eq('active', true)
+    const { data, error } = await query
+    if (error) throw error
+    return data || []
+  },
+
+  async saveNonProductiveReason({ id, ...reason }) {
+    vsCheck(id
+      ? await supabase.from('vs_non_productive_reasons').update(reason).eq('id', id)
+      : await supabase.from('vs_non_productive_reasons').insert([reason]))
+  },
+
+  /** Stage logs and activities overlapping [from, to), leave days in it, and labour shared by the work date. */
+  async listTechnicianTime(from, to) {
+    const day = (iso) => iso.slice(0, 10)
+    const [logs, acts, leave, labour] = await Promise.all([
+      supabase.from('vs_job_card_stage_logs').select('technician_id, started_at, ended_at')
+        .not('technician_id', 'is', null).lt('started_at', to).or(`ended_at.is.null,ended_at.gte.${from}`).limit(20000),
+      supabase.from('vs_technician_activities').select('*')
+        .lt('started_at', to).or(`ended_at.is.null,ended_at.gte.${from}`).limit(20000),
+      supabase.from('vs_technician_leave').select('id, technician_id, day, portion, note').gte('day', day(from)).lte('day', day(to)),
+      supabase.rpc('vs_technician_labour', { p_from: from, p_to: to })
+    ])
+    for (const r of [logs, acts, leave, labour]) if (r.error) throw r.error
+    return {
+      logs: logs.data || [],
+      activities: acts.data || [],
+      leave: leave.data || [],
+      labour: (labour.data || []).map((l) => ({ ...l, hours: Number(l.hours), amount: l.amount === null ? null : Number(l.amount) }))
+    }
+  },
+
+  async listTechnicianCosts() {
+    const { data, error } = await supabase.from('vs_technician_costs').select('id, technician_id, monthly_cost, effective_from, note, set_at').order('effective_from')
+    if (error) throw error
+    return (data || []).map((c) => ({ ...c, monthly_cost: Number(c.monthly_cost) }))
+  },
+
+  async saveTechnicianCost(cost) {
+    const { data: { user } } = await supabase.auth.getUser()
+    vsCheck(await supabase.from('vs_technician_costs').insert([{ ...cost, set_by: user?.id }]))
+  },
+
+  async recordLeave(leave) {
+    const { data: { user } } = await supabase.auth.getUser()
+    vsCheck(await supabase.from('vs_technician_leave').insert([{ ...leave, set_by: user?.id }]))
+  },
+
+  async removeLeave(id) {
+    vsCheck(await supabase.from('vs_technician_leave').delete().eq('id', id))
+  },
+
+  async startMyActivity(reasonId, note) {
+    const { data, error } = await supabase.rpc('vs_start_my_activity', { p_reason: reasonId, p_note: note })
+    if (error) throw error
+    return data
+  },
+
+  async stopActivity(id) {
+    vsCheck(await supabase.rpc('vs_stop_activity', { p_activity: id }))
   },
 
   async startMyInspection(jobCardId) {

@@ -21,6 +21,7 @@ import ProblemSolving from '../../src/components/vehicleService/ProblemSolving.t
 import ServiceSetup from '../../src/components/vehicleService/ServiceSetup.tsx';
 import MyWork from '../../src/components/vehicleService/MyWork.tsx';
 import TechnicianSkills from '../../src/components/vehicleService/TechnicianSkills.tsx';
+import TechnicianTime from '../../src/components/vehicleService/TechnicianTime.tsx';
 import LoginGate from '../../src/LoginGate.jsx';
 import { fakeApi, fullAccess, technicianAccess } from './fixtures.ts';
 
@@ -39,6 +40,8 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'service-problem-solving': { label: 'Problem solving', render: () => <ProblemSolving api={api} access={a} /> },
   'service-setup': { label: 'Service set-up', render: () => <ServiceSetup api={api} branchId="b1" /> },
   'service-skills': { label: 'Technician skills', render: () => <TechnicianSkills api={api} access={a} /> },
+  'service-time': { label: 'Technician time', render: () => <TechnicianTime api={api} access={a} /> },
+  'service-time-open': { label: 'Technician time (days open)', render: () => <TechnicianTime api={api} access={a} initialTechnicianId="t1" /> },
   'service-skills-cell': { label: 'Technician skills (cell open)', render: () => <TechnicianSkills api={api} access={a} initialSelection={{ technicianId: 't2', problemTypeId: 'pt2' }} /> },
 };
 

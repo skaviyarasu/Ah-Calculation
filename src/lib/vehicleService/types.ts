@@ -1,3 +1,4 @@
+import type { NonProductiveReason, TechnicianCost, TechnicianLeave, TechnicianTimeData } from './technicianTime.ts';
 import type { SkillLevel, SkillLevelRecord, SkillPlan, SkillPlanInput, SkillWorkData } from './skills.ts';
 
 /** Rows of the vehicle service tables (database/schema/tables). */
@@ -777,6 +778,18 @@ export interface VehicleServiceApi {
   listVendors(includeInactive?: boolean): Promise<Vendor[]>;
   saveVendor(vendor: Partial<Vendor> & { name: string }): Promise<void>;
   listWaitingReasons(includeInactive?: boolean): Promise<WaitingReason[]>;
+  // KAN-111: technician time and cost.
+  listNonProductiveReasons(includeInactive?: boolean): Promise<NonProductiveReason[]>;
+  saveNonProductiveReason(reason: Partial<NonProductiveReason> & { name: string }): Promise<void>;
+  /** Stage logs, non-productive activities, leave and shared labour in [from, to). */
+  listTechnicianTime(from: string, to: string): Promise<TechnicianTimeData>;
+  /** Empty without the cost permission (RLS). */
+  listTechnicianCosts(): Promise<TechnicianCost[]>;
+  saveTechnicianCost(cost: { technician_id: string; monthly_cost: number; effective_from: string; note: string | null }): Promise<void>;
+  recordLeave(leave: { technician_id: string; day: string; portion: TechnicianLeave['portion']; note: string | null }): Promise<void>;
+  removeLeave(id: string): Promise<void>;
+  startMyActivity(reasonId: string, note: string | null): Promise<string>;
+  stopActivity(id: string): Promise<void>;
   saveWaitingReason(reason: Partial<WaitingReason> & { name: string }): Promise<void>;
   /** Starts a waiting period with this reason (ending any current one); null = not waiting. */
   setWaitingReason(jobCardId: string, reasonId: string | null, note: string): Promise<void>;
@@ -860,5 +873,7 @@ export interface VehicleServiceAccess {
   canManageSetup: boolean;
   /** Start and finish own stages, mark own problems fixed (Service Technician, KAN-106). */
   canRecordOwnWork: boolean;
+  /** See and enter technician cost; see earnings (Admin, Accounts; KAN-111). Optional: older callers. */
+  canSeeCost?: boolean;
   isAdmin: boolean;
 }
