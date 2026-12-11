@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import type { JobCardBundle, Problem, ProblemType, ShopCalendar, SparesState, Vendor, VehicleServiceAccess, VehicleServiceApi, WaitingReason } from '../../lib/vehicleService/index.ts';
-import { PRIORITY_LABEL, READINESS_LABEL, SPARES_STATE_LABEL, formatMinutes, problemReadiness, projectCard, waitingInfo } from '../../lib/vehicleService/index.ts';
+import { PRIORITY_LABEL, READINESS_LABEL, SPARES_STATE_LABEL, actionItems, formatMinutes, problemReadiness, projectCard, waitingInfo } from '../../lib/vehicleService/index.ts';
 import type { PriorityStatus, ReadinessState } from '../../lib/vehicleService/index.ts';
-import { Field, LinkButton, field, formatDateTime, fromLocalInput, toLocalInput } from './ui.tsx';
+import { Field, KindNotice, LinkButton, field, formatDateTime, fromLocalInput, toLocalInput } from './ui.tsx';
 
 type Run = (action: () => Promise<unknown>) => Promise<boolean>;
 
@@ -218,6 +218,18 @@ export function FlowPanel({
           )}
         </span>
       </div>
+      {projection.actionNeeded && (
+        // KAN-104: say which problem needs what, so "Blocked: action needed" is not a riddle.
+        <KindNotice title="Someone needs to act before work can start">
+          <ul className="flex flex-col gap-1">
+            {actionItems(bundle.problems).map((a) => (
+              <li key={a.problemId}>
+                Problem {a.number}. {a.description}: <span className="font-semibold">{a.action}</span>
+              </li>
+            ))}
+          </ul>
+        </KindNotice>
+      )}
       {(projection.status === 'will_be_late' || projection.status === 'at_risk' || projection.status === 'late') && (
         <p className="text-xs text-genie-text-secondary">
           Act now: speed it up (another technician, a faster vendor) or revise the delivery date with a reason on the Details tab, and tell the customer.

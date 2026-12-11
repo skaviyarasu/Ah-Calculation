@@ -25,3 +25,17 @@ export function checkProgress(checks: JobCardCheck[]): CheckProgress {
 
 /** A Not OK general check that has not been raised as a problem yet: a gap to look at. */
 export const canRaiseProblem = (check: JobCardCheck): boolean => check.problem_id === null && check.result === 'not_ok' && check.raised_problem_id === null;
+
+/** Inspection tab label: "no checks" says the tab is empty because nothing is set up or loaded (KAN-104). */
+export const inspectionTabLabel = (p: CheckProgress): string => (p.total === 0 ? 'Inspection (no checks)' : `Inspection (${p.answered}/${p.total})`);
+
+/**
+ * Asked before the job card leaves Inspection (KAN-104): warn, don't block, when checks are not
+ * answered or none were done. Null = nothing to warn about.
+ */
+export function leaveInspectionWarning(p: CheckProgress): string | null {
+  if (p.total === 0) return 'No inspection checks were done on this job card (no checklist is set up or loaded).';
+  const open = p.total - p.answered;
+  if (open > 0) return `${open} of ${p.total} inspection check${p.total === 1 ? ' is' : 's are'} not answered yet.`;
+  return null;
+}

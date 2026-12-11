@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { JobCard, Problem, ShopCalendar, StageLog, Technician, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
-import { PLAN_WARNING_LABEL, earliestStart, formatMinutes, nextFreeSlot, plannedEnd, planWarnings, remainingMinutes, scheduleBlocker } from '../../lib/vehicleService/index.ts';
-import { ErrorBox, Field, LinkButton, errorText, field, formatDateTime, fromLocalInput, toLocalInput } from './ui.tsx';
+import { PLAN_WARNING_LABEL, earliestStart, formatMinutes, missingEstimate, nextFreeSlot, plannedEnd, planWarnings, remainingMinutes, scheduleBlocker } from '../../lib/vehicleService/index.ts';
+import { ErrorBox, Field, KindNotice, LinkButton, errorText, field, formatDateTime, fromLocalInput, toLocalInput } from './ui.tsx';
 
 type Run = (action: () => Promise<unknown>) => Promise<boolean>;
 
@@ -148,6 +148,12 @@ export function SchedulePanel({
           Cancel
         </LinkButton>
       </div>
+      {missingEstimate(problem) && (
+        // KAN-104: without an estimate the slot has no length and the day board can't show the load.
+        <KindNotice title="No estimate on this problem" next="Next: set the estimated hours on the job card’s Problems tab, then schedule.">
+          The slot would be 0 min long, so the technician’s day would look free.
+        </KindNotice>
+      )}
       <p className="text-xs text-genie-text-secondary">
         {formatMinutes(remaining)} remaining of the estimate{problem.estimated_hours ? '' : ' (no estimate set)'}
         {endMs !== null && ` · ends ${formatDateTime(new Date(endMs).toISOString())}`}

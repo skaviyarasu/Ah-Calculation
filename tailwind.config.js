@@ -25,6 +25,7 @@ export default {
                     'success-bg': 'var(--genie-success-bg)',
                     'success-border': 'var(--genie-success-border)',
                     'warning-fg': 'var(--genie-warning-fg)',
+                    'warning-bg': 'var(--genie-warning-bg)',
                     'warning-border': 'var(--genie-warning-border)',
                     'danger-fg': 'var(--genie-danger-fg)',
                     'info-fg': 'var(--genie-info-fg)',

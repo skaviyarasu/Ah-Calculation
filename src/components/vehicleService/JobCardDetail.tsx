@@ -38,6 +38,8 @@ import {
   canMovePhaseBack,
   canRaiseProblem,
   checkProgress,
+  inspectionTabLabel,
+  leaveInspectionWarning,
   checksFor,
   nextPhase,
   phaseBlocker,
@@ -79,7 +81,7 @@ import {
 } from '../../lib/vehicleService/index.ts';
 import { HistoryList, StickerButton, UnitEditor, VehicleEditor } from './register.tsx';
 import { DeliveryBadge, JobCardForm, jobCardInputError } from './JobCards.tsx';
-import { ErrorBox, Field, LinkButton, StatusPill, errorText, field, formatDateTime, fromLocalInput, toLocalInput } from './ui.tsx';
+import { ErrorBox, Field, KindNotice, KindNoticeButton, LinkButton, StatusPill, errorText, field, formatDateTime, fromLocalInput, toLocalInput } from './ui.tsx';
 
 export interface JobCardDetailProps {
   api: VehicleServiceApi;
@@ -303,7 +305,7 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
             [
               ['details', 'Details'],
               ['problems', `Problems (${bundle.problems.length})`],
-              ['inspection', `Inspection (${progress.answered}/${progress.total})`],
+              ['inspection', inspectionTabLabel(progress)],
               ...(usesQuotation || bundle.quotations.length ? ([['quotation', pendingDecisions && card.phase !== 'inspection' ? `Quotation (${pendingDecisions} awaiting)` : 'Quotation']] as Array<[Tab, string]>) : []),
               ['stages', 'Stages & time'],
               ...((card.status === 'open' && card.phase === 'in_service') || bundle.qualityChecks.length
@@ -1638,6 +1640,8 @@ function PhaseBar({ bundle, access, busy, run, api, phases }: Omit<TabProps, 'ed
   const next = nextPhase(card.phase, phases);
   const back = previousPhase(card.phase, phases);
   const why = phaseBlocker(bundle, access, phases);
+  const [leaveWarning, setLeaveWarning] = useState<string | null>(null);
+  const moveNext = () => next && run(() => api.setPhase(card.id, next)).then(() => setLeaveWarning(null));
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -1665,12 +1669,41 @@ function PhaseBar({ bundle, access, busy, run, api, phases }: Omit<TabProps, 'ed
             </button>
           )}
           {access.canManageJobCards && next && card.phase !== 'quotation' && (
-            <button type="button" className="genie-btn-primary" disabled={busy || why !== null} title={why ?? `Move to ${PHASE_LABEL[next]}`} onClick={() => run(() => api.setPhase(card.id, next))}>
+            <button
+              type="button"
+              className="genie-btn-primary"
+              disabled={busy || why !== null}
+              title={why ?? `Move to ${PHASE_LABEL[next]}`}
+              onClick={() => {
+                // KAN-104: warn (not block) when the inspection was skipped or left half done.
+                const warning = card.phase === 'inspection' ? leaveInspectionWarning(checkProgress(bundle.checks)) : null;
+                if (warning) setLeaveWarning(warning);
+                else moveNext();
+              }}
+            >
               Next: {PHASE_LABEL[next]} →
             </button>
           )}
         </span>
       </div>
+      {leaveWarning && next && (
+        <KindNotice
+          title="Inspection not finished"
+          next="Next: answer the checks on the Inspection tab, or move on if they are not needed for this vehicle."
+          actions={
+            <>
+              <KindNoticeButton onClick={moveNext} disabled={busy}>
+                Move to {PHASE_LABEL[next]} anyway
+              </KindNoticeButton>
+              <KindNoticeButton onClick={() => setLeaveWarning(null)} disabled={busy}>
+                Stay
+              </KindNoticeButton>
+            </>
+          }
+        >
+          {leaveWarning}
+        </KindNotice>
+      )}
       <p className="text-xs text-genie-text-secondary">
         {PHASE_HINT[card.phase]}
         {access.canManageJobCards && next && why ? ` To move on: ${why}` : ''}
@@ -1691,6 +1724,15 @@ function InspectionTab({ bundle, editable, busy, run, api, problemTypes }: TabPr
 
   return (
     <div className="flex flex-col gap-6">
+      {bundle.checks.length === 0 && (
+        <KindNotice
+          title="No inspection checks on this job card yet"
+          next="Next: load the General checklist below, or pick a problem type on the Problems tab. If none are set up, ask the Process Owner to add them in Service set-up."
+        >
+          Checks come from the service type’s General checklist (every job card gets it) and from each problem type’s checklist (a problem gets it when you pick its
+          type), both set up in Service set-up.
+        </KindNotice>
+      )}
       <section className="genie-card">
         <h3 className="genie-card-title">Problem checklists</h3>
         <p className="text-xs text-genie-text-secondary">

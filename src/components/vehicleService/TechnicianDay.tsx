@@ -5,6 +5,7 @@ import {
   calendarFor,
   dayLoad,
   formatMinutes,
+  missingEstimate,
   onDay,
   planWarnings,
   projectCard,
@@ -15,6 +16,7 @@ import {
 import type { PlannedItem } from '../../lib/vehicleService/index.ts';
 import JobCardDetail from './JobCardDetail.tsx';
 import { PriorityPill } from './ReadinessPanels.tsx';
+import { SchedulePanel } from './SchedulePanels.tsx';
 import { ErrorBox, Field, errorText, field } from './ui.tsx';
 
 export interface TechnicianDayProps {
@@ -42,6 +44,7 @@ export default function TechnicianDay({ api, access }: TechnicianDayProps) {
   const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     Promise.all([api.listTechnicians(false), api.listServiceTypes(true), api.listProblemTypes(true), api.listShopCalendars()])
@@ -65,6 +68,24 @@ export default function TechnicianDay({ api, access }: TechnicianDayProps) {
       setError(errorText(e));
     }
   }, [api]);
+
+  /** KAN-104: schedule straight from the board; reload so the lanes show the new plan. */
+  const run = useCallback(
+    async (action: () => Promise<unknown>) => {
+      setBusy(true);
+      try {
+        await action();
+        await load();
+        return true;
+      } catch (e) {
+        setError(errorText(e));
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [load],
+  );
 
   useEffect(() => {
     if (selected) return undefined;
@@ -120,7 +141,7 @@ export default function TechnicianDay({ api, access }: TechnicianDayProps) {
           <div>
             <h3 className="genie-card-title">Technician day</h3>
             <p className="text-xs text-genie-text-secondary">
-              Planned work per technician on the day, against their working hours. Schedule a problem from its job card (Problems tab). One running stage per technician at a time.
+              Planned work per technician on the day, against their working hours. Schedule a problem under To schedule (or on its job card’s Problems tab). One running stage per technician at a time.
             </p>
           </div>
           <Field label="Day" className="basis-44">
@@ -196,13 +217,29 @@ export default function TechnicianDay({ api, access }: TechnicianDayProps) {
                   </button>
                   {waiting.map((p) => {
                     const blocker = scheduleBlocker(p);
+                    const canSchedule = access.canManageJobCards && !blocker;
                     return (
-                      <span key={p.id} className="text-xs">
-                        {p.description}
-                        {p.estimated_hours ? ` · ${p.estimated_hours} h` : ' · no estimate'}
-                        {p.technician_id && ` · ${techName(p.technician_id)}`}
-                        {blocker && <span className="text-genie-warning-fg"> · {blocker}</span>}
-                      </span>
+                      <div key={p.id} className="flex flex-col gap-1">
+                        <span className="text-xs">
+                          {p.description}
+                          {missingEstimate(p) ? <span className="text-genie-warning-fg"> · no estimate</span> : ` · ${p.estimated_hours} h`}
+                          {p.technician_id && ` · ${techName(p.technician_id)}`}
+                          {blocker && <span className="text-genie-warning-fg"> · {blocker} Open the job card to do it.</span>}
+                        </span>
+                        {canSchedule && (
+                          <SchedulePanel
+                            problem={p}
+                            card={item.card}
+                            stageLogs={item.stageLogs}
+                            technicians={technicians.filter((t) => t.service_type_ids.includes(item.card.service_type_id))}
+                            calendar={calendarFor(calendars, item.card.branch_id)}
+                            editable
+                            busy={busy}
+                            run={run}
+                            api={api}
+                          />
+                        )}
+                      </div>
                     );
                   })}
                 </li>
