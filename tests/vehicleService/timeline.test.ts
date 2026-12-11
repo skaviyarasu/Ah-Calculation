@@ -20,6 +20,7 @@ const stage = (id: string, sort: number, standard: number | null): ServiceStage 
   sort_order: sort,
   active: true,
   standard_minutes: standard,
+  technician_stage: false,
 });
 const log = (stageId: string, problemId: string | null, start: string, end: string | null): StageLog =>
   ({ id: `${stageId}-${start}`, job_card_id: 'jc', stage_id: stageId, problem_id: problemId, technician_id: null, started_at: at(start), ended_at: end ? at(end) : null, notes: null }) as StageLog;

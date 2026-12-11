@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { BranchSummary, ChecklistItem, DeviationReason, JobCardPhase, PhaseLimit, ProblemType, ProblemTypeSpare, ServiceStage, ServiceType, ShopCalendar, ShopHours, Technician, Vendor, VehicleServiceApi, WaitingReason } from '../../lib/vehicleService/index.ts';
+import type { BranchSummary, ChecklistItem, DeviationReason, JobCardPhase, Login, PhaseLimit, ProblemType, ProblemTypeSpare, ServiceStage, ServiceType, ShopCalendar, ShopHours, Technician, Vendor, VehicleServiceApi, WaitingReason } from '../../lib/vehicleService/index.ts';
 import { DEFAULT_GST_PCT, PHASES, PHASE_LABEL, WEEKDAY_LABEL, formatMinutes, rupees, shortTime, weeklyMinutes } from '../../lib/vehicleService/index.ts';
 import { ErrorBox, Field, LinkButton, errorText, field } from './ui.tsx';
 
@@ -34,6 +34,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
   const [busy, setBusy] = useState(false);
   const [newStage, setNewStage] = useState('');
   const [newTech, setNewTech] = useState({ name: '', phone: '' });
+  const [logins, setLogins] = useState<Login[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -68,6 +69,14 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
   useEffect(() => {
     load();
   }, [load]);
+
+  // KAN-106: logins to link technicians to (admin directory; empty when not allowed).
+  useEffect(() => {
+    api
+      .listLogins()
+      .then(setLogins)
+      .catch(() => setLogins([]));
+  }, [api]);
 
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true);
@@ -238,7 +247,8 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
         <h3 className="genie-card-title">Service stages · {serviceType?.name}</h3>
         <p className="text-xs text-genie-text-secondary">
           The order here is the order offered on job cards. Deactivated stages stay on old job cards but are no longer offered. A stage that takes longer than its
-          standard time (plus the tolerance below) on a job card is recorded as a deviation.
+          standard time (plus the tolerance below) on a job card is recorded as a deviation. Technician stages (for example diagnosis, repair, testing) are the ones
+          technicians start and finish on their phone (My work), in this order.
         </p>
         <table className="w-full text-left text-sm">
           <tbody>
@@ -249,6 +259,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
                 <td className="whitespace-nowrap py-2 pr-4 text-genie-text-secondary">
                   {s.standard_minutes === null ? 'no standard time' : `standard ${formatMinutes(Number(s.standard_minutes))}`}
                 </td>
+                <td className="whitespace-nowrap py-2 pr-4 text-genie-text-secondary">{s.technician_stage ? 'technician stage' : 'advisor stage'}</td>
                 <td className="whitespace-nowrap py-2 text-right text-sm">
                   <LinkButton disabled={busy || i === 0} onClick={() => move(i, -1)}>
                     ↑
@@ -276,6 +287,9 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
                     }}
                   >
                     Time
+                  </LinkButton>
+                  <LinkButton disabled={busy} onClick={() => run(() => api.saveStage({ id: s.id, name: s.name, technician_stage: !s.technician_stage }))}>
+                    {s.technician_stage ? 'Make advisor stage' : 'Make technician stage'}
                   </LinkButton>
                   <LinkButton disabled={busy} danger={s.active} onClick={() => run(() => api.saveStage({ id: s.id, name: s.name, active: !s.active }))}>
                     {s.active ? 'Deactivate' : 'Activate'}
@@ -445,7 +459,8 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
       <section className="genie-card">
         <h3 className="genie-card-title">Technicians</h3>
         <p className="text-xs text-genie-text-secondary">
-          Technicians do not need a login; the service advisor picks them on job cards of the service types ticked here.
+          The service advisor picks technicians on job cards of the service types ticked here. To let a technician use <strong>My work</strong> on their phone, link
+          their login here and give that login the Service Technician role (Admin → users).
         </p>
         {technicians.length === 0 ? (
           <p className="text-sm text-genie-text-secondary">No technicians yet.</p>
@@ -456,6 +471,23 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
                 <tr key={t.id} className="border-t border-genie-border">
                   <td className={`py-2 pr-4 ${t.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{t.name}</td>
                   <td className="py-2 pr-4 text-genie-text-secondary">{t.phone ?? '—'}</td>
+                  <td className="py-2 pr-4">
+                    <select
+                      className="h-10 rounded-genie-md border border-genie-border-strong bg-genie-surface px-2 text-sm text-genie-text"
+                      aria-label={`Login of ${t.name}`}
+                      value={t.user_id ?? ''}
+                      disabled={busy || (logins.length === 0 && !t.user_id)}
+                      onChange={(e) => run(() => api.saveTechnician({ id: t.id, name: t.name, user_id: e.target.value || null }))}
+                    >
+                      <option value="">No login (no My work)</option>
+                      {t.user_id && !logins.some((l) => l.id === t.user_id) && <option value={t.user_id}>Linked login</option>}
+                      {logins.map((l) => (
+                        <option key={l.id} value={l.id} disabled={technicians.some((o) => o.id !== t.id && o.user_id === l.id)}>
+                          {l.full_name ? `${l.full_name} · ${l.email}` : l.email}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
                   <td className="py-2 pr-4">
                     <div className="flex flex-wrap gap-x-3 gap-y-1">
                       {serviceTypes.map((st) => (

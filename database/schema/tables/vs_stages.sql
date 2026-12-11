@@ -9,6 +9,7 @@ CREATE TABLE "vs_stages" (
   "created_at" timestamptz NOT NULL DEFAULT timezone('utc'::text, now()),
   "service_type_id" uuid NOT NULL,
   "standard_minutes" numeric NULL,
+  "technician_stage" boolean NOT NULL DEFAULT false,
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_stages_service_type_id_fkey" FOREIGN KEY ("service_type_id") REFERENCES "vs_service_types" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_stages_standard_minutes_check" CHECK ((standard_minutes IS NULL) OR (standard_minutes > (0)::numeric))
@@ -17,3 +18,5 @@ CREATE TABLE "vs_stages" (
 CREATE UNIQUE INDEX "vs_stages_name_idx" ON "vs_stages" ("service_type_id", (lower(name)));
 -- enable row-level security for "vs_stages" table
 ALTER TABLE "vs_stages" ENABLE ROW LEVEL SECURITY;
+-- set comment to column: "technician_stage" on table: "vs_stages"
+COMMENT ON COLUMN "vs_stages"."technician_stage" IS 'A stage the technician runs on a problem (shown on My work, KAN-106).';

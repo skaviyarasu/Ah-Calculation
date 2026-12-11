@@ -4,6 +4,7 @@ import { READINESS_LABEL, calendarFor, needsAction, projectCard, rankPriority, v
 import JobCardDetail from './JobCardDetail.tsx';
 import { PriorityPill, slackText } from './ReadinessPanels.tsx';
 import { ErrorBox, Field, LinkButton, errorText, field, formatDateTime, fromLocalInput } from './ui.tsx';
+import { useDetailHistory } from '../../hooks/useDetailHistory.ts';
 
 export interface PriorityBoardProps {
   api: VehicleServiceApi;
@@ -26,7 +27,7 @@ export default function PriorityBoard({ api, access }: PriorityBoardProps) {
   const [serviceTypeId, setServiceTypeId] = useState('');
   const [now, setNow] = useState(() => new Date());
   const [error, setError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useDetailHistory();
   const [revising, setRevising] = useState<string | null>(null);
   const [revisedAt, setRevisedAt] = useState('');
   const [reason, setReason] = useState('');

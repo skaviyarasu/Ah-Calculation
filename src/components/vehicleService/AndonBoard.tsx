@@ -3,6 +3,7 @@ import type { AndonLevel, AndonState, BoardItem, DeviationReason, PhaseLimit, Se
 import { BOARD_COLUMN_LABEL, andonState, boardColumns, calendarFor, formatMinutes, vehicleNumber } from '../../lib/vehicleService/index.ts';
 import JobCardDetail from './JobCardDetail.tsx';
 import { ErrorBox, Field, errorText, field } from './ui.tsx';
+import { useDetailHistory } from '../../hooks/useDetailHistory.ts';
 
 export interface AndonBoardProps {
   api: VehicleServiceApi;
@@ -37,7 +38,7 @@ export default function AndonBoard({ api, access }: AndonBoardProps) {
   const [now, setNow] = useState(() => new Date());
   const [loadedAt, setLoadedAt] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useDetailHistory();
   const [tv, setTv] = useState(false);
   const boardRef = useRef<HTMLDivElement>(null);
 

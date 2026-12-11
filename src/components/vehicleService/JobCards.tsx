@@ -5,6 +5,7 @@ import JobCardDetail from './JobCardDetail.tsx';
 import type { UnitChoice, VehicleChoice } from './register.tsx';
 import { ScanDialog, UnitPage, UnitPicker, VehiclePicker, registerChoiceProblem, saveRegisterChoices } from './register.tsx';
 import { ErrorBox, Field, StatusPill, errorText, field, formatDateTime, fromLocalInput, toLocalInput } from './ui.tsx';
+import { useDetailHistory } from '../../hooks/useDetailHistory.ts';
 
 export interface JobCardsProps {
   api: VehicleServiceApi;
@@ -115,7 +116,7 @@ export default function JobCards({ api, access, branchId, initialUnitTag }: JobC
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [delivery, setDelivery] = useState<'' | 'pending' | 'overdue' | 'late'>('');
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useDetailHistory();
   const [draft, setDraft] = useState<JobCardInput | null>(null);
   const [vehicleChoice, setVehicleChoice] = useState<VehicleChoice | null>(null);
   const [unitChoice, setUnitChoice] = useState<UnitChoice | null>(null);

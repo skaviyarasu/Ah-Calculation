@@ -37,6 +37,8 @@
     --genie-action-primary: #000b6d;
     --genie-action-primary-pressed: #052850;
     --genie-action-danger: #d32f2f;
+    --genie-action-success: #1e7b45;
+    --genie-bg-selected: #ebeff9;
     --genie-brand-accent: #7ec804;
     --genie-text-primary: #2b3150;
     --genie-text-secondary: #5b6385;
@@ -120,6 +122,22 @@
   }
   .genie-btn-secondary {
     @apply inline-flex h-12 items-center justify-center rounded-genie-md border border-genie-border-strong bg-genie-surface px-6 py-2 text-base font-semibold leading-[1.4] text-genie-text transition-colors hover:bg-genie-muted disabled:cursor-not-allowed disabled:opacity-40;
+  }
+  /* Phone (Figma Button 10:92, 56 px "size/tap-line", and Choice 331:68), KAN-106 */
+  .genie-btn-tap {
+    @apply inline-flex h-14 w-full items-center justify-center rounded-genie-md px-6 text-base font-semibold leading-[1.4] transition-colors disabled:cursor-not-allowed disabled:opacity-40;
+  }
+  .genie-btn-tap-primary {
+    @apply genie-btn-tap bg-genie-primary text-white hover:bg-genie-primary-pressed;
+  }
+  .genie-btn-tap-secondary {
+    @apply genie-btn-tap border-2 border-genie-border-strong bg-genie-surface text-genie-text hover:bg-genie-muted;
+  }
+  .genie-btn-tap-success {
+    @apply genie-btn-tap bg-genie-action-success text-white;
+  }
+  .genie-choice {
+    @apply inline-flex h-12 items-center justify-center gap-2 rounded-genie-md border border-genie-border-strong bg-genie-surface px-4 text-base leading-[1.4] text-genie-text disabled:opacity-40;
   }
   .genie-pill {
     @apply inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-medium leading-[1.4];

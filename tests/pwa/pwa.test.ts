@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { viewAction } from '../../src/lib/appHistory.ts';
+import { detailAction, viewAction } from '../../src/lib/appHistory.ts';
 import { isIos } from '../../src/lib/installPrompt.ts';
 
 describe('page history (phone back button)', () => {
@@ -19,6 +19,25 @@ describe('page history (phone back button)', () => {
   it('replaces the very first entry (nothing to go back to inside the app)', () => {
     expect(viewAction(null, 'ah-balancer')).toBe('replace');
     expect(viewAction({}, 'inventory')).toBe('replace');
+  });
+});
+
+describe('open job card (phone back button closes it)', () => {
+  it('pushes an entry when a job card opens, so back closes it', () => {
+    expect(detailAction({ view: 'job-cards' }, 'jc1')).toBe('push');
+  });
+
+  it('replaces the entry when another job card opens from an open one', () => {
+    expect(detailAction({ view: 'job-cards', detail: 'jc1' }, 'jc2')).toBe('replace');
+  });
+
+  it('goes back when the open job card is closed in the app', () => {
+    expect(detailAction({ view: 'job-cards', detail: 'jc1' }, null)).toBe('back');
+  });
+
+  it('does nothing when nothing changes', () => {
+    expect(detailAction({ view: 'job-cards', detail: 'jc1' }, 'jc1')).toBe('none');
+    expect(detailAction({ view: 'job-cards' }, null)).toBe('none');
   });
 });
 

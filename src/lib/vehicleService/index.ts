@@ -4,6 +4,7 @@ export * from './totals.ts';
 export * from './status.ts';
 export * from './delivery.ts';
 export * from './inspection.ts';
+export * from './myWork.ts';
 export * from './phase.ts';
 export * from './register.ts';
 export * from './timeline.ts';

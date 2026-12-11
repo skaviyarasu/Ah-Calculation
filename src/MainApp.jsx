@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import App from "./App";
 import AdminPanel from "./components/AdminPanel";
@@ -15,6 +15,7 @@ import AndonBoard from "./components/vehicleService/AndonBoard";
 import PriorityBoard from "./components/vehicleService/PriorityBoard";
 import FollowUps from "./components/vehicleService/FollowUps";
 import TechnicianDay from "./components/vehicleService/TechnicianDay";
+import MyWork from "./components/vehicleService/MyWork";
 import ProblemSolving from "./components/vehicleService/ProblemSolving";
 import CustomerMeasures from "./components/vehicleService/CustomerMeasures";
 import { useRole } from "./hooks/useRole";
@@ -84,6 +85,7 @@ function MainApp() {
     canManageJobCards,
     canRecordCharges,
     canManageSetup: canManageServiceSetup,
+    canRecordOwnWork,
     loading: serviceLoading,
   } = useVehicleServiceAccess(isAdmin, loading);
   // A scanned unit sticker opens the app at ?unit=TAG: show that unit under Job cards.
@@ -96,9 +98,19 @@ function MainApp() {
     window.history.replaceState(null, "", url.pathname + url.search + url.hash);
   }, [scannedUnitTag]);
   const serviceAccess = useMemo(
-    () => ({ canView: canViewJobCards, canManageJobCards, canRecordCharges, canManageSetup: canManageServiceSetup, isAdmin }),
-    [canViewJobCards, canManageJobCards, canRecordCharges, canManageServiceSetup, isAdmin]
+    () => ({ canView: canViewJobCards, canManageJobCards, canRecordCharges, canManageSetup: canManageServiceSetup, canRecordOwnWork, isAdmin }),
+    [canViewJobCards, canManageJobCards, canRecordCharges, canManageServiceSetup, canRecordOwnWork, isAdmin]
   );
+
+  // KAN-106: a technician (records own work, does not run job cards) opens the app on My work.
+  const landedRef = useRef(false);
+  useEffect(() => {
+    if (serviceLoading || landedRef.current) return;
+    landedRef.current = true;
+    if (canRecordOwnWork && !canManageJobCards && !isAdmin && currentView === "ah-balancer" && !scannedUnitTag) {
+      setCurrentView("service-my-work"); // syncView replaces the history entry
+    }
+  }, [serviceLoading, canRecordOwnWork, canManageJobCards, isAdmin, currentView, scannedUnitTag]);
 
   // Redirect away from admin-only views if user is not admin
   useEffect(() => {
@@ -117,10 +129,10 @@ function MainApp() {
   // Redirect away from vehicle service views without access (vehicle_service permissions)
   useEffect(() => {
     if (serviceLoading) return;
-    if (((currentView === "job-cards" || currentView === "service-deviations" || currentView === "service-andon" || currentView === "service-priority" || currentView === "service-follow-ups" || currentView === "service-technician-day" || currentView === "service-problem-solving" || currentView === "service-measures") && !canViewJobCards) || (currentView === "service-setup" && !canManageServiceSetup)) {
+    if (((currentView === "job-cards" || currentView === "service-deviations" || currentView === "service-andon" || currentView === "service-priority" || currentView === "service-follow-ups" || currentView === "service-technician-day" || currentView === "service-problem-solving" || currentView === "service-measures") && !canViewJobCards) || (currentView === "service-setup" && !canManageServiceSetup) || (currentView === "service-my-work" && !canRecordOwnWork)) {
       setCurrentView("ah-balancer");
     }
-  }, [currentView, canViewJobCards, canManageServiceSetup, serviceLoading]);
+  }, [currentView, canViewJobCards, canManageServiceSetup, canRecordOwnWork, serviceLoading]);
 
   // Redirect away from inventory/accounting views if user doesn't have permission
   useEffect(() => {
@@ -158,6 +170,7 @@ function MainApp() {
         label: "Service",
         breadcrumb: "Service",
         items: [
+          ...(canRecordOwnWork ? [{ id: "service-my-work", label: "My work", description: "Your jobs for today on your phone: start, finish, mark fixed, call for help" }] : []),
           ...(canViewJobCards
             ? [
                 { id: "job-cards", label: "Job cards", description: "Stages, time taken, technicians, spares and labour" },
@@ -191,7 +204,7 @@ function MainApp() {
         items: isAdmin ? [{ id: "admin", label: "Admin Studio", description: "Roles & Access Governance" }] : [],
       },
     ].filter((group) => group.items.length > 0)
-  ), [canViewInventory, isAdmin, canUseCellGrouping, canViewJobCards, canManageServiceSetup]);
+  ), [canViewInventory, isAdmin, canUseCellGrouping, canViewJobCards, canManageServiceSetup, canRecordOwnWork]);
 
   const navigationItems = useMemo(() => navigationGroups.flatMap((group) => group.items), [navigationGroups]);
 
@@ -334,6 +347,7 @@ function MainApp() {
             {currentView === "service-andon" && canViewJobCards && <AndonBoard api={vehicleService} access={serviceAccess} />}
             {currentView === "service-priority" && canViewJobCards && <PriorityBoard api={vehicleService} access={serviceAccess} />}
             {currentView === "service-technician-day" && canViewJobCards && <TechnicianDay api={vehicleService} access={serviceAccess} />}
+            {currentView === "service-my-work" && canRecordOwnWork && <MyWork api={vehicleService} access={serviceAccess} />}
             {currentView === "service-follow-ups" && canViewJobCards && <FollowUps api={vehicleService} access={serviceAccess} />}
             {currentView === "service-deviations" && canViewJobCards && <DeviationsReport api={vehicleService} access={serviceAccess} />}
             {currentView === "service-problem-solving" && canViewJobCards && <ProblemSolving api={vehicleService} access={serviceAccess} />}

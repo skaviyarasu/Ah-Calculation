@@ -17,6 +17,7 @@ const check = (id: string, problem: string | null, result: JobCardCheck['result'
 
 const access = (over: Partial<VehicleServiceAccess> = {}): VehicleServiceAccess => ({
   canView: true,
+  canRecordOwnWork: false,
   canManageJobCards: false,
   canRecordCharges: false,
   canManageSetup: false,

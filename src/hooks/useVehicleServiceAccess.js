@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { vehicleService } from '../lib/supabase';
 
-const NONE = { canView: false, canManageJobCards: false, canRecordCharges: false, canManageSetup: false };
+const NONE = { canView: false, canManageJobCards: false, canRecordCharges: false, canManageSetup: false, canRecordOwnWork: false };
 
 /**
  * Vehicle service access for the signed-in user (database/schema, migration 20261209083148_vehicle_service):
@@ -9,6 +9,7 @@ const NONE = { canView: false, canManageJobCards: false, canRecordCharges: false
  *   canManageJobCards  - create job cards, problems and stage logs (service advisor, admin)
  *   canRecordCharges   - spares and labour, close (accountant, admin)
  *   canManageSetup     - stages and technicians (admin)
+ *   canRecordOwnWork   - My work: own stages and problems (service technician, admin; KAN-106)
  * Admins always get all of them, even before the vehicle service migration has been applied.
  */
 export function useVehicleServiceAccess(isAdmin, roleLoading) {
@@ -18,7 +19,7 @@ export function useVehicleServiceAccess(isAdmin, roleLoading) {
   useEffect(() => {
     if (roleLoading) return;
     let cancelled = false;
-    const all = (value) => ({ canView: value, canManageJobCards: value, canRecordCharges: value, canManageSetup: value });
+    const all = (value) => ({ canView: value, canManageJobCards: value, canRecordCharges: value, canManageSetup: value, canRecordOwnWork: value });
     (async () => {
       try {
         const fromDb = await vehicleService.getAccess();

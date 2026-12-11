@@ -179,6 +179,8 @@ export interface ServiceStage {
   active: boolean;
   /** Usual time for this stage on a job card (per problem); null = no target. */
   standard_minutes: number | null;
+  /** A stage the technician runs on a problem, shown on My work (KAN-106). */
+  technician_stage: boolean;
 }
 
 /** Longest a job card should stay in a phase (clock hours). No row = no limit. */
@@ -446,6 +448,8 @@ export interface Technician {
   active: boolean;
   /** Service types the technician works on. */
   service_type_ids: string[];
+  /** The technician's login, for My work (KAN-106); null = not linked. */
+  user_id: string | null;
 }
 
 export interface JobCard {
@@ -766,6 +770,13 @@ export interface VehicleServiceApi {
   /** Open job cards and completed ones not delivered yet, for the andon board. */
   listBoard(): Promise<BoardItem[]>;
   raiseAndon(jobCardId: string, problemId: string | null, reasonId: string, note: string | null): Promise<void>;
+  /** My work (KAN-106): the technician linked to the signed-in login, and their own work. */
+  myTechnicianId(): Promise<string | null>;
+  startMyStage(problemId: string, stageId: string): Promise<void>;
+  finishMyStage(logId: string): Promise<void>;
+  setMyProblemStatus(problemId: string, status: 'fixed' | 'not_fixed'): Promise<void>;
+  /** Logins that can be linked to a technician (admins only). */
+  listLogins(): Promise<Login[]>;
   acknowledgeAndon(id: string): Promise<void>;
   resolveAndon(id: string, resolution: string): Promise<void>;
   listAndonCalls(filters: Pick<DeviationFilters, 'from' | 'to' | 'serviceTypeId'>): Promise<AndonCallRow[]>;
@@ -801,10 +812,19 @@ export interface VehicleServiceApi {
   listFollowUps(): Promise<FollowUpItem[]>;
 }
 
+/** A login (auth user), for linking a technician (KAN-106). */
+export interface Login {
+  id: string;
+  email: string;
+  full_name: string | null;
+}
+
 export interface VehicleServiceAccess {
   canView: boolean;
   canManageJobCards: boolean;
   canRecordCharges: boolean;
   canManageSetup: boolean;
+  /** Start and finish own stages, mark own problems fixed (Service Technician, KAN-106). */
+  canRecordOwnWork: boolean;
   isAdmin: boolean;
 }
