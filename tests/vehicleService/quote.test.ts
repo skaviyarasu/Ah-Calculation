@@ -31,7 +31,7 @@ const line = (problem_id: string, kind: QuoteLine['kind'], quantity: number, uni
   sort_order: 0,
 });
 const problem = (id: string, approval: ProblemApproval = 'pending'): Problem =>
-  ({ id, job_card_id: 'jc', description: id, approval, estimated_hours: null, problem_type_id: null }) as Problem;
+  ({ id, job_card_id: 'jc', description: id, approval, estimated_hours: null, problem_type_id: 'pt' }) as Problem;
 const card = (over: Partial<JobCard> = {}) => ({ id: 'jc', status: 'open', phase: 'quotation', ...over }) as JobCard;
 const quotation = (problems: string[], lines: QuoteLine[] = [], version = 1): Quotation => ({
   id: `q${version}`,
@@ -97,6 +97,13 @@ describe('quotation steps', () => {
     expect(issueBlocker(bundle({ quoteLines: [] }), advisor, '2026-12-13T11:30:00Z')).toMatch(/at least one line/);
     expect(issueBlocker(bundle(), advisor, null)).toMatch(/expected delivery/);
     expect(issueBlocker(bundle(), advisor, '2026-12-13T11:30:00Z')).toBeNull();
+  });
+
+  it('issues and confirms only when every problem has a problem type (KAN-113)', () => {
+    const untyped = { ...problem('p2', 'approved'), problem_type_id: null };
+    expect(issueBlocker(bundle({ problems: [problem('p1'), untyped] }), advisor, '2026-12-13T11:30:00Z')).toMatch(/1 without a type/);
+    const q = [{ id: 'q1', version: 1, problems: [{ id: 'p1' }, { id: 'p2' }] }] as unknown as JobCardBundle['quotations'];
+    expect(confirmBlocker(bundle({ quotations: q, problems: [problem('p1', 'approved'), untyped] }), advisor, 'x')).toMatch(/1 without a type/);
   });
   it('records decisions only for problems on the latest quotation (any problem after the quotation phase)', () => {
     expect(decideBlocker(bundle(), problem('p1'), advisor)).toMatch(/Issue a quotation/);

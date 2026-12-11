@@ -14,6 +14,7 @@ BEGIN
     IF NEW.status IS DISTINCT FROM OLD.status
        OR NEW.completed_at IS DISTINCT FROM OLD.completed_at OR NEW.completed_by IS DISTINCT FROM OLD.completed_by
        OR NEW.closed_at IS DISTINCT FROM OLD.closed_at OR NEW.closed_by IS DISTINCT FROM OLD.closed_by
+       OR NEW.closed_without_delivery_reason IS DISTINCT FROM OLD.closed_without_delivery_reason
        OR NEW.job_card_no IS DISTINCT FROM OLD.job_card_no OR NEW.created_by IS DISTINCT FROM OLD.created_by THEN
       RAISE EXCEPTION 'Use complete / close / reopen to change the status of a job card';
     END IF;

@@ -27,7 +27,7 @@ const access = (over: Partial<VehicleServiceAccess> = {}): VehicleServiceAccess 
 const advisor = access({ canManageJobCards: true });
 const admin = access({ canManageJobCards: true, canRecordCharges: true, canManageSetup: true, isAdmin: true });
 const card = (phase: JobCardPhase, status: JobCard['status'] = 'open') => ({ phase, status }) as JobCard;
-const problem = { id: 'p1' } as Problem;
+const problem = { id: 'p1', problem_type_id: 'pt' } as Problem;
 
 describe('inspection checklists', () => {
   const checks = [check('a', 'p1', 'ok', 2), check('b', 'p1', null, 1), check('c', null, 'not_ok'), check('d', null, 'na')];
@@ -61,6 +61,11 @@ describe('phases', () => {
     expect(phaseBlocker({ card: card('inspection'), problems: [], checks: [] }, advisor)).toMatch(/at least one problem/);
     expect(phaseBlocker({ card: card('inspection'), problems: [problem], checks: [check('a', 'p1', null), check('b', null, null)] }, advisor)).toMatch(/2 not answered/);
     expect(phaseBlocker({ card: card('inspection'), problems: [problem], checks: [check('a', 'p1', 'ok'), check('b', null, 'na')] }, advisor)).toBeNull();
+  });
+
+  it('needs a problem type on every problem before leaving inspection (KAN-113)', () => {
+    const untyped = { id: 'p2', problem_type_id: null } as Problem;
+    expect(phaseBlocker({ card: card('inspection'), problems: [problem, untyped, { ...untyped, id: 'p3' }], checks: [] }, advisor)).toMatch(/problem type first \(2 without a type\)/);
   });
 
   it('lets only advisors move forward, only while open, and not past the last phase', () => {

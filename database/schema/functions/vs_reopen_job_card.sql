@@ -16,7 +16,7 @@ BEGIN
   IF new_status IS NULL THEN RAISE EXCEPTION 'The job card is already open'; END IF;
   PERFORM set_config('vehicle_service.status_change', 'on', TRUE);
   IF new_status = 'completed' THEN
-    UPDATE vs_job_cards SET status = 'completed', closed_at = NULL, closed_by = NULL WHERE id = p_job_card;
+    UPDATE vs_job_cards SET status = 'completed', closed_at = NULL, closed_by = NULL, closed_without_delivery_reason = NULL WHERE id = p_job_card;
   ELSE
     UPDATE vs_job_cards SET status = 'open', completed_at = NULL, completed_by = NULL WHERE id = p_job_card;
   END IF;

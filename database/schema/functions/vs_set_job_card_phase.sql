@@ -34,6 +34,9 @@ BEGIN
     IF card.phase = 'inspection' THEN
       SELECT count(*) INTO n FROM vs_job_card_problems WHERE job_card_id = p_job_card;
       IF n = 0 THEN RAISE EXCEPTION 'Add at least one problem first'; END IF;
+      -- KAN-113: the problem type gives the estimate, checklist, comeback matching and skill data.
+      SELECT count(*) INTO n FROM vs_job_card_problems WHERE job_card_id = p_job_card AND problem_type_id IS NULL;
+      IF n > 0 THEN RAISE EXCEPTION 'Give every problem a problem type first (% without a type)', n; END IF;
       SELECT count(*) INTO n FROM vs_job_card_checks WHERE job_card_id = p_job_card AND result IS NULL;
       IF n > 0 THEN RAISE EXCEPTION 'Answer every check first (% not answered)', n; END IF;
     ELSIF card.phase = 'quotation' THEN

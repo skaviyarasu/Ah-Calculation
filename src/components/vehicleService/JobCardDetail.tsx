@@ -66,6 +66,8 @@ import {
   currentExpected,
   deliveryInfo,
   closeBlocker,
+  canCloseWithoutDelivery,
+  canRecordDelivery,
   completeBlocker,
   formatMinutes,
   formatMoney,
@@ -205,6 +207,7 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
   };
   const completeWhy = completeBlocker(bundle, access);
   const closeWhy = closeBlocker(bundle, access);
+  const closeUndelivered = canCloseWithoutDelivery(bundle, access);
   const lookups = { stageName, techName, problemName };
   const unexplained = unexplainedCount(bundle.deviations);
 
@@ -271,6 +274,8 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
         )}
         {card.status === 'open' && <PhaseBar bundle={bundle} access={access} busy={busy} run={run} api={api} phases={phases} />}
         {card.status === 'open' && access.canManageJobCards && completeWhy && <p className="text-xs text-genie-text-secondary">To complete: {completeWhy}</p>}
+        {card.status === 'completed' && access.canRecordCharges && closeWhy && <p className="text-xs text-genie-text-secondary">To close: {closeWhy}</p>}
+        {closeUndelivered && <CloseWithoutDelivery busy={busy} onClose={(reason) => run(() => api.closeJobCard(card.id, reason))} />}
         {unexplained > 0 && (
           <div className="flex flex-wrap items-center gap-3 rounded-genie-md border border-genie-warning-border bg-genie-warning-bg px-4 py-3">
             <span className="text-sm text-genie-warning-fg">
@@ -539,12 +544,46 @@ function VehicleBlock({ vehicle, api, run, canEdit, jobCardId }: { vehicle: Vehi
 }
 
 // ---------------------------------------------------------------------------------------
+/** KAN-113: an administrator closes a job card that will never be delivered (never collected, scrapped), with a reason. */
+function CloseWithoutDelivery({ busy, onClose }: { busy: boolean; onClose: (reason: string) => unknown }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  if (!open)
+    return (
+      <div>
+        <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => setOpen(true)}>
+          Close without delivery
+        </button>
+      </div>
+    );
+  return (
+    <div className="flex flex-wrap items-end gap-4 rounded-genie-md border border-genie-border p-4">
+      <Field label="Why will it not be delivered?" className="min-w-[260px] flex-1">
+        <input className={field} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Customer did not collect; unit scrapped" />
+      </Field>
+      <ConfirmButton
+        disabled={busy || !reason.trim()}
+        title={reason.trim() ? 'Close the job card without a delivery' : 'Enter the reason.'}
+        question="Close without a delivery? Nothing can be changed afterwards."
+        confirmLabel="Close job card"
+        onConfirm={() => onClose(reason.trim())}
+      >
+        Close without delivery
+      </ConfirmButton>
+      <button type="button" className="genie-btn-secondary" onClick={() => setOpen(false)}>
+        Cancel
+      </button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
 function DeliverySection({ bundle, access, busy, run, api, now }: Omit<TabProps, 'editable'> & { access: VehicleServiceAccess; now: Date }) {
   const { card, revisions } = bundle;
   const info = deliveryInfo(card, now);
   const canManage = access.canManageJobCards;
   const canRevise = canManage && !card.delivered_at && card.status !== 'closed' && card.expected_delivery_at !== null;
-  const canDeliver = canManage && card.status !== 'open';
+  const canDeliver = canRecordDelivery(card.status, access);
   const [revising, setRevising] = useState(false);
   const [revisedAt, setRevisedAt] = useState('');
   const [reason, setReason] = useState('');
@@ -604,6 +643,11 @@ function DeliverySection({ bundle, access, busy, run, api, now }: Omit<TabProps,
         <p className="text-xs text-genie-text-secondary">
           Delivered {versus(info.vsCurrent)} the {card.revised_delivery_at ? 'revised' : card.firm_delivery_at ? 'firm' : 'provisional'} date
           {card.revised_delivery_at && info.vsOriginal !== null ? `; ${versus(info.vsOriginal)} the ${card.firm_delivery_at ? 'firm' : 'provisional'} promise` : ''}.
+        </p>
+      )}
+      {card.closed_without_delivery_reason && (
+        <p className="text-sm text-genie-text">
+          <span className="font-medium">Closed without delivery:</span> {card.closed_without_delivery_reason}
         </p>
       )}
       {!card.delivered_at && card.status === 'open' && canManage && (

@@ -39,6 +39,10 @@ export const previousPhase = (phase: JobCardPhase, phases: JobCardPhase[] = PHAS
   return i < 0 ? null : (phases[i - 1] ?? null);
 };
 
+/** KAN-113: problems without a problem type (the type gives estimate, checklist, comeback matching, skills). */
+export const untypedProblems = (problems: Array<{ problem_type_id: string | null }>): number =>
+  problems.filter((p) => !p.problem_type_id).length;
+
 /** Why the job card cannot move to the next phase of its service type (null = it can). */
 export function phaseBlocker(
   bundle: Pick<JobCardBundle, 'card' | 'problems' | 'checks'>,
@@ -52,6 +56,8 @@ export function phaseBlocker(
   if (!next) return 'This is the last phase; mark the job card completed when the work is done.';
   if (card.phase === 'inspection') {
     if (bundle.problems.length === 0) return 'Add at least one problem first.';
+    const untyped = untypedProblems(bundle.problems);
+    if (untyped > 0) return `Give every problem a problem type first (${untyped} without a type).`;
     const open = unansweredChecks(bundle.checks).length;
     if (open > 0) return `Answer every check first (${open} not answered).`;
   }

@@ -11,6 +11,6 @@ CREATE TABLE "vs_phase_limits" (
   CONSTRAINT "vs_phase_limits_phase_check" CHECK (phase = ANY (ARRAY['inspection'::text, 'quotation'::text, 'planning'::text, 'scheduled'::text, 'in_service'::text]))
 );
 -- set comment to table: "vs_phase_limits"
-COMMENT ON TABLE "vs_phase_limits" IS 'Longest a job card should stay in a phase, per service type (clock hours). A phase with no row has no limit.';
+COMMENT ON TABLE "vs_phase_limits" IS 'Longest a job card should stay in a phase, per service type, in shop working hours (vs_working_minutes). A phase with no row has no limit.';
 -- enable row-level security for "vs_phase_limits" table
 ALTER TABLE "vs_phase_limits" ENABLE ROW LEVEL SECURITY;

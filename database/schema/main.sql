@@ -373,6 +373,8 @@
 -- atlas:import triggers/vs_service_types_vs_service_types_before_write.sql
 -- atlas:import functions/vs_service_types_after_update.sql
 -- atlas:import triggers/vs_service_types_vs_service_types_after_update.sql
+-- atlas:import functions/vs_service_types_add_other.sql
+-- atlas:import triggers/vs_service_types_vs_service_types_add_other.sql
 -- atlas:import functions/vs_shop_calendars_before_write.sql
 -- atlas:import triggers/vs_shop_calendars_vs_shop_calendars_before_write.sql
 -- atlas:import tables/vs_unit_tag_counter.sql

@@ -15,7 +15,7 @@ import type { JobCard, JobCardBundle, Labour, Problem, Quotation, Spare, Vehicle
 const access = (over: Partial<VehicleServiceAccess> = {}) =>
   ({ canManageJobCards: false, canRecordCharges: false, canView: true, canManageSetup: false, isAdmin: false, ...over }) as VehicleServiceAccess;
 const problem = (id: string, over: Partial<Problem> = {}): Problem =>
-  ({ id, job_card_id: 'jc', description: id, approval: 'approved', approval_quotation_id: 'q1', needs_analysis: false, analysis_started_at: null, analysis_done_at: null, ...over }) as Problem;
+  ({ id, job_card_id: 'jc', description: id, approval: 'approved', approval_quotation_id: 'q1', needs_analysis: false, analysis_started_at: null, analysis_done_at: null, problem_type_id: 'pt', ...over }) as Problem;
 const spare = (problem_id: string, quantity: number, unit_price: number, gst_pct: number): Spare =>
   ({ id: `${problem_id}-${unit_price}`, job_card_id: 'jc', problem_id, description: 's', part_no: null, quantity, unit_price, gst_pct, item_id: null, location_id: null, inventory_transaction_id: null }) as Spare;
 const labour = (problem_id: string, amount: number, gst_pct: number): Labour => ({ id: `${problem_id}-l${amount}`, job_card_id: 'jc', problem_id, description: 'l', hours: null, amount, gst_pct });
