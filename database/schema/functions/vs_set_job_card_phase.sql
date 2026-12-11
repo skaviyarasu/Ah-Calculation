@@ -1,5 +1,6 @@
 -- atlas:import is_current_user_admin.sql
 -- atlas:import vehicle_service_can.sql
+-- atlas:import vs_job_card_not_ready.sql
 -- atlas:import ../tables/vs_job_card_checks.sql
 -- atlas:import ../tables/vs_job_card_problems.sql
 -- atlas:import ../tables/vs_job_cards.sql
@@ -37,6 +38,12 @@ BEGIN
       IF n > 0 THEN RAISE EXCEPTION 'Answer every check first (% not answered)', n; END IF;
     ELSIF card.phase = 'quotation' THEN
       RAISE EXCEPTION 'Confirm the customer''s approval and the firm promise on the Quotation tab';
+    END IF;
+    IF p_phase = 'in_service' THEN
+      n := vs_job_card_not_ready(p_job_card);
+      IF n > 0 THEN
+        RAISE EXCEPTION 'Not ready to start: % problem(s) still wait for spares, outsourced work or the customer''s decision', n;
+      END IF;
     END IF;
   ELSE
     RAISE EXCEPTION 'Move one phase at a time';

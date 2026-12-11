@@ -45,6 +45,14 @@ const problem = (id: string, hours: number | null): Problem => ({
   analysis_started_at: null,
   analysis_done_at: null,
   findings: null,
+  spares_state: 'in_hand',
+  spares_eta: null,
+  spares_note: null,
+  outsourced: false,
+  outsource_vendor_id: null,
+  outsource_sent_at: null,
+  outsource_due_at: null,
+  outsource_returned_at: null,
 });
 
 describe('time state (same rule as the database)', () => {

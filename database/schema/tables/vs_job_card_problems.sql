@@ -2,6 +2,7 @@
 -- atlas:import vs_job_cards.sql
 -- atlas:import vs_problem_types.sql
 -- atlas:import vs_technicians.sql
+-- atlas:import vs_vendors.sql
 
 -- create "vs_job_card_problems" table
 CREATE TABLE "vs_job_card_problems" (
@@ -28,11 +29,20 @@ CREATE TABLE "vs_job_card_problems" (
   "analysis_started_at" timestamptz NULL,
   "analysis_done_at" timestamptz NULL,
   "findings" text NULL,
+  "spares_state" text NOT NULL DEFAULT 'not_checked',
+  "spares_eta" timestamptz NULL,
+  "spares_note" text NULL,
+  "outsourced" boolean NOT NULL DEFAULT false,
+  "outsource_vendor_id" uuid NULL,
+  "outsource_sent_at" timestamptz NULL,
+  "outsource_due_at" timestamptz NULL,
+  "outsource_returned_at" timestamptz NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_job_card_problems_analysis_technician_id_fkey" FOREIGN KEY ("analysis_technician_id") REFERENCES "vs_technicians" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "vs_job_card_problems_approval_by_fkey" FOREIGN KEY ("approval_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_job_card_problems_approval_quotation_id_fkey" FOREIGN KEY ("approval_quotation_id") REFERENCES "vs_job_card_quotations" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "vs_job_card_problems_job_card_id_fkey" FOREIGN KEY ("job_card_id") REFERENCES "vs_job_cards" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "vs_job_card_problems_outsource_vendor_id_fkey" FOREIGN KEY ("outsource_vendor_id") REFERENCES "vs_vendors" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "vs_job_card_problems_problem_type_id_fkey" FOREIGN KEY ("problem_type_id") REFERENCES "vs_problem_types" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "vs_job_card_problems_technician_id_fkey" FOREIGN KEY ("technician_id") REFERENCES "vs_technicians" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "vs_job_card_problems_analysis_check" CHECK (((analysis_started_at IS NULL) AND (analysis_done_at IS NULL) AND (findings IS NULL)) OR ((analysis_started_at IS NOT NULL) AND needs_analysis AND ((analysis_done_at IS NULL) OR ((analysis_done_at >= analysis_started_at) AND (findings IS NOT NULL) AND (btrim(findings) <> ''::text))))),
@@ -40,13 +50,18 @@ CREATE TABLE "vs_job_card_problems" (
   CONSTRAINT "vs_job_card_problems_approval_check" CHECK (approval = ANY (ARRAY['pending'::text, 'approved'::text, 'declined'::text])),
   CONSTRAINT "vs_job_card_problems_approval_via_check" CHECK ((approval_via IS NULL) OR (approval_via = ANY (ARRAY['phone'::text, 'whatsapp'::text, 'sms'::text, 'email'::text, 'in_person'::text]))),
   CONSTRAINT "vs_job_card_problems_estimated_hours_check" CHECK ((estimated_hours IS NULL) OR (estimated_hours > (0)::numeric)),
+  CONSTRAINT "vs_job_card_problems_outsource_check" CHECK ((outsourced OR ((outsource_sent_at IS NULL) AND (outsource_returned_at IS NULL))) AND ((outsource_sent_at IS NULL) OR ((outsource_vendor_id IS NOT NULL) AND (outsource_due_at IS NOT NULL) AND (outsource_due_at >= outsource_sent_at))) AND ((outsource_returned_at IS NULL) OR ((outsource_sent_at IS NOT NULL) AND (outsource_returned_at >= outsource_sent_at)))),
   CONSTRAINT "vs_job_card_problems_source_check" CHECK (source = ANY (ARRAY['customer'::text, 'inspection'::text])),
+  CONSTRAINT "vs_job_card_problems_spares_eta_check" CHECK ((spares_state <> 'ordered'::text) OR (spares_eta IS NOT NULL)),
+  CONSTRAINT "vs_job_card_problems_spares_state_check" CHECK (spares_state = ANY (ARRAY['not_checked'::text, 'in_hand'::text, 'to_order'::text, 'ordered'::text])),
   CONSTRAINT "vs_job_card_problems_status_check" CHECK (status = ANY (ARRAY['open'::text, 'fixed'::text, 'not_fixed'::text]))
 );
 -- create index "vs_job_card_problems_analysis_technician_idx" to table: "vs_job_card_problems"
 CREATE INDEX "vs_job_card_problems_analysis_technician_idx" ON "vs_job_card_problems" ("analysis_technician_id");
 -- create index "vs_job_card_problems_card_idx" to table: "vs_job_card_problems"
 CREATE INDEX "vs_job_card_problems_card_idx" ON "vs_job_card_problems" ("job_card_id");
+-- create index "vs_job_card_problems_outsource_vendor_idx" to table: "vs_job_card_problems"
+CREATE INDEX "vs_job_card_problems_outsource_vendor_idx" ON "vs_job_card_problems" ("outsource_vendor_id");
 -- set comment to column: "approval" on table: "vs_job_card_problems"
 COMMENT ON COLUMN "vs_job_card_problems"."approval" IS 'Customer decision: pending / approved / declined (declined = advised work, kept on the card).';
 -- set comment to column: "needs_analysis" on table: "vs_job_card_problems"
@@ -55,5 +70,9 @@ COMMENT ON COLUMN "vs_job_card_problems"."needs_analysis" IS 'Needs an analysis 
 COMMENT ON COLUMN "vs_job_card_problems"."analysis_started_at" IS 'Set only through vs_start_problem_analysis.';
 -- set comment to column: "analysis_done_at" on table: "vs_job_card_problems"
 COMMENT ON COLUMN "vs_job_card_problems"."analysis_done_at" IS 'Set only through vs_finish_problem_analysis, with the findings.';
+-- set comment to column: "spares_state" on table: "vs_job_card_problems"
+COMMENT ON COLUMN "vs_job_card_problems"."spares_state" IS 'Readiness of spares, by hand (KAN-92): not_checked, in_hand (or none needed), to_order, ordered (with spares_eta).';
+-- set comment to column: "outsourced" on table: "vs_job_card_problems"
+COMMENT ON COLUMN "vs_job_card_problems"."outsourced" IS 'Done by an outside vendor; ready when outsource_returned_at is set. Defaults from the problem type.';
 -- enable row-level security for "vs_job_card_problems" table
 ALTER TABLE "vs_job_card_problems" ENABLE ROW LEVEL SECURITY;

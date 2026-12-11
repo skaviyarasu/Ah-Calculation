@@ -12,8 +12,10 @@ CREATE TABLE "vs_service_types" (
   "deviation_tolerance_pct" numeric NOT NULL DEFAULT 10,
   "labour_rate" numeric(14,2) NULL,
   "labour_gst_pct" numeric(5,2) NOT NULL DEFAULT 18,
+  "at_risk_buffer_hours" numeric(5,2) NOT NULL DEFAULT 4,
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_service_types_code_key" UNIQUE ("code"),
+  CONSTRAINT "vs_service_types_at_risk_buffer_hours_check" CHECK (at_risk_buffer_hours >= (0)::numeric),
   CONSTRAINT "vs_service_types_code_check" CHECK ((code ~ '^[A-Z]{1,5}$'::text) AND (code <> 'JC'::text)),
   CONSTRAINT "vs_service_types_deviation_tolerance_pct_check" CHECK ((deviation_tolerance_pct >= (0)::numeric) AND (deviation_tolerance_pct <= (100)::numeric)),
   CONSTRAINT "vs_service_types_labour_gst_pct_check" CHECK ((labour_gst_pct >= (0)::numeric) AND (labour_gst_pct <= (100)::numeric)),
@@ -31,5 +33,7 @@ COMMENT ON COLUMN "vs_service_types"."needs_vehicle" IS 'The job card needs a ve
 COMMENT ON COLUMN "vs_service_types"."needs_serial" IS 'The job card needs a unit (vs_units, identified by its sticker tag).';
 -- set comment to column: "labour_rate" on table: "vs_service_types"
 COMMENT ON COLUMN "vs_service_types"."labour_rate" IS 'Labour rate per hour used to prefill quoted labour (hours x rate).';
+-- set comment to column: "at_risk_buffer_hours" on table: "vs_service_types"
+COMMENT ON COLUMN "vs_service_types"."at_risk_buffer_hours" IS 'Priority board: a job card is At risk when its slack (shop working hours) is below this (KAN-92).';
 -- enable row-level security for "vs_service_types" table
 ALTER TABLE "vs_service_types" ENABLE ROW LEVEL SECURITY;

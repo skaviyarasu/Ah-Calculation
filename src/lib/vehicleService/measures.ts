@@ -11,13 +11,15 @@
 import { workingMinutes } from './calendar.ts';
 import { baselinePromise } from './delivery.ts';
 import { PHASES } from './phase.ts';
-import type { CustomerContact, JobCard, JobCardPhase, PhaseLogEntry, ShopCalendar, StageLog } from './types.ts';
+import type { CustomerContact, JobCard, JobCardPhase, PhaseLogEntry, ShopCalendar, StageLog, JobCardWait } from './types.ts';
 
 export interface DeliveredCard {
   card: JobCard;
   stageLogs: StageLog[];
   phaseLog: PhaseLogEntry[];
   contacts?: Pick<CustomerContact, 'contacted_at' | 'reached'>[];
+  /** Recorded waiting periods (KAN-92). */
+  waits?: JobCardWait[];
   /** The card's shop calendar; without one, working figures equal clock figures. */
   calendar?: ShopCalendar | null;
 }

@@ -25,6 +25,8 @@ import type {
   VehicleServiceApi,
 } from '../../lib/vehicleService/index.ts';
 import QuotationTab, { ApprovalPill } from './QuotationTab.tsx';
+import { FlowPanel, ReadinessPanel } from './ReadinessPanels.tsx';
+import type { Vendor, WaitingReason } from '../../lib/vehicleService/index.ts';
 import {
   CHECK_RESULT_LABEL,
   PHASE_HINT,
@@ -99,6 +101,8 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
   const [calendars, setCalendars] = useState<ShopCalendar[]>([]);
   const [typeSpares, setTypeSpares] = useState<ProblemTypeSpare[]>([]);
   const [branches, setBranches] = useState<BranchSummary[]>([]);
+  const [vendors, setVendors] = useState<Vendor[]>([]);
+  const [waitingReasons, setWaitingReasons] = useState<WaitingReason[]>([]);
   /** null = the tab that fits the phase (Inspection while inspecting, else Stages). */
   const [chosenTab, setTab] = useState<Tab | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -130,6 +134,8 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
     // Quotation extras: standard spares and branch names (for the printed header); not fatal if unavailable.
     api.listProblemTypeSpares().then(setTypeSpares).catch(() => setTypeSpares([]));
     api.listBranches().then(setBranches).catch(() => setBranches([]));
+    api.listVendors(true).then(setVendors).catch(() => setVendors([]));
+    api.listWaitingReasons().then(setWaitingReasons).catch(() => setWaitingReasons([]));
   }, [api, reload]);
 
   // Running stages count up.
@@ -274,6 +280,20 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
         )}
         <AndonPanel bundle={bundle} access={access} reasons={reasons} busy={busy} run={run} api={api} problemName={problemName} now={now} />
         <CustomerContactPanel bundle={bundle} access={access} busy={busy} run={run} api={api} now={now} calendar={calendar} />
+        {card.phase !== 'inspection' && card.phase !== 'quotation' && (
+          <FlowPanel
+            bundle={bundle}
+            access={access}
+            busy={busy}
+            run={run}
+            api={api}
+            calendar={calendar}
+            problemTypes={problemTypes}
+            bufferHours={Number(serviceType?.at_risk_buffer_hours ?? 4)}
+            reasons={waitingReasons}
+            now={now}
+          />
+        )}
         <div className="flex flex-wrap gap-2 border-b border-genie-border">
           {(
             [
@@ -305,7 +325,7 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
           <DetailsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} serviceType={serviceType} canEditRegister={access.canManageJobCards} onOpenUnit={onOpenUnit} />
         </>
       )}
-      {tab === 'problems' && <ProblemsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} technicians={typeTechnicians} problemTypes={typeProblemTypes} />}
+      {tab === 'problems' && <ProblemsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} technicians={typeTechnicians} problemTypes={typeProblemTypes} vendors={vendors} />}
       {tab === 'quotation' && (
         <QuotationTab
           bundle={bundle}
@@ -732,7 +752,7 @@ function ProblemTypeSelect({ types, value, onChange, disabled }: { types: Proble
   );
 }
 
-function ProblemsTab({ bundle, editable, busy, run, api, technicians, problemTypes }: TabProps & { technicians: Technician[]; problemTypes: ProblemType[] }) {
+function ProblemsTab({ bundle, editable, busy, run, api, technicians, problemTypes, vendors }: TabProps & { technicians: Technician[]; problemTypes: ProblemType[]; vendors: Vendor[] }) {
   const [description, setDescription] = useState('');
   const [technician, setTechnician] = useState<string | null>(null);
   const [typeId, setTypeId] = useState<string | null>(null);
@@ -762,7 +782,7 @@ function ProblemsTab({ bundle, editable, busy, run, api, technicians, problemTyp
       {bundle.problems.length === 0 && <p className="text-sm text-genie-text-secondary">No problems recorded yet.</p>}
       <div className="flex flex-col gap-4">
         {bundle.problems.map((p, i) => (
-          <ProblemRow key={p.id} index={i} problem={p} editable={editable} busy={busy} run={run} api={api} technicians={technicians} problemTypes={problemTypes} />
+          <ProblemRow key={p.id} index={i} problem={p} editable={editable} busy={busy} run={run} api={api} technicians={technicians} problemTypes={problemTypes} vendors={vendors} />
         ))}
       </div>
       {editable && (
@@ -794,7 +814,8 @@ function ProblemRow({
   api,
   technicians,
   problemTypes,
-}: Omit<TabProps, 'bundle'> & { index: number; problem: Problem; technicians: Technician[]; problemTypes: ProblemType[] }) {
+  vendors,
+}: Omit<TabProps, 'bundle'> & { index: number; problem: Problem; technicians: Technician[]; problemTypes: ProblemType[]; vendors: Vendor[] }) {
   const [description, setDescription] = useState(problem.description);
   const [diagnosis, setDiagnosis] = useState(problem.diagnosis ?? '');
   const [estimate, setEstimate] = useState(problem.estimated_hours === null ? '' : String(problem.estimated_hours));
@@ -876,6 +897,9 @@ function ProblemRow({
         </div>
       )}
       <AnalysisPanel problem={problem} editable={editable} busy={busy} run={run} api={api} technicians={technicians} />
+      {problem.approval === 'approved' && problem.status === 'open' && (
+        <ReadinessPanel problem={problem} editable={editable} busy={busy} run={run} api={api} vendors={vendors} problemType={problemTypes.find((t) => t.id === problem.problem_type_id) ?? null} />
+      )}
     </div>
   );
 }

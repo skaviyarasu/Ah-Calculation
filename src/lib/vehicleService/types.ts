@@ -57,6 +57,8 @@ export interface ServiceType {
   labour_rate: number | null;
   /** GST % on quoted labour. */
   labour_gst_pct: number;
+  /** Priority board: At risk when slack is below this many shop working hours (KAN-92). */
+  at_risk_buffer_hours: number;
   sort_order: number;
   active: boolean;
 }
@@ -71,6 +73,9 @@ export interface ProblemType {
   /** Default for new problems: needs an analysis before quoting (KAN-103). */
   needs_analysis: boolean;
   analysis_hours: number | null;
+  /** Default for new problems: outsourced to a vendor, usual days away (KAN-92). */
+  is_outsourced: boolean;
+  outsource_days: number | null;
   active: boolean;
 }
 
@@ -292,7 +297,40 @@ export interface BoardItem {
   lastRevisionAt: string | null;
   lastAndonAt: string | null;
   contacts: CustomerContact[];
+  /** Recorded waiting reason in progress (KAN-92). */
+  wait: JobCardWait | null;
 }
+
+/** An outside vendor for outsourced work (KAN-92). */
+export interface Vendor {
+  id: string;
+  name: string;
+  contact_name: string | null;
+  phone: string | null;
+  /** Usual turnaround in days; suggests the due date when sending work out. */
+  usual_days: number | null;
+  active: boolean;
+}
+
+export interface WaitingReason {
+  id: string;
+  name: string;
+  sort_order: number;
+  active: boolean;
+}
+
+/** A recorded waiting period of an open job card; ended when work starts or the card leaves Open. */
+export interface JobCardWait {
+  id: string;
+  job_card_id: string;
+  reason_id: string;
+  note: string | null;
+  started_at: string;
+  ended_at: string | null;
+}
+
+/** Spares readiness of a problem, by hand (inventory is not connected). */
+export type SparesState = 'not_checked' | 'in_hand' | 'to_order' | 'ordered';
 
 export type ContactChannel = 'phone' | 'whatsapp' | 'sms' | 'email' | 'in_person';
 
@@ -447,6 +485,16 @@ export interface Problem {
   analysis_started_at: string | null;
   analysis_done_at: string | null;
   findings: string | null;
+  /** Readiness (KAN-92): spares by hand; ordered needs spares_eta. */
+  spares_state: SparesState;
+  spares_eta: string | null;
+  spares_note: string | null;
+  /** Done by an outside vendor; ready when returned. Defaults from the problem type. */
+  outsourced: boolean;
+  outsource_vendor_id: string | null;
+  outsource_sent_at: string | null;
+  outsource_due_at: string | null;
+  outsource_returned_at: string | null;
 }
 
 export interface StageLog {
@@ -512,6 +560,8 @@ export interface JobCardBundle {
   andonCalls: AndonCall[];
   contacts: CustomerContact[];
   quoteLines: QuoteLine[];
+  /** Waiting periods, oldest first (KAN-92). */
+  waits: JobCardWait[];
   /** Issued versions, oldest first. */
   quotations: Quotation[];
 }
@@ -541,7 +591,7 @@ export interface VehicleServiceApi {
   setPhase(id: string, phase: JobCardPhase): Promise<void>;
 
   addProblem(jobCardId: string, problem: Pick<Problem, 'description' | 'diagnosis' | 'technician_id' | 'sort_order'> & { problem_type_id?: string | null }): Promise<void>;
-  updateProblem(id: string, changes: Partial<Pick<Problem, 'description' | 'diagnosis' | 'technician_id' | 'status' | 'problem_type_id' | 'estimated_hours' | 'needs_analysis' | 'analysis_hours'>>): Promise<void>;
+  updateProblem(id: string, changes: Partial<Pick<Problem, 'description' | 'diagnosis' | 'technician_id' | 'status' | 'problem_type_id' | 'estimated_hours' | 'needs_analysis' | 'analysis_hours' | 'spares_state' | 'spares_eta' | 'spares_note' | 'outsourced' | 'outsource_vendor_id' | 'outsource_sent_at' | 'outsource_due_at' | 'outsource_returned_at'>>): Promise<void>;
 
   answerCheck(id: string, changes: Partial<Pick<JobCardCheck, 'result' | 'notes'>>): Promise<void>;
   /** Copies the service type's active general checklist to a job card that has no general checks yet. */
@@ -612,6 +662,13 @@ export interface VehicleServiceApi {
   listBranches(): Promise<BranchSummary[]>;
   listDeviationReasons(includeInactive?: boolean): Promise<DeviationReason[]>;
   saveDeviationReason(reason: Partial<DeviationReason> & { name: string }): Promise<void>;
+  /** Readiness and waiting (KAN-92). */
+  listVendors(includeInactive?: boolean): Promise<Vendor[]>;
+  saveVendor(vendor: Partial<Vendor> & { name: string }): Promise<void>;
+  listWaitingReasons(includeInactive?: boolean): Promise<WaitingReason[]>;
+  saveWaitingReason(reason: Partial<WaitingReason> & { name: string }): Promise<void>;
+  /** Starts a waiting period with this reason (ending any current one); null = not waiting. */
+  setWaitingReason(jobCardId: string, reasonId: string | null, note: string): Promise<void>;
   explainDeviation(id: string, reasonId: string, note: string): Promise<void>;
   listDeviations(filters: DeviationFilters): Promise<DeviationRow[]>;
 

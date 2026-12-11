@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { BranchSummary, ChecklistItem, DeviationReason, JobCardPhase, PhaseLimit, ProblemType, ProblemTypeSpare, ServiceStage, ServiceType, ShopCalendar, ShopHours, Technician, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
+import type { BranchSummary, ChecklistItem, DeviationReason, JobCardPhase, PhaseLimit, ProblemType, ProblemTypeSpare, ServiceStage, ServiceType, ShopCalendar, ShopHours, Technician, Vendor, VehicleServiceApi, WaitingReason } from '../../lib/vehicleService/index.ts';
 import { DEFAULT_GST_PCT, PHASES, PHASE_LABEL, WEEKDAY_LABEL, formatMinutes, rupees, shortTime, weeklyMinutes } from '../../lib/vehicleService/index.ts';
 import { ErrorBox, Field, LinkButton, errorText, field } from './ui.tsx';
 
@@ -314,6 +314,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
         <p className="text-xs text-genie-text-secondary">
           The service advisor picks a type for each problem on a job card; the problem then gets the type’s checklist. Standard hours are the usual time to fix it,
           and the problem’s estimate starts from them. “Analysis” makes new problems of the type need an analysis (with a time budget) before they can be quoted.
+          “Outsourced” makes new problems of the type go to a vendor by default (usual days away).
         </p>
         {types.length === 0 && <p className="text-sm text-genie-text-secondary">No problem types yet.</p>}
         <div className="flex flex-col gap-2">
@@ -327,6 +328,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
                     {t.standard_hours === null ? 'no standard hours' : `${t.standard_hours} h`} · {own.filter((i) => i.active).length} checks ·{' '}
                     {allSpares.filter((x) => x.problem_type_id === t.id).length} standard spares
                     {t.needs_analysis && ` · analysis first${t.analysis_hours ? ` (${t.analysis_hours} h)` : ''}`}
+                    {t.is_outsourced && ` · outsourced${t.outsource_days ? ` (${t.outsource_days} days)` : ''}`}
                   </span>
                   <span className="ml-auto whitespace-nowrap">
                     <LinkButton disabled={busy} onClick={() => setOpenSpares(openSpares === t.id ? null : t.id)}>
@@ -371,6 +373,22 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
                       }}
                     >
                       Analysis
+                    </LinkButton>
+                    <LinkButton
+                      disabled={busy}
+                      onClick={() => {
+                        const value = window.prompt(
+                          'Outsourced to a vendor by default: usual days away (e.g. 3), or empty for done in the shop',
+                          t.is_outsourced ? String(t.outsource_days ?? '') : '',
+                        );
+                        if (value === null) return;
+                        if (value.trim() === '') return run(() => api.saveProblemType({ id: t.id, name: t.name, is_outsourced: false, outsource_days: null }));
+                        const days = Number(value);
+                        if (!(Number.isInteger(days) && days > 0)) return setError('Usual days away must be a whole number of days, more than 0.');
+                        run(() => api.saveProblemType({ id: t.id, name: t.name, is_outsourced: true, outsource_days: days }));
+                      }}
+                    >
+                      Outsourced
                     </LinkButton>
                     <LinkButton disabled={busy} danger={t.active} onClick={() => run(() => api.saveProblemType({ id: t.id, name: t.name, active: !t.active }))}>
                       {t.active ? 'Deactivate' : 'Activate'}
@@ -496,6 +514,9 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
       </section>
 
       <ShopCalendarSection calendars={calendars} branches={branches} busy={busy} run={run} api={api} onError={setError} />
+
+      <VendorsSection api={api} busy={busy} run={run} onError={setError} />
+      <WaitingReasonsSection api={api} busy={busy} run={run} />
 
       <section className="genie-card">
         <h3 className="genie-card-title">Deviation reasons</h3>
@@ -823,6 +844,11 @@ function TimelineTargets({
     if (value.trim() === '' || !(pct >= 0 && pct <= 100)) return onError('Tolerance must be between 0 and 100 %.');
     if (pct !== Number(serviceType.deviation_tolerance_pct)) run(() => api.saveServiceType({ id: serviceType.id, name: serviceType.name, deviation_tolerance_pct: pct }));
   };
+  const saveBuffer = (value: string) => {
+    const hours = Number(value);
+    if (value.trim() === '' || !(hours >= 0 && hours < 1000)) return onError('The at-risk buffer must be 0 or more working hours.');
+    if (hours !== Number(serviceType.at_risk_buffer_hours)) run(() => api.saveServiceType({ id: serviceType.id, name: serviceType.name, at_risk_buffer_hours: hours }));
+  };
   const saveLimit = (phase: JobCardPhase, value: string) => {
     const hours = value.trim() === '' ? null : Number(value);
     if (hours !== null && !(hours > 0)) return onError('A phase limit must be more than 0 hours (empty = no limit).');
@@ -835,7 +861,7 @@ function TimelineTargets({
       <h3 className="genie-card-title">Timeline targets · {serviceType.name}</h3>
       <p className="text-xs text-genie-text-secondary">
         A stage, problem or phase that runs over its target by more than the tolerance is recorded as a deviation, and needs a reason before the job card can be
-        closed. Phase limits are shop working hours (Shop calendar) from entering to leaving the phase; leave empty for no limit. A delivery after the promised time is always a deviation.
+        closed. The at-risk buffer warns on the Priority board when a job card's slack drops below it. Phase limits are shop working hours (Shop calendar) from entering to leaving the phase; leave empty for no limit. A delivery after the promised time is always a deviation.
       </p>
       <div className="flex flex-wrap items-end gap-4">
         <Field label="Tolerance (%)" className="basis-32">
@@ -849,6 +875,19 @@ function TimelineTargets({
             defaultValue={serviceType.deviation_tolerance_pct}
             disabled={busy}
             onBlur={(e) => saveTolerance(e.target.value)}
+          />
+        </Field>
+        <Field label="At-risk buffer (h)" className="basis-36">
+          <input
+            key={`buf-${serviceType.id}-${serviceType.at_risk_buffer_hours}`}
+            className={field}
+            type="number"
+            min={0}
+            step={0.5}
+            defaultValue={serviceType.at_risk_buffer_hours}
+            disabled={busy}
+            title="Priority board: At risk when the projected finish leaves less than this many shop working hours before the promise"
+            onBlur={(e) => saveBuffer(e.target.value)}
           />
         </Field>
         {serviceType.phases.map((phase) => {
@@ -1114,5 +1153,148 @@ function StandardSparesEditor({
         </button>
       </div>
     </div>
+  );
+}
+
+type Run = (action: () => Promise<unknown>) => Promise<boolean>;
+
+/** Outside vendors for outsourced work (KAN-92). */
+function VendorsSection({ api, busy, run, onError }: { api: VehicleServiceApi; busy: boolean; run: Run; onError: (message: string) => void }) {
+  const [vendors, setVendors] = useState<Vendor[]>([]);
+  const [draft, setDraft] = useState({ name: '', contact: '', phone: '', days: '' });
+  const reload = useCallback(() => api.listVendors(true).then(setVendors).catch(() => setVendors([])), [api]);
+  useEffect(() => {
+    reload();
+  }, [reload]);
+  const save = async (vendor: Partial<Vendor> & { name: string }) => {
+    const ok = await run(() => api.saveVendor(vendor));
+    if (ok) await reload();
+    return ok;
+  };
+  const add = async () => {
+    const days = draft.days.trim() === '' ? null : Number(draft.days);
+    if (days !== null && !(Number.isInteger(days) && days > 0)) return onError('Usual days must be a whole number, more than 0.');
+    if (await save({ name: draft.name.trim(), contact_name: draft.contact.trim() || null, phone: draft.phone.trim() || null, usual_days: days })) setDraft({ name: '', contact: '', phone: '', days: '' });
+  };
+  return (
+    <section className="genie-card">
+      <h3 className="genie-card-title">Vendors</h3>
+      <p className="text-xs text-genie-text-secondary">
+        Outside vendors for outsourced work. Picked on a problem when the work is sent out; their usual days suggest the due-back date. Deactivated vendors stay on old job
+        cards.
+      </p>
+      <table className="w-full text-left text-sm">
+        <tbody>
+          {vendors.map((v) => (
+            <tr key={v.id} className="border-t border-genie-border">
+              <td className={`py-2 pr-4 ${v.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{v.name}</td>
+              <td className="py-2 pr-4 text-genie-text-secondary">{[v.contact_name, v.phone].filter(Boolean).join(' · ') || '—'}</td>
+              <td className="py-2 pr-4 text-genie-text-secondary">{v.usual_days ? `${v.usual_days} days usually` : ''}</td>
+              <td className="whitespace-nowrap py-2 text-right">
+                <LinkButton
+                  disabled={busy}
+                  onClick={() => {
+                    const name = window.prompt('Vendor name', v.name)?.trim();
+                    if (!name) return;
+                    const phone = window.prompt('Phone (empty for none)', v.phone ?? '');
+                    if (phone === null) return;
+                    const days = window.prompt('Usual days away (empty for unknown)', v.usual_days ? String(v.usual_days) : '');
+                    if (days === null) return;
+                    const n = days.trim() === '' ? null : Number(days);
+                    if (n !== null && !(Number.isInteger(n) && n > 0)) return onError('Usual days must be a whole number, more than 0.');
+                    save({ id: v.id, name, phone: phone.trim() || null, usual_days: n });
+                  }}
+                >
+                  Edit
+                </LinkButton>
+                <LinkButton disabled={busy} danger={v.active} onClick={() => save({ id: v.id, name: v.name, active: !v.active })}>
+                  {v.active ? 'Deactivate' : 'Activate'}
+                </LinkButton>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="flex flex-wrap items-end gap-4">
+        <Field label="New vendor" className="basis-56">
+          <input className={field} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+        </Field>
+        <Field label="Contact person" className="basis-48">
+          <input className={field} value={draft.contact} onChange={(e) => setDraft({ ...draft, contact: e.target.value })} />
+        </Field>
+        <Field label="Phone" className="basis-40">
+          <input className={field} value={draft.phone} onChange={(e) => setDraft({ ...draft, phone: e.target.value })} />
+        </Field>
+        <Field label="Usual days" className="basis-28">
+          <input className={field} type="number" min={1} step={1} value={draft.days} onChange={(e) => setDraft({ ...draft, days: e.target.value })} />
+        </Field>
+        <button type="button" className="genie-btn-primary" disabled={busy || !draft.name.trim()} onClick={add}>
+          Add vendor
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** Why an open job card is waiting, when it is not obvious (KAN-92). */
+function WaitingReasonsSection({ api, busy, run }: { api: VehicleServiceApi; busy: boolean; run: Run }) {
+  const [reasons, setReasons] = useState<WaitingReason[]>([]);
+  const [name, setName] = useState('');
+  const reload = useCallback(() => api.listWaitingReasons(true).then(setReasons).catch(() => setReasons([])), [api]);
+  useEffect(() => {
+    reload();
+  }, [reload]);
+  const save = async (reason: Partial<WaitingReason> & { name: string }) => {
+    const ok = await run(() => api.saveWaitingReason(reason));
+    if (ok) await reload();
+    return ok;
+  };
+  return (
+    <section className="genie-card">
+      <h3 className="genie-card-title">Waiting reasons</h3>
+      <p className="text-xs text-genie-text-secondary">
+        Offered when an advisor records why a job card is waiting and the reason is not already clear from spares, the vendor or the customer&apos;s decision. Shown on
+        the Priority board and counted in Customer measures.
+      </p>
+      <table className="w-full text-left text-sm">
+        <tbody>
+          {reasons.map((r) => (
+            <tr key={r.id} className="border-t border-genie-border">
+              <td className={`py-2 pr-4 ${r.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{r.name}</td>
+              <td className="whitespace-nowrap py-2 text-right">
+                <LinkButton
+                  disabled={busy}
+                  onClick={() => {
+                    const next = window.prompt('Waiting reason', r.name)?.trim();
+                    if (next && next !== r.name) save({ id: r.id, name: next });
+                  }}
+                >
+                  Rename
+                </LinkButton>
+                <LinkButton disabled={busy} danger={r.active} onClick={() => save({ id: r.id, name: r.name, active: !r.active })}>
+                  {r.active ? 'Deactivate' : 'Activate'}
+                </LinkButton>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="flex flex-wrap items-end gap-4">
+        <Field label="New waiting reason" className="basis-72">
+          <input className={field} value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <button
+          type="button"
+          className="genie-btn-primary"
+          disabled={busy || !name.trim()}
+          onClick={async () => {
+            const sort = reasons.reduce((m, r) => Math.max(m, r.sort_order), 0) + 10;
+            if (await save({ name: name.trim(), sort_order: sort })) setName('');
+          }}
+        >
+          Add reason
+        </button>
+      </div>
+    </section>
   );
 }

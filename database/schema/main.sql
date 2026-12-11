@@ -152,6 +152,7 @@
 -- atlas:import tables/vs_job_cards.sql
 -- atlas:import tables/vs_technicians.sql
 -- atlas:import tables/vs_job_card_quotations.sql
+-- atlas:import tables/vs_vendors.sql
 -- atlas:import tables/vs_problem_types.sql
 -- atlas:import tables/vs_job_card_problems.sql
 -- atlas:import tables/vs_deviation_reasons.sql
@@ -192,6 +193,9 @@
 -- atlas:import tables/vs_job_card_stage_logs.sql
 -- atlas:import policies/stage_logs_edited_while_open.sql
 -- atlas:import policies/stage_logs_readable.sql
+-- atlas:import tables/vs_waiting_reasons.sql
+-- atlas:import tables/vs_job_card_waits.sql
+-- atlas:import policies/waits_readable.sql
 -- atlas:import policies/job_cards_created_by_advisors.sql
 -- atlas:import policies/job_cards_readable.sql
 -- atlas:import policies/open_job_cards_edited_by_advisors.sql
@@ -236,6 +240,10 @@
 -- atlas:import policies/vehicles_added.sql
 -- atlas:import policies/vehicles_edited.sql
 -- atlas:import policies/vehicles_readable.sql
+-- atlas:import policies/vendors_managed.sql
+-- atlas:import policies/vendors_readable.sql
+-- atlas:import policies/waiting_reasons_managed.sql
+-- atlas:import policies/waiting_reasons_readable.sql
 -- atlas:import functions/update_bank_account_balance.sql
 -- atlas:import triggers/bank_transactions_trigger_update_bank_account_balance.sql
 -- atlas:import functions/update_updated_at_column.sql
@@ -303,6 +311,8 @@
 -- atlas:import triggers/vs_job_card_spares_vs_job_card_spares_problem_check.sql
 -- atlas:import functions/vs_job_card_stage_logs_after_write.sql
 -- atlas:import triggers/vs_job_card_stage_logs_vs_job_card_stage_logs_after_write.sql
+-- atlas:import functions/vs_job_card_waits_end.sql
+-- atlas:import triggers/vs_job_card_stage_logs_vs_job_card_stage_logs_end_wait.sql
 -- atlas:import functions/vs_job_card_stage_logs_problem_approval.sql
 -- atlas:import triggers/vs_job_card_stage_logs_vs_job_card_stage_logs_problem_approval.sql
 -- atlas:import triggers/vs_job_card_stage_logs_vs_job_card_stage_logs_problem_check.sql
@@ -315,6 +325,7 @@
 -- atlas:import tables/vs_service_type_counters.sql
 -- atlas:import functions/vs_job_cards_before_insert.sql
 -- atlas:import triggers/vs_job_cards_vs_job_cards_before_insert.sql
+-- atlas:import triggers/vs_job_cards_vs_job_cards_end_wait.sql
 -- atlas:import functions/vs_fit_phase.sql
 -- atlas:import functions/vs_job_cards_before_update.sql
 -- atlas:import triggers/vs_job_cards_vs_job_cards_before_update.sql
@@ -380,6 +391,7 @@
 -- atlas:import functions/vs_add_job_card_spare.sql
 -- atlas:import functions/vs_close_job_card.sql
 -- atlas:import functions/vs_complete_job_card.sql
+-- atlas:import functions/vs_job_card_not_ready.sql
 -- atlas:import functions/vs_confirm_quotation.sql
 -- atlas:import functions/vs_decide_problem.sql
 -- atlas:import functions/vs_explain_deviation.sql
@@ -394,6 +406,7 @@
 -- atlas:import functions/vs_resolve_andon.sql
 -- atlas:import functions/vs_revise_job_card_delivery.sql
 -- atlas:import functions/vs_set_job_card_phase.sql
+-- atlas:import functions/vs_set_waiting_reason.sql
 -- atlas:import functions/vs_start_problem_analysis.sql
 -- atlas:import views/battery_optimization_summary.sql
 -- atlas:import views/branch_stock_snapshot.sql

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import type { DeliveredCard, ServiceType, ShopCalendar, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
-import { PHASES, PHASE_LABEL, calendarFor, cardMeasure, formatMinutes, formatShare, measuresByWeek, summarizeMeasures } from '../../lib/vehicleService/index.ts';
+import type { DeliveredCard, ServiceType, ShopCalendar, VehicleServiceApi, WaitingReason } from '../../lib/vehicleService/index.ts';
+import { PHASES, PHASE_LABEL, calendarFor, cardMeasure, formatMinutes, formatShare, measuresByWeek, summarizeMeasures, waitingByReason } from '../../lib/vehicleService/index.ts';
 import { ErrorBox, Field, errorText, field, formatDateTime } from './ui.tsx';
 
 export interface CustomerMeasuresProps {
@@ -28,10 +28,12 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
   const [truncated, setTruncated] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [waitingReasons, setWaitingReasons] = useState<WaitingReason[]>([]);
 
   useEffect(() => {
     api.listServiceTypes(true).then(setServiceTypes).catch((e) => setError(errorText(e)));
     api.listShopCalendars().then(setCalendars).catch((e) => setError(errorText(e)));
+    api.listWaitingReasons(true).then(setWaitingReasons).catch(() => setWaitingReasons([]));
   }, [api]);
 
   const load = useCallback(async () => {
@@ -55,6 +57,7 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
   const measures = useMemo(() => rows.map((r) => cardMeasure({ ...r, calendar: calendarFor(calendars, r.card.branch_id) })), [rows, calendars]);
   const summary = useMemo(() => summarizeMeasures(measures), [measures]);
   const weeks = useMemo(() => measuresByWeek(measures), [measures]);
+  const waitRows = useMemo(() => waitingByReason(rows.flatMap((r) => r.waits ?? []), waitingReasons), [rows, waitingReasons]);
   const typeName = (id: string) => serviceTypes.find((t) => t.id === id)?.name ?? '—';
   const working = basis === 'working';
   const phaseAvg = working ? summary.avgWorkingPhaseMinutes : summary.avgPhaseMinutes;
@@ -162,6 +165,35 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
               ))}
             </ul>
             <p className="text-xs text-genie-text-secondary">From the phase history (recorded since time tracking started). Phases a card skipped count as zero.</p>
+          </section>
+
+          <section className="genie-card">
+            <h4 className="font-semibold text-genie-text">Recorded waiting by reason</h4>
+            {waitRows.length === 0 ? (
+              <p className="text-sm text-genie-text-secondary">No waiting recorded on these job cards.</p>
+            ) : (
+              <table className="w-full max-w-2xl text-left text-sm">
+                <thead>
+                  <tr className="text-genie-text-secondary">
+                    <th className="py-1 pr-4 font-medium">Reason</th>
+                    <th className="py-1 pr-4 text-right font-medium">Times</th>
+                    <th className="py-1 pr-4 text-right font-medium">Total (clock)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {waitRows.map((w) => (
+                    <tr key={w.name} className="border-t border-genie-border">
+                      <td className="py-1 pr-4">{w.name}</td>
+                      <td className="py-1 pr-4 text-right tabular-nums">{w.count}</td>
+                      <td className="py-1 pr-4 text-right tabular-nums">{formatMinutes(Math.round(w.minutes))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <p className="text-xs text-genie-text-secondary">
+              Waiting the advisor recorded on the delivered job cards (from KAN-92). Waiting for spares, the vendor or the customer&apos;s decision shows on the Priority board.
+            </p>
           </section>
 
           <section className="genie-card">
