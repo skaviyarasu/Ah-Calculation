@@ -68,6 +68,9 @@ export interface ProblemType {
   name: string;
   description: string | null;
   standard_hours: number | null;
+  /** Default for new problems: needs an analysis before quoting (KAN-103). */
+  needs_analysis: boolean;
+  analysis_hours: number | null;
   active: boolean;
 }
 
@@ -214,7 +217,8 @@ export interface PhaseLogEntry {
   left_at: string | null;
 }
 
-export type DeviationKind = 'stage' | 'problem' | 'phase' | 'delivery';
+/** analysis: analysis time over budget; quote: actual charges over the quoted total (KAN-103). */
+export type DeviationKind = 'stage' | 'problem' | 'phase' | 'delivery' | 'analysis' | 'quote';
 
 export interface DeviationReason {
   id: string;
@@ -235,6 +239,9 @@ export interface Deviation {
   planned_minutes: number;
   actual_minutes: number;
   over_minutes: number;
+  /** Kind quote: quoted total and actual charges incl. GST (the minutes are 0). */
+  planned_amount?: number | null;
+  actual_amount?: number | null;
   detected_at: string;
   /** null = not explained yet; the job card can't be closed. */
   reason_id: string | null;
@@ -431,6 +438,15 @@ export interface Problem {
   approval_note: string | null;
   approval_at: string | null;
   approval_quotation_id: string | null;
+  /** Triage (KAN-103): needs an analysis before quoting; defaults from the problem type. */
+  needs_analysis: boolean;
+  /** Analysis time budget, hours of shop working time. */
+  analysis_hours: number | null;
+  /** Set only through startAnalysis / finishAnalysis. */
+  analysis_technician_id: string | null;
+  analysis_started_at: string | null;
+  analysis_done_at: string | null;
+  findings: string | null;
 }
 
 export interface StageLog {
@@ -453,13 +469,15 @@ export interface Spare {
   part_no: string | null;
   quantity: number;
   unit_price: number;
+  /** GST % (KAN-103). */
+  gst_pct: number;
   /** Set only on spares taken from inventory before KAN-94; removing one returns its stock. */
   item_id: string | null;
   location_id: string | null;
   inventory_transaction_id: string | null;
 }
 
-export type SpareDraft = Pick<Spare, 'description' | 'part_no' | 'quantity' | 'unit_price'>;
+export type SpareDraft = Pick<Spare, 'description' | 'part_no' | 'quantity' | 'unit_price' | 'gst_pct'>;
 
 export interface Labour {
   id: string;
@@ -468,6 +486,8 @@ export interface Labour {
   description: string;
   hours: number | null;
   amount: number;
+  /** GST % (KAN-103). */
+  gst_pct: number;
 }
 
 export interface DeliveryRevision {
@@ -521,7 +541,7 @@ export interface VehicleServiceApi {
   setPhase(id: string, phase: JobCardPhase): Promise<void>;
 
   addProblem(jobCardId: string, problem: Pick<Problem, 'description' | 'diagnosis' | 'technician_id' | 'sort_order'> & { problem_type_id?: string | null }): Promise<void>;
-  updateProblem(id: string, changes: Partial<Pick<Problem, 'description' | 'diagnosis' | 'technician_id' | 'status' | 'problem_type_id' | 'estimated_hours'>>): Promise<void>;
+  updateProblem(id: string, changes: Partial<Pick<Problem, 'description' | 'diagnosis' | 'technician_id' | 'status' | 'problem_type_id' | 'estimated_hours' | 'needs_analysis' | 'analysis_hours'>>): Promise<void>;
 
   answerCheck(id: string, changes: Partial<Pick<JobCardCheck, 'result' | 'notes'>>): Promise<void>;
   /** Copies the service type's active general checklist to a job card that has no general checks yet. */
@@ -536,7 +556,10 @@ export interface VehicleServiceApi {
 
   addSpare(problemId: string, spare: SpareDraft): Promise<void>;
   removeSpare(id: string): Promise<void>;
-  addLabour(jobCardId: string, problemId: string, labour: Pick<Labour, 'description' | 'hours' | 'amount'>): Promise<void>;
+  addLabour(jobCardId: string, problemId: string, labour: Pick<Labour, 'description' | 'hours' | 'amount' | 'gst_pct'>): Promise<void>;
+  /** Analysis before quoting (KAN-103). */
+  startAnalysis(problemId: string, technicianId: string): Promise<void>;
+  finishAnalysis(problemId: string, findings: string): Promise<void>;
   deleteLabour(id: string): Promise<void>;
 
   /** The vehicle with this registration (registered) or chassis (unregistered) number, if any. */

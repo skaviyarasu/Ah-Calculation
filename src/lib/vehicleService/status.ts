@@ -2,7 +2,7 @@
  * Who may change what on a job card, by status. Mirrors the RLS policies and RPCs of
  * the vehicle service policies and RPCs (database/schema) so the screens only offer what the database allows.
  */
-import type { JobCardBundle, JobCardStatus, VehicleServiceAccess } from './types.ts';
+import type { JobCardBundle, JobCardPhase, JobCardStatus, VehicleServiceAccess } from './types.ts';
 
 export const STATUS_LABEL: Record<JobCardStatus, string> = {
   open: 'Open',
@@ -14,9 +14,13 @@ export const STATUS_LABEL: Record<JobCardStatus, string> = {
 export const canEditService = (status: JobCardStatus, access: VehicleServiceAccess): boolean =>
   status === 'open' && access.canManageJobCards;
 
-/** Spares and labour. */
-export const canEditCharges = (status: JobCardStatus, access: VehicleServiceAccess): boolean =>
-  status === 'completed' && access.canRecordCharges;
+/**
+ * Spares and labour: Accounts after Completed; during the work (open, past quotation) the service
+ * advisor or Accounts (KAN-103). Without a phase, only the Completed rule applies.
+ */
+export const canEditCharges = (status: JobCardStatus, access: VehicleServiceAccess, phase?: JobCardPhase): boolean =>
+  (status === 'completed' && access.canRecordCharges) ||
+  (status === 'open' && phase !== undefined && phase !== 'inspection' && phase !== 'quotation' && (access.canManageJobCards || access.canRecordCharges));
 
 export const canReopen = (status: JobCardStatus, access: VehicleServiceAccess): boolean =>
   status !== 'open' && access.isAdmin;

@@ -14,6 +14,7 @@ DECLARE
   lns JSONB;
   sub NUMERIC(14,2);
   gst NUMERIC(14,2);
+  waiting INTEGER;
 BEGIN
   IF NOT vehicle_service_can('manage_job_cards') THEN
     RAISE EXCEPTION 'You are not allowed to issue quotations';
@@ -24,6 +25,10 @@ BEGIN
     RAISE EXCEPTION 'A quotation can be issued only while the job card is open and in the quotation phase';
   END IF;
   IF p_expected_delivery_at IS NULL THEN RAISE EXCEPTION 'Enter the expected delivery date and time for the quotation'; END IF;
+  SELECT count(*) INTO waiting FROM vs_job_card_problems WHERE job_card_id = card.id AND needs_analysis AND analysis_done_at IS NULL;
+  IF waiting > 0 THEN
+    RAISE EXCEPTION 'Finish the analysis of every problem that needs one first (% waiting)', waiting;
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM vs_job_card_quote_lines WHERE job_card_id = card.id) THEN
     RAISE EXCEPTION 'Add at least one quotation line first';
   END IF;

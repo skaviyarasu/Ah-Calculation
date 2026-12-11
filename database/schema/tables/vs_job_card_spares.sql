@@ -19,6 +19,7 @@ CREATE TABLE "vs_job_card_spares" (
   "created_at" timestamptz NOT NULL DEFAULT timezone('utc'::text, now()),
   "description" text NOT NULL,
   "part_no" text NULL,
+  "gst_pct" numeric(5,2) NOT NULL DEFAULT 18,
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_job_card_spares_entered_by_fkey" FOREIGN KEY ("entered_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_job_card_spares_inventory_transaction_id_fkey" FOREIGN KEY ("inventory_transaction_id") REFERENCES "inventory_transactions" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
@@ -27,6 +28,7 @@ CREATE TABLE "vs_job_card_spares" (
   CONSTRAINT "vs_job_card_spares_location_id_fkey" FOREIGN KEY ("location_id") REFERENCES "inventory_locations" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_job_card_spares_problem_id_fkey" FOREIGN KEY ("problem_id") REFERENCES "vs_job_card_problems" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
   CONSTRAINT "vs_job_card_spares_description_check" CHECK (btrim(description) <> ''::text),
+  CONSTRAINT "vs_job_card_spares_gst_pct_check" CHECK ((gst_pct >= (0)::numeric) AND (gst_pct <= (100)::numeric)),
   CONSTRAINT "vs_job_card_spares_quantity_check" CHECK (quantity > 0),
   CONSTRAINT "vs_job_card_spares_stock_link_check" CHECK (((item_id IS NULL) AND (location_id IS NULL) AND (inventory_transaction_id IS NULL)) OR ((item_id IS NOT NULL) AND (location_id IS NOT NULL))),
   CONSTRAINT "vs_job_card_spares_unit_price_check" CHECK (unit_price >= (0)::numeric)

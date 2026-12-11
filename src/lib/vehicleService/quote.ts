@@ -3,7 +3,7 @@
  * Mirrors vs_issue_quotation / vs_decide_problem / vs_confirm_quotation so the screens explain what is
  * missing before the call. Money in rupees, rounded to paise like the database.
  */
-import { formatMoney } from './totals.ts';
+import { chargeTotals, formatMoney } from './totals.ts';
 import type { ContactChannel, JobCardBundle, Problem, ProblemApproval, ProblemType, ProblemTypeSpare, Quotation, QuoteLine, QuoteLineKind, ServiceType, VehicleServiceAccess } from './types.ts';
 
 export const APPROVAL_LABEL: Record<ProblemApproval, string> = {
@@ -119,16 +119,18 @@ export const canEditQuote = (bundle: Pick<JobCardBundle, 'card'>, access: Vehicl
   access.canManageJobCards && bundle.card.status === 'open' && (bundle.card.phase === 'inspection' || bundle.card.phase === 'quotation');
 
 /** Why a quotation can't be issued now (null = it can). */
-export function issueBlocker(bundle: Pick<JobCardBundle, 'card' | 'quoteLines'>, access: VehicleServiceAccess, expectedAt: string | null): string | null {
+export function issueBlocker(bundle: Pick<JobCardBundle, 'card' | 'quoteLines'> & Partial<Pick<JobCardBundle, 'problems'>>, access: VehicleServiceAccess, expectedAt: string | null): string | null {
   if (!access.canManageJobCards) return 'Only a service advisor can issue a quotation.';
   if (bundle.card.status !== 'open' || bundle.card.phase !== 'quotation') return 'Move the job card to the quotation phase first.';
+  const waiting = (bundle.problems ?? []).filter(analysisPending).length;
+  if (waiting > 0) return `Finish the analysis of every problem that needs one first (${waiting} waiting).`;
   if (bundle.quoteLines.length === 0) return 'Add at least one line first.';
   if (!expectedAt) return 'Enter the expected delivery date and time.';
   return null;
 }
 
 /** Why the customer's decision on a problem can't be recorded now (null = it can). */
-export function decideBlocker(bundle: Pick<JobCardBundle, 'card' | 'quotations'>, problem: Pick<Problem, 'id'>, access: VehicleServiceAccess): string | null {
+export function decideBlocker(bundle: Pick<JobCardBundle, 'card' | 'quotations'>, problem: Pick<Problem, 'id'> & Partial<Pick<Problem, 'needs_analysis' | 'analysis_done_at'>>, access: VehicleServiceAccess): string | null {
   if (!access.canManageJobCards) return 'Only a service advisor can record the customer’s decision.';
   if (bundle.card.status !== 'open') return 'The job card is not open.';
   if (bundle.card.phase === 'inspection') return 'Issue a quotation first.';
@@ -137,6 +139,7 @@ export function decideBlocker(bundle: Pick<JobCardBundle, 'card' | 'quotations'>
     if (!q) return 'Issue a quotation first.';
     if (!q.problems.some((x) => x.id === problem.id)) return 'Not on the latest quotation; issue a new version first.';
   }
+  if (analysisPending(problem)) return 'Finish the analysis first.';
   return null;
 }
 
@@ -162,3 +165,53 @@ export const APPROVAL_VIA_OPTIONS: ContactChannel[] = ['in_person', 'phone', 'wh
 
 /** "₹1,234.50" (Indian grouping). */
 export const rupees = (n: number): string => `₹${formatMoney(Number(n))}`;
+
+// ---------------------------------------------------------------------------------------------
+// KAN-103: triage before quoting, quote vs actual
+
+/** The problem needs an analysis that isn't finished, so it can't be quoted or approved yet. */
+export const analysisPending = (p: Partial<Pick<Problem, 'needs_analysis' | 'analysis_done_at'>>): boolean => Boolean(p.needs_analysis) && !p.analysis_done_at;
+
+export type AnalysisState = 'not_needed' | 'to_start' | 'running' | 'done';
+export const analysisState = (p: Pick<Problem, 'needs_analysis' | 'analysis_started_at' | 'analysis_done_at'>): AnalysisState =>
+  !p.needs_analysis ? 'not_needed' : p.analysis_done_at ? 'done' : p.analysis_started_at ? 'running' : 'to_start';
+
+export const ANALYSIS_LABEL: Record<AnalysisState, string> = {
+  not_needed: 'No analysis',
+  to_start: 'Analysis to do',
+  running: 'Analysis running',
+  done: 'Analysed',
+};
+
+export interface QuoteVsActualRow {
+  problemId: string;
+  /** Quoted total incl. GST on the quotation the problem was approved on; null = not quoted. */
+  quoted: number | null;
+  /** Actual charges incl. GST. */
+  actual: number;
+  /** actual − quoted (null when not quoted). */
+  difference: number | null;
+  /** Over the quote by more than the tolerance: a 'quote' deviation (same rule as the database). */
+  over: boolean;
+}
+
+/** Quote vs actual per approved problem and in total (incl. GST). */
+export function quoteVsActual(
+  bundle: Pick<JobCardBundle, 'problems' | 'quotations' | 'spares' | 'labour'>,
+  tolerancePct = 0,
+): { rows: QuoteVsActualRow[]; quoted: number; actual: number; difference: number } {
+  const charges = chargeTotals(bundle.spares, bundle.labour);
+  const factor = 1 + tolerancePct / 100;
+  const rows: QuoteVsActualRow[] = [];
+  for (const p of bundle.problems) {
+    if (p.approval !== 'approved') continue;
+    const q = bundle.quotations.find((x) => x.id === p.approval_quotation_id);
+    const onQuote = q?.problems.some((x) => x.id === p.id) ?? false;
+    const quoted = q && onQuote ? paise(q.lines.filter((l) => l.problem_id === p.id).reduce((s, l) => s + Number(l.amount) + Number(l.gst_amount), 0)) : null;
+    const actual = charges.byProblem.get(p.id)?.grandTotal ?? 0;
+    rows.push({ problemId: p.id, quoted, actual, difference: quoted === null ? null : paise(actual - quoted), over: quoted !== null && actual > paise(quoted * factor) });
+  }
+  const quoted = paise(rows.reduce((s, r) => s + (r.quoted ?? 0), 0));
+  const actual = paise(rows.reduce((s, r) => s + r.actual, 0));
+  return { rows, quoted, actual, difference: paise(actual - quoted) };
+}

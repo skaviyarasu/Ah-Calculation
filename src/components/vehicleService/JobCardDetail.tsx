@@ -42,6 +42,7 @@ import {
   canExplainDeviations,
   DEVIATION_KIND_LABEL,
   deviationSubject,
+  deviationFigures,
   phaseTimes,
   problemTimes,
   stageTimes,
@@ -49,6 +50,10 @@ import {
   unexplainedCount,
   canReopen,
   chargeTotals,
+  quoteVsActual,
+  analysisState,
+  ANALYSIS_LABEL,
+  DEFAULT_GST_PCT,
   currentExpected,
   deliveryInfo,
   closeBlocker,
@@ -178,7 +183,7 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
   const pendingDecisions = bundle.problems.filter((p) => p.approval === 'pending').length;
   const progress = checkProgress(bundle.checks);
   const editService = canEditService(card.status, access);
-  const editCharges = canEditCharges(card.status, access);
+  const editCharges = canEditCharges(card.status, access, card.phase);
   const stageName = (id: string | null) => stages.find((s) => s.id === id)?.name ?? '—';
   const techName = (id: string | null) => technicians.find((t) => t.id === id)?.name ?? '—';
   const problemName = (id: string | null) => {
@@ -335,7 +340,7 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
           lookups={lookups}
         />
       )}
-      {tab === 'charges' && <ChargesTab bundle={bundle} editable={editCharges} busy={busy} run={run} api={api} access={access} />}
+      {tab === 'charges' && <ChargesTab bundle={bundle} editable={editCharges} busy={busy} run={run} api={api} access={access} serviceType={serviceType} />}
     </div>
   );
 }
@@ -870,6 +875,7 @@ function ProblemRow({
           </LinkButton>
         </div>
       )}
+      <AnalysisPanel problem={problem} editable={editable} busy={busy} run={run} api={api} technicians={technicians} />
     </div>
   );
 }
@@ -1138,16 +1144,24 @@ function StageLogEditor({
 }
 
 // ---------------------------------------------------------------------------------------
-function ChargesTab({ bundle, editable, busy, run, api, access }: TabProps & { access: VehicleServiceAccess }) {
+function ChargesTab({ bundle, editable, busy, run, api, access, serviceType }: TabProps & { access: VehicleServiceAccess; serviceType: ServiceType | null }) {
   const totals = chargeTotals(bundle.spares, bundle.labour);
+  const tolerance = Number(serviceType?.deviation_tolerance_pct ?? 0);
+  const qva = quoteVsActual(bundle, tolerance);
+  const quotedRows = qva.rows.filter((r) => r.quoted !== null);
+  const { card } = bundle;
 
   const note =
-    bundle.card.status === 'open'
-      ? 'Spares and labour are entered by Accounts after the service advisor marks the job card completed.'
-      : bundle.card.status === 'closed'
+    card.status === 'open'
+      ? card.phase === 'inspection' || card.phase === 'quotation'
+        ? 'Charges are recorded once the customer has approved the work and the quotation is confirmed.'
+        : editable
+          ? 'Record spares and labour as the work is done. Accounts check them and close the job card after it is completed.'
+          : 'Read-only: the service advisor or Accounts record spares and labour.'
+      : card.status === 'closed'
         ? 'The job card is closed; charges are read-only.'
         : !access.canRecordCharges
-          ? 'Read-only: Accounts enter spares and labour.'
+          ? 'Read-only: Accounts check spares and labour.'
           : null;
 
   return (
@@ -1162,11 +1176,58 @@ function ChargesTab({ bundle, editable, busy, run, api, access }: TabProps & { a
             Labour <span className="font-medium text-genie-text">{formatMoney(totals.labour)}</span>
           </span>
           <span className="text-sm text-genie-text-secondary">
-            Total <span className="text-base font-semibold text-genie-text">{formatMoney(totals.total)}</span>
+            GST <span className="font-medium text-genie-text">{formatMoney(totals.gst)}</span>
+          </span>
+          <span className="text-sm text-genie-text-secondary">
+            Total <span className="text-base font-semibold text-genie-text">{formatMoney(totals.grandTotal)}</span>
           </span>
         </div>
         {note && <p className="text-xs text-genie-text-secondary">{note}</p>}
       </section>
+      {quotedRows.length > 0 && (
+        <section className="genie-card">
+          <h3 className="genie-card-title">Quote vs actual</h3>
+          <p className="text-xs text-genie-text-secondary">
+            Incl. GST, per approved problem against the quotation it was approved on. Over the quote by more than {tolerance}% is a deviation that needs a reason before closing.
+          </p>
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="text-genie-text-secondary">
+                {['Problem', 'Quoted', 'Actual', 'Difference'].map((h, i) => (
+                  <th key={h} className={`py-1 pr-4 font-medium ${i > 0 ? 'text-right' : ''}`}>
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {quotedRows.map((r) => {
+                const i = bundle.problems.findIndex((p) => p.id === r.problemId);
+                return (
+                  <tr key={r.problemId} className="border-t border-genie-border">
+                    <td className="py-1 pr-4">
+                      {i + 1}. {bundle.problems[i]?.description}
+                    </td>
+                    <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(r.quoted ?? 0)}</td>
+                    <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(r.actual)}</td>
+                    <td className={`py-1 pr-4 text-right tabular-nums ${r.over ? 'font-medium text-genie-danger-fg' : ''}`}>
+                      {(r.difference ?? 0) > 0 ? '+' : ''}
+                      {formatMoney(r.difference ?? 0)}
+                      {r.over ? ' · over quote' : ''}
+                    </td>
+                  </tr>
+                );
+              })}
+              <tr className="border-t border-genie-border font-semibold">
+                <td className="py-1 pr-4">Total</td>
+                <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(quotedRows.reduce((a, r) => a + (r.quoted ?? 0), 0))}</td>
+                <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(quotedRows.reduce((a, r) => a + r.actual, 0))}</td>
+                <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(quotedRows.reduce((a, r) => a + (r.difference ?? 0), 0))}</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      )}
       {bundle.problems.length === 0 && (
         <section className="genie-card">
           <p className="text-sm text-genie-text-secondary">No problems on this job card.</p>
@@ -1178,11 +1239,12 @@ function ChargesTab({ bundle, editable, busy, run, api, access }: TabProps & { a
           index={i}
           problem={p}
           bundle={bundle}
-          editable={editable}
+          editable={editable && p.approval === 'approved'}
           busy={busy}
           run={run}
           api={api}
-          subtotal={totals.byProblem.get(p.id)?.total ?? 0}
+          charges={totals.byProblem.get(p.id) ?? null}
+          labourGst={Number(serviceType?.labour_gst_pct ?? DEFAULT_GST_PCT)}
         />
       ))}
     </>
@@ -1197,31 +1259,48 @@ function ProblemCharges({
   busy,
   run,
   api,
-  subtotal,
-}: TabProps & { index: number; problem: Problem; subtotal: number }) {
+  charges,
+  labourGst,
+}: TabProps & { index: number; problem: Problem; charges: { total: number; gst: number; grandTotal: number } | null; labourGst: number }) {
   const spares = bundle.spares.filter((s) => s.problem_id === problem.id);
   const labour = bundle.labour.filter((l) => l.problem_id === problem.id);
   const [spareText, setSpareText] = useState('');
   const [partNo, setPartNo] = useState('');
   const [qty, setQty] = useState('1');
   const [price, setPrice] = useState('');
+  const [spareGst, setSpareGst] = useState(String(DEFAULT_GST_PCT));
   const [labourText, setLabourText] = useState('');
   const [hours, setHours] = useState('');
   const [amount, setAmount] = useState('');
+  const [lGst, setLGst] = useState(String(labourGst));
   const qtyNum = Number(qty);
+  const gstOk = (v: string) => v !== '' && Number(v) >= 0 && Number(v) <= 100;
   const spareInvalid = !spareText.trim()
     ? 'Describe the spare.'
     : !(Number.isInteger(qtyNum) && qtyNum > 0)
       ? 'Quantity must be a whole number, at least 1.'
       : !(price !== '' && Number(price) >= 0)
         ? 'Enter the unit price.'
-        : null;
-  const labourInvalid = !labourText.trim() ? 'Describe the labour.' : !(amount !== '' && Number(amount) >= 0) ? 'Enter the amount.' : hours !== '' && !(Number(hours) >= 0) ? 'Enter valid hours.' : null;
+        : !gstOk(spareGst)
+          ? 'GST must be 0–100 %.'
+          : null;
+  const labourInvalid = !labourText.trim()
+    ? 'Describe the labour.'
+    : !(amount !== '' && Number(amount) >= 0)
+      ? 'Enter the amount.'
+      : hours !== '' && !(Number(hours) >= 0)
+        ? 'Enter valid hours.'
+        : !gstOk(lGst)
+          ? 'GST must be 0–100 %.'
+          : null;
+  // Lines of the quotation this problem was approved on (copied as a start for the actual charges).
+  const quotation = bundle.quotations.find((q) => q.id === problem.approval_quotation_id);
+  const quotedLines = quotation ? quotation.lines.filter((l) => l.problem_id === problem.id) : [];
 
   const addSpare = async () => {
     if (spareInvalid) return;
     const ok = await run(() =>
-      api.addSpare(problem.id, { description: spareText.trim(), part_no: partNo.trim() || null, quantity: qtyNum, unit_price: Number(price) }),
+      api.addSpare(problem.id, { description: spareText.trim(), part_no: partNo.trim() || null, quantity: qtyNum, unit_price: Number(price), gst_pct: Number(spareGst) }),
     );
     if (ok) {
       setSpareText('');
@@ -1232,13 +1311,25 @@ function ProblemCharges({
   };
   const addLabour = async () => {
     if (labourInvalid) return;
-    const ok = await run(() => api.addLabour(bundle.card.id, problem.id, { description: labourText.trim(), hours: hours === '' ? null : Number(hours), amount: Number(amount) }));
+    const ok = await run(() =>
+      api.addLabour(bundle.card.id, problem.id, { description: labourText.trim(), hours: hours === '' ? null : Number(hours), amount: Number(amount), gst_pct: Number(lGst) }),
+    );
     if (ok) {
       setLabourText('');
       setHours('');
       setAmount('');
     }
   };
+  const copyQuote = () =>
+    run(async () => {
+      for (const l of quotedLines) {
+        if (l.kind === 'spare') {
+          await api.addSpare(problem.id, { description: l.description, part_no: l.part_no, quantity: Math.max(1, Math.ceil(Number(l.quantity))), unit_price: Number(l.unit_price), gst_pct: Number(l.gst_pct) });
+        } else {
+          await api.addLabour(bundle.card.id, problem.id, { description: l.description, hours: Number(l.quantity), amount: Number(l.amount), gst_pct: Number(l.gst_pct) });
+        }
+      }
+    });
 
   return (
     <section className="genie-card">
@@ -1246,11 +1337,20 @@ function ProblemCharges({
         <h3 className="genie-card-title">
           {index + 1}. {problem.description}
         </h3>
+        {problem.approval !== 'approved' && <ApprovalPill approval={problem.approval} />}
         <span className="ml-auto text-sm text-genie-text-secondary">
-          Subtotal <span className="font-medium text-genie-text">{formatMoney(subtotal)}</span>
+          Subtotal <span className="font-medium text-genie-text">{formatMoney(charges?.total ?? 0)}</span> + GST {formatMoney(charges?.gst ?? 0)} ={' '}
+          <span className="font-medium text-genie-text">{formatMoney(charges?.grandTotal ?? 0)}</span>
         </span>
       </div>
       {problem.diagnosis && <p className="text-sm text-genie-text-secondary">{problem.diagnosis}</p>}
+      {editable && spares.length === 0 && labour.length === 0 && quotedLines.length > 0 && (
+        <div>
+          <button type="button" className="genie-btn-secondary" disabled={busy} title="Copy the quoted spares and labour as a start; change them to what was actually used" onClick={copyQuote}>
+            Copy from quote ({quotedLines.length} lines)
+          </button>
+        </div>
+      )}
 
       <p className="text-sm font-medium text-genie-text">Spares</p>
       {spares.length === 0 ? (
@@ -1263,6 +1363,7 @@ function ProblemCharges({
               <th className="py-1 pr-4 text-right font-medium">Qty</th>
               <th className="py-1 pr-4 text-right font-medium">Unit price</th>
               <th className="py-1 pr-4 text-right font-medium">Amount</th>
+              <th className="py-1 pr-4 text-right font-medium">GST</th>
               <th />
             </tr>
           </thead>
@@ -1276,11 +1377,14 @@ function ProblemCharges({
                 <td className="py-1 pr-4 text-right tabular-nums">{s.quantity}</td>
                 <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(Number(s.unit_price))}</td>
                 <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(spareAmount(s))}</td>
+                <td className="py-1 pr-4 text-right tabular-nums">{Number(s.gst_pct ?? 0)}%</td>
                 <td className="py-1 text-right">
                   {editable && (
-                    <LinkButton danger disabled={busy} onClick={() =>
-                        window.confirm(s.inventory_transaction_id ? 'Remove this spare? Its stock is put back.' : 'Remove this spare?') && run(() => api.removeSpare(s.id))
-                      }>
+                    <LinkButton
+                      danger
+                      disabled={busy}
+                      onClick={() => window.confirm(s.inventory_transaction_id ? 'Remove this spare? Its stock is put back.' : 'Remove this spare?') && run(() => api.removeSpare(s.id))}
+                    >
                       Remove
                     </LinkButton>
                   )}
@@ -1304,6 +1408,9 @@ function ProblemCharges({
           <Field label="Unit price" className="basis-32">
             <input className={field} type="number" min={0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
           </Field>
+          <Field label="GST %" className="basis-24">
+            <input className={field} type="number" min={0} max={100} step={0.5} value={spareGst} onChange={(e) => setSpareGst(e.target.value)} />
+          </Field>
           <button type="button" className="genie-btn-secondary" disabled={busy || spareInvalid !== null} title={spareInvalid ?? ''} onClick={addSpare}>
             Add spare
           </button>
@@ -1320,6 +1427,7 @@ function ProblemCharges({
               <th className="py-1 pr-4 font-medium">Work</th>
               <th className="py-1 pr-4 text-right font-medium">Hours</th>
               <th className="py-1 pr-4 text-right font-medium">Amount</th>
+              <th className="py-1 pr-4 text-right font-medium">GST</th>
               <th />
             </tr>
           </thead>
@@ -1329,6 +1437,7 @@ function ProblemCharges({
                 <td className="py-1 pr-4">{l.description}</td>
                 <td className="py-1 pr-4 text-right tabular-nums">{l.hours ?? '—'}</td>
                 <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(Number(l.amount))}</td>
+                <td className="py-1 pr-4 text-right tabular-nums">{Number(l.gst_pct ?? 0)}%</td>
                 <td className="py-1 text-right">
                   {editable && (
                     <LinkButton danger disabled={busy} onClick={() => window.confirm('Delete this labour line?') && run(() => api.deleteLabour(l.id))}>
@@ -1352,12 +1461,114 @@ function ProblemCharges({
           <Field label="Amount" className="basis-32">
             <input className={field} type="number" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
           </Field>
+          <Field label="GST %" className="basis-24">
+            <input className={field} type="number" min={0} max={100} step={0.5} value={lGst} onChange={(e) => setLGst(e.target.value)} />
+          </Field>
           <button type="button" className="genie-btn-secondary" disabled={busy || labourInvalid !== null} title={labourInvalid ?? ''} onClick={addLabour}>
             Add labour
           </button>
         </div>
       )}
     </section>
+  );
+}
+
+/** Triage before quoting (KAN-103): does the problem need an analysis, its budget, start and finish. */
+function AnalysisPanel({
+  problem,
+  editable,
+  busy,
+  run,
+  api,
+  technicians,
+}: Omit<TabProps, 'bundle'> & { problem: Problem; technicians: Technician[] }) {
+  const state = analysisState(problem);
+  const [technician, setTechnician] = useState<string | null>(problem.technician_id);
+  const [findings, setFindings] = useState('');
+  const [budget, setBudget] = useState(problem.analysis_hours === null ? '' : String(problem.analysis_hours));
+  useEffect(() => setBudget(problem.analysis_hours === null ? '' : String(problem.analysis_hours)), [problem.analysis_hours]);
+  const started = problem.analysis_started_at !== null;
+  const techName = technicians.find((t) => t.id === problem.analysis_technician_id)?.name ?? '—';
+  const saveBudget = () => {
+    const h = budget.trim() === '' ? null : Number(budget);
+    if (h !== null && !(h > 0)) return setBudget(problem.analysis_hours === null ? '' : String(problem.analysis_hours));
+    if (h !== (problem.analysis_hours === null ? null : Number(problem.analysis_hours))) run(() => api.updateProblem(problem.id, { analysis_hours: h }));
+  };
+  if (!problem.needs_analysis && !editable) return null;
+  return (
+    <div className="mt-3 flex flex-wrap items-end gap-4 border-t border-genie-border pt-3 text-sm">
+      <label className="flex items-center gap-2 pb-2">
+        <input
+          type="checkbox"
+          checked={problem.needs_analysis}
+          disabled={!editable || busy || started}
+          onChange={(e) => run(() => api.updateProblem(problem.id, { needs_analysis: e.target.checked }))}
+        />
+        Needs analysis before quoting
+      </label>
+      {problem.needs_analysis && (
+        <>
+          <Field label="Analysis budget (h)" className="basis-36">
+            <input
+              className={field}
+              type="number"
+              min={0}
+              step={0.25}
+              value={budget}
+              placeholder="None"
+              disabled={!editable || busy || started}
+              title="Shop working hours; more than this (plus the tolerance) is a deviation"
+              onChange={(e) => setBudget(e.target.value)}
+              onBlur={saveBudget}
+            />
+          </Field>
+          <span className={`genie-pill pb-0 ${state === 'done' ? 'border-genie-success-border bg-genie-success-bg text-genie-success-fg' : state === 'running' ? 'border-genie-info-border bg-genie-info-bg text-genie-info-fg' : 'border-genie-warning-border bg-[#fff6e5] text-genie-warning-fg'}`}>
+            {ANALYSIS_LABEL[state]}
+          </span>
+          {state === 'to_start' && editable && (
+            <>
+              <Field label="Technician" className="basis-48">
+                <TechnicianSelect technicians={technicians} value={technician} onChange={setTechnician} />
+              </Field>
+              <button type="button" className="genie-btn-secondary" disabled={busy || !technician} title={technician ? 'Start the analysis now' : 'Choose a technician'} onClick={() => technician && run(() => api.startAnalysis(problem.id, technician))}>
+                Start analysis
+              </button>
+            </>
+          )}
+          {state === 'running' && (
+            <>
+              <span className="pb-2 text-genie-text-secondary">
+                {techName} · since {formatDateTime(problem.analysis_started_at)}
+              </span>
+              {editable && (
+                <>
+                  <Field label="Findings" className="min-w-[16rem] flex-1">
+                    <input className={field} value={findings} onChange={(e) => setFindings(e.target.value)} placeholder="What was found and what needs doing" />
+                  </Field>
+                  <button
+                    type="button"
+                    className="genie-btn-primary"
+                    disabled={busy || !findings.trim()}
+                    title={findings.trim() ? 'Finish the analysis; the problem can then be quoted' : 'Record the findings'}
+                    onClick={() => run(() => api.finishAnalysis(problem.id, findings)).then((ok) => ok && setFindings(''))}
+                  >
+                    Finish analysis
+                  </button>
+                </>
+              )}
+            </>
+          )}
+          {state === 'done' && (
+            <span className="min-w-[16rem] flex-1 pb-2 text-genie-text">
+              <span className="text-genie-text-secondary">
+                {techName} · {formatDateTime(problem.analysis_started_at)} – {formatDateTime(problem.analysis_done_at)}:{' '}
+              </span>
+              {problem.findings}
+            </span>
+          )}
+        </>
+      )}
+    </div>
   );
 }
 
@@ -1734,8 +1945,8 @@ function DeviationItem({
           {deviationSubject(d, (id) => lookups.stageName(id), (id) => lookups.problemName(id))}
         </span>
         <span className="text-genie-text-secondary">
-          planned {formatMinutes(Number(d.planned_minutes))} · actual {formatMinutes(Number(d.actual_minutes))} ·{' '}
-          <span className="font-medium text-genie-danger-fg">+{formatMinutes(Number(d.over_minutes))}</span>
+          {d.kind === 'quote' ? 'quoted' : 'planned'} {deviationFigures(d, formatMinutes).planned} · actual {deviationFigures(d, formatMinutes).actual} ·{' '}
+          <span className="font-medium text-genie-danger-fg">+{deviationFigures(d, formatMinutes).over}</span>
         </span>
         <span className="ml-auto text-xs text-genie-text-secondary">found {formatDateTime(d.detected_at)}</span>
       </div>

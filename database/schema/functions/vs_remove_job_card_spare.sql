@@ -11,14 +11,17 @@ DECLARE
   card vs_job_cards%ROWTYPE;
   location_branch UUID;
 BEGIN
-  IF NOT vehicle_service_can('record_job_charges') THEN
-    RAISE EXCEPTION 'You are not allowed to remove spares';
-  END IF;
   SELECT * INTO spare FROM vs_job_card_spares WHERE id = p_spare;
   IF spare.id IS NULL THEN RAISE EXCEPTION 'Spare not found'; END IF;
   SELECT * INTO card FROM vs_job_cards WHERE id = spare.job_card_id FOR UPDATE;
-  IF card.status <> 'completed' THEN
-    RAISE EXCEPTION 'Spares can be changed only while the job card is completed (it is %)', card.status;
+  IF card.status = 'completed' THEN
+    IF NOT vehicle_service_can('record_job_charges') THEN RAISE EXCEPTION 'You are not allowed to remove spares'; END IF;
+  ELSIF card.status = 'open' AND card.phase NOT IN ('inspection', 'quotation') THEN
+    IF NOT (vehicle_service_can('manage_job_cards') OR vehicle_service_can('record_job_charges')) THEN
+      RAISE EXCEPTION 'You are not allowed to remove spares';
+    END IF;
+  ELSE
+    RAISE EXCEPTION 'Spares can be changed only during the work or while the job card is completed (it is %)', card.status;
   END IF;
 
   IF spare.inventory_transaction_id IS NOT NULL THEN

@@ -2576,8 +2576,17 @@ export const vehicleService = {
       p_description: spare.description,
       p_part_no: spare.part_no,
       p_quantity: spare.quantity,
-      p_unit_price: spare.unit_price
+      p_unit_price: spare.unit_price,
+      p_gst_pct: spare.gst_pct ?? 18
     }))
+  },
+
+  async startAnalysis(problemId, technicianId) {
+    vsCheck(await supabase.rpc('vs_start_problem_analysis', { p_problem: problemId, p_technician: technicianId }))
+  },
+
+  async finishAnalysis(problemId, findings) {
+    vsCheck(await supabase.rpc('vs_finish_problem_analysis', { p_problem: problemId, p_findings: findings }))
   },
 
   async removeSpare(id) {

@@ -22,21 +22,38 @@ CREATE TABLE "vs_job_card_problems" (
   "approval_at" timestamptz NULL,
   "approval_by" uuid NULL,
   "approval_quotation_id" uuid NULL,
+  "needs_analysis" boolean NOT NULL DEFAULT false,
+  "analysis_hours" numeric(6,2) NULL,
+  "analysis_technician_id" uuid NULL,
+  "analysis_started_at" timestamptz NULL,
+  "analysis_done_at" timestamptz NULL,
+  "findings" text NULL,
   PRIMARY KEY ("id"),
+  CONSTRAINT "vs_job_card_problems_analysis_technician_id_fkey" FOREIGN KEY ("analysis_technician_id") REFERENCES "vs_technicians" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "vs_job_card_problems_approval_by_fkey" FOREIGN KEY ("approval_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_job_card_problems_approval_quotation_id_fkey" FOREIGN KEY ("approval_quotation_id") REFERENCES "vs_job_card_quotations" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "vs_job_card_problems_job_card_id_fkey" FOREIGN KEY ("job_card_id") REFERENCES "vs_job_cards" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
   CONSTRAINT "vs_job_card_problems_problem_type_id_fkey" FOREIGN KEY ("problem_type_id") REFERENCES "vs_problem_types" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "vs_job_card_problems_technician_id_fkey" FOREIGN KEY ("technician_id") REFERENCES "vs_technicians" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
+  CONSTRAINT "vs_job_card_problems_analysis_check" CHECK (((analysis_started_at IS NULL) AND (analysis_done_at IS NULL) AND (findings IS NULL)) OR ((analysis_started_at IS NOT NULL) AND needs_analysis AND ((analysis_done_at IS NULL) OR ((analysis_done_at >= analysis_started_at) AND (findings IS NOT NULL) AND (btrim(findings) <> ''::text))))),
+  CONSTRAINT "vs_job_card_problems_analysis_hours_check" CHECK ((analysis_hours IS NULL) OR (analysis_hours > (0)::numeric)),
   CONSTRAINT "vs_job_card_problems_approval_check" CHECK (approval = ANY (ARRAY['pending'::text, 'approved'::text, 'declined'::text])),
   CONSTRAINT "vs_job_card_problems_approval_via_check" CHECK ((approval_via IS NULL) OR (approval_via = ANY (ARRAY['phone'::text, 'whatsapp'::text, 'sms'::text, 'email'::text, 'in_person'::text]))),
   CONSTRAINT "vs_job_card_problems_estimated_hours_check" CHECK ((estimated_hours IS NULL) OR (estimated_hours > (0)::numeric)),
   CONSTRAINT "vs_job_card_problems_source_check" CHECK (source = ANY (ARRAY['customer'::text, 'inspection'::text])),
   CONSTRAINT "vs_job_card_problems_status_check" CHECK (status = ANY (ARRAY['open'::text, 'fixed'::text, 'not_fixed'::text]))
 );
+-- create index "vs_job_card_problems_analysis_technician_idx" to table: "vs_job_card_problems"
+CREATE INDEX "vs_job_card_problems_analysis_technician_idx" ON "vs_job_card_problems" ("analysis_technician_id");
 -- create index "vs_job_card_problems_card_idx" to table: "vs_job_card_problems"
 CREATE INDEX "vs_job_card_problems_card_idx" ON "vs_job_card_problems" ("job_card_id");
 -- set comment to column: "approval" on table: "vs_job_card_problems"
 COMMENT ON COLUMN "vs_job_card_problems"."approval" IS 'Customer decision: pending / approved / declined (declined = advised work, kept on the card).';
+-- set comment to column: "needs_analysis" on table: "vs_job_card_problems"
+COMMENT ON COLUMN "vs_job_card_problems"."needs_analysis" IS 'Needs an analysis before it can be quoted or approved (KAN-103); defaults from the problem type.';
+-- set comment to column: "analysis_started_at" on table: "vs_job_card_problems"
+COMMENT ON COLUMN "vs_job_card_problems"."analysis_started_at" IS 'Set only through vs_start_problem_analysis.';
+-- set comment to column: "analysis_done_at" on table: "vs_job_card_problems"
+COMMENT ON COLUMN "vs_job_card_problems"."analysis_done_at" IS 'Set only through vs_finish_problem_analysis, with the findings.';
 -- enable row-level security for "vs_job_card_problems" table
 ALTER TABLE "vs_job_card_problems" ENABLE ROW LEVEL SECURITY;

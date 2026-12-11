@@ -15,6 +15,9 @@ import type {
 } from '../../lib/vehicleService/index.ts';
 import {
   APPROVAL_LABEL,
+  ANALYSIS_LABEL,
+  analysisPending,
+  analysisState,
   APPROVAL_VIA_OPTIONS,
   CHANNEL_LABEL,
   DEFAULT_GST_PCT,
@@ -230,6 +233,7 @@ function ProblemLines({
   const draftError =
     !draft.description.trim() ? 'Describe the line.' : !(Number(draft.quantity) > 0) ? 'Quantity must be more than 0.' : !(Number(draft.unit_price) >= 0) || draft.unit_price === '' ? 'Enter a price.' : !(Number(draft.gst_pct) >= 0 && Number(draft.gst_pct) <= 100) ? 'GST must be 0–100 %.' : null;
   const nextSort = lines.reduce((m, l) => Math.max(m, l.sort_order), 0) + 10;
+  const waitingAnalysis = analysisPending(problem);
 
   const saveField = (l: QuoteLine, changes: Partial<QuoteLine>) => run(() => api.saveQuoteLines([{ ...l, ...changes }]));
 
@@ -241,8 +245,11 @@ function ProblemLines({
         </span>
         {problemType && <span className="text-xs text-genie-text-secondary">{problemType.name}</span>}
         <ApprovalPill approval={problem.approval} />
+        {problem.needs_analysis && <span className="text-xs text-genie-text-secondary">{ANALYSIS_LABEL[analysisState(problem)]}</span>}
         <span className="ml-auto text-sm tabular-nums text-genie-text">{rupees(subtotal.total)}</span>
       </div>
+      {problem.findings && <p className="text-xs text-genie-text-secondary">Findings: {problem.findings}</p>}
+      {waitingAnalysis && <p className="text-xs text-genie-warning-fg">Finish the analysis on the Problems tab before quoting this problem.</p>}
       {sorted.length > 0 && (
         <div className="w-full overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -315,7 +322,7 @@ function ProblemLines({
           </table>
         </div>
       )}
-      {editable && (
+      {editable && !waitingAnalysis && (
         <div className="flex flex-wrap items-end gap-3">
           <Field label="Add" className="basis-28">
             <select className={field} value={draft.kind} onChange={(e) => setDraft(blank(e.target.value as QuoteLineKind))}>
