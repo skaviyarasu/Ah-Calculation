@@ -531,6 +531,9 @@ export interface Problem {
   comeback_of_problem_id?: string | null;
   comeback_state?: ComebackState | null;
   comeback_note?: string | null;
+  /** KAN-93: scheduled to technician_id; set only through scheduleProblem. */
+  planned_start_at?: string | null;
+  planned_end_at?: string | null;
 }
 
 export interface StageLog {
@@ -787,6 +790,11 @@ export interface VehicleServiceApi {
   /** KAN-102 */
   decideComeback(problemId: string, confirm: boolean, note: string | null): Promise<string | null>;
   logFollowUp(jobCardId: string, channel: ContactChannel, reached: boolean, outcome: FollowUpOutcome | null, note: string): Promise<void>;
+  /** KAN-93: the end follows from the remaining estimate on the shop calendar. */
+  scheduleProblem(problemId: string, technicianId: string, startIso: string, endIso: string): Promise<void>;
+  unscheduleProblem(problemId: string): Promise<void>;
+  /** A technician's open scheduled problems that end from now on (for the next free slot). */
+  listTechnicianPlans(technicianId: string): Promise<Array<Pick<Problem, 'id' | 'planned_start_at' | 'planned_end_at'>>>;
   /** Delivered job cards (last 120 days) with a follow-up set and not yet completed. */
   listFollowUps(): Promise<FollowUpItem[]>;
 }
