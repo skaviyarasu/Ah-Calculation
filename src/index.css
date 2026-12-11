@@ -238,3 +238,8 @@ margin: 0;
 input[type="number"] {
 -moz-appearance: textfield;
 }
+/* KAN-112: the app has its own pull-to-refresh; stop the browser's, so a pull does not refresh twice. */
+html,
+body {
+  overscroll-behavior-y: contain;
+}

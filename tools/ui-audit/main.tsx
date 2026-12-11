@@ -22,6 +22,7 @@ import ServiceSetup from '../../src/components/vehicleService/ServiceSetup.tsx';
 import MyWork from '../../src/components/vehicleService/MyWork.tsx';
 import TechnicianSkills from '../../src/components/vehicleService/TechnicianSkills.tsx';
 import TechnicianTime from '../../src/components/vehicleService/TechnicianTime.tsx';
+import PullToRefresh from '../../src/components/PullToRefresh.tsx';
 import LoginGate from '../../src/LoginGate.jsx';
 import { fakeApi, fullAccess, technicianAccess } from './fixtures.ts';
 
@@ -50,7 +51,11 @@ const groups = [{ id: 'service', label: 'Service', breadcrumb: 'Service', items:
 
 createRoot(document.getElementById('root')!).render(
   // The sign-in screen (no database configured here, so it always asks to sign in).
-  screen === 'login' ? <LoginGate>{null}</LoginGate> : <GenieShell groups={groups} currentView={screen} onSelect={(id: string) => (location.search = `?screen=${id}`)} user={{ name: 'Kavi', roleLabel: 'Admin', place: 'Anna Nagar' }} onSignOut={() => undefined} topBarRight={null}>
+  screen === 'login' ? <LoginGate>{null}</LoginGate> : <>
+  {/* KAN-112: as in MainApp; a refresh is counted on <html data-refreshed> for the pull check. */}
+  <PullToRefresh onRefresh={() => (document.documentElement.dataset.refreshed = String(Number(document.documentElement.dataset.refreshed ?? 0) + 1))} />
+  <GenieShell groups={groups} currentView={screen} onSelect={(id: string) => (location.search = `?screen=${id}`)} user={{ name: 'Kavi', roleLabel: 'Admin', place: 'Anna Nagar' }} onSignOut={() => undefined} topBarRight={null}>
     {SCREENS[screen]?.render() ?? <p>Unknown screen {screen}</p>}
-  </GenieShell>,
+  </GenieShell>
+  </>,
 );
