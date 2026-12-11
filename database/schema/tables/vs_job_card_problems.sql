@@ -37,10 +37,17 @@ CREATE TABLE "vs_job_card_problems" (
   "outsource_sent_at" timestamptz NULL,
   "outsource_due_at" timestamptz NULL,
   "outsource_returned_at" timestamptz NULL,
+  "comeback_of_problem_id" uuid NULL,
+  "comeback_state" text NULL,
+  "comeback_note" text NULL,
+  "comeback_decided_at" timestamptz NULL,
+  "comeback_decided_by" uuid NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_job_card_problems_analysis_technician_id_fkey" FOREIGN KEY ("analysis_technician_id") REFERENCES "vs_technicians" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "vs_job_card_problems_approval_by_fkey" FOREIGN KEY ("approval_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_job_card_problems_approval_quotation_id_fkey" FOREIGN KEY ("approval_quotation_id") REFERENCES "vs_job_card_quotations" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
+  CONSTRAINT "vs_job_card_problems_comeback_decided_by_fkey" FOREIGN KEY ("comeback_decided_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
+  CONSTRAINT "vs_job_card_problems_comeback_of_problem_id_fkey" FOREIGN KEY ("comeback_of_problem_id") REFERENCES "vs_job_card_problems" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "vs_job_card_problems_job_card_id_fkey" FOREIGN KEY ("job_card_id") REFERENCES "vs_job_cards" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
   CONSTRAINT "vs_job_card_problems_outsource_vendor_id_fkey" FOREIGN KEY ("outsource_vendor_id") REFERENCES "vs_vendors" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "vs_job_card_problems_problem_type_id_fkey" FOREIGN KEY ("problem_type_id") REFERENCES "vs_problem_types" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
@@ -49,6 +56,8 @@ CREATE TABLE "vs_job_card_problems" (
   CONSTRAINT "vs_job_card_problems_analysis_hours_check" CHECK ((analysis_hours IS NULL) OR (analysis_hours > (0)::numeric)),
   CONSTRAINT "vs_job_card_problems_approval_check" CHECK (approval = ANY (ARRAY['pending'::text, 'approved'::text, 'declined'::text])),
   CONSTRAINT "vs_job_card_problems_approval_via_check" CHECK ((approval_via IS NULL) OR (approval_via = ANY (ARRAY['phone'::text, 'whatsapp'::text, 'sms'::text, 'email'::text, 'in_person'::text]))),
+  CONSTRAINT "vs_job_card_problems_comeback_check" CHECK ((((comeback_state IS NULL) = (comeback_of_problem_id IS NULL)) OR (comeback_state = ANY (ARRAY['confirmed'::text, 'dismissed'::text]))) AND (((comeback_state = 'dismissed'::text) IS NOT TRUE) OR ((comeback_note IS NOT NULL) AND (btrim(comeback_note) <> ''::text)))),
+  CONSTRAINT "vs_job_card_problems_comeback_state_check" CHECK ((comeback_state IS NULL) OR (comeback_state = ANY (ARRAY['suggested'::text, 'confirmed'::text, 'dismissed'::text]))),
   CONSTRAINT "vs_job_card_problems_estimated_hours_check" CHECK ((estimated_hours IS NULL) OR (estimated_hours > (0)::numeric)),
   CONSTRAINT "vs_job_card_problems_outsource_check" CHECK ((outsourced OR ((outsource_sent_at IS NULL) AND (outsource_returned_at IS NULL))) AND ((outsource_sent_at IS NULL) OR ((outsource_vendor_id IS NOT NULL) AND (outsource_due_at IS NOT NULL) AND (outsource_due_at >= outsource_sent_at))) AND ((outsource_returned_at IS NULL) OR ((outsource_sent_at IS NOT NULL) AND (outsource_returned_at >= outsource_sent_at)))),
   CONSTRAINT "vs_job_card_problems_source_check" CHECK (source = ANY (ARRAY['customer'::text, 'inspection'::text])),
@@ -60,6 +69,10 @@ CREATE TABLE "vs_job_card_problems" (
 CREATE INDEX "vs_job_card_problems_analysis_technician_idx" ON "vs_job_card_problems" ("analysis_technician_id");
 -- create index "vs_job_card_problems_card_idx" to table: "vs_job_card_problems"
 CREATE INDEX "vs_job_card_problems_card_idx" ON "vs_job_card_problems" ("job_card_id");
+-- create index "vs_job_card_problems_comeback_decided_by_idx" to table: "vs_job_card_problems"
+CREATE INDEX "vs_job_card_problems_comeback_decided_by_idx" ON "vs_job_card_problems" ("comeback_decided_by");
+-- create index "vs_job_card_problems_comeback_of_idx" to table: "vs_job_card_problems"
+CREATE INDEX "vs_job_card_problems_comeback_of_idx" ON "vs_job_card_problems" ("comeback_of_problem_id");
 -- create index "vs_job_card_problems_outsource_vendor_idx" to table: "vs_job_card_problems"
 CREATE INDEX "vs_job_card_problems_outsource_vendor_idx" ON "vs_job_card_problems" ("outsource_vendor_id");
 -- set comment to column: "approval" on table: "vs_job_card_problems"
@@ -74,5 +87,7 @@ COMMENT ON COLUMN "vs_job_card_problems"."analysis_done_at" IS 'Set only through
 COMMENT ON COLUMN "vs_job_card_problems"."spares_state" IS 'Readiness of spares, by hand (KAN-92): not_checked, in_hand (or none needed), to_order, ordered (with spares_eta).';
 -- set comment to column: "outsourced" on table: "vs_job_card_problems"
 COMMENT ON COLUMN "vs_job_card_problems"."outsourced" IS 'Done by an outside vendor; ready when outsource_returned_at is set. Defaults from the problem type.';
+-- set comment to column: "comeback_state" on table: "vs_job_card_problems"
+COMMENT ON COLUMN "vs_job_card_problems"."comeback_state" IS 'KAN-102: suggested (matched, awaiting the advisor), confirmed (a comeback; counts against the earlier problem), dismissed (with a reason).';
 -- enable row-level security for "vs_job_card_problems" table
 ALTER TABLE "vs_job_card_problems" ENABLE ROW LEVEL SECURITY;

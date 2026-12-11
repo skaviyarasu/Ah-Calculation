@@ -25,6 +25,8 @@ const type = (over: Partial<ServiceType>): ServiceType => ({
   labour_rate: null,
   labour_gst_pct: 18,
   at_risk_buffer_hours: 4,
+  comeback_days: 30,
+  follow_up_days: 3,
   sort_order: 1,
   active: true,
   ...over,

@@ -22,7 +22,9 @@ export interface DeliveredCard {
   waits?: JobCardWait[];
   /** Quality checks with items, and the problems they cover (KAN-101). */
   qualityChecks?: QualityCheck[];
-  problems?: Pick<Problem, 'id' | 'technician_id' | 'problem_type_id'>[];
+  problems?: Array<Pick<Problem, 'id' | 'technician_id' | 'problem_type_id'> & Partial<Pick<Problem, 'approval'>>>;
+  /** Ids of this card's problems that came back (a confirmed comeback points at them; KAN-102). */
+  cameBack?: string[];
   /** The card's shop calendar; without one, working figures equal clock figures. */
   calendar?: ShopCalendar | null;
 }

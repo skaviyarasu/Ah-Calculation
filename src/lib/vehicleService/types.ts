@@ -59,6 +59,9 @@ export interface ServiceType {
   labour_gst_pct: number;
   /** Priority board: At risk when slack is below this many shop working hours (KAN-92). */
   at_risk_buffer_hours: number;
+  /** KAN-102: comeback window after delivery, and follow-up delay (null = no follow-up), in days. */
+  comeback_days: number;
+  follow_up_days: number | null;
   sort_order: number;
   active: boolean;
 }
@@ -342,6 +345,33 @@ export interface CustomerContact {
   channel: ContactChannel;
   reached: boolean;
   note: string;
+  /** update = during the job (KAN-99); follow_up = after delivery (KAN-102). */
+  purpose?: 'update' | 'follow_up';
+  /** Follow-up outcome when reached. */
+  outcome?: FollowUpOutcome | null;
+}
+
+export type FollowUpOutcome = 'all_well' | 'problem';
+export type ComebackState = 'suggested' | 'confirmed' | 'dismissed';
+
+/** The earlier problem a comeback repeats (KAN-102). */
+export interface ComebackSource {
+  problem_id: string;
+  description: string;
+  job_card_id: string;
+  job_card_no: string;
+  delivered_at: string | null;
+}
+
+/** A delivered job card whose follow-up is due (KAN-102). */
+export interface FollowUpItem {
+  card: Pick<JobCard, 'id' | 'job_card_no' | 'customer_name' | 'customer_phone' | 'service_type_id' | 'delivered_at'>;
+  /** When the follow-up is due (delivery + the service type's follow-up days). */
+  dueAt: string;
+  /** Follow-up contacts so far, oldest first. */
+  attempts: CustomerContact[];
+  /** Advised work: problems the customer declined. */
+  advised: string[];
 }
 
 /** A countermeasure against a root cause: owner and due date, then done, then checked for effect. */
@@ -383,6 +413,8 @@ export interface KaizenLink {
   id: string;
   deviation: (Deviation & { job_card_no: string | null; customer_name: string | null }) | null;
   andonCall: (AndonCall & { job_card_no: string | null; customer_name: string | null }) | null;
+  /** KAN-102: a problem (both sides of a comeback). */
+  problem?: (Pick<Problem, 'id' | 'description' | 'job_card_id'> & { job_card_no: string | null; customer_name: string | null }) | null;
 }
 
 export type KaizenDraft = Partial<Pick<Kaizen, 'title' | 'problem_statement' | 'service_type_id' | 'whys' | 'root_cause'>> & { id?: string };
@@ -495,6 +527,10 @@ export interface Problem {
   outsource_sent_at: string | null;
   outsource_due_at: string | null;
   outsource_returned_at: string | null;
+  /** KAN-102: matched earlier problem (same vehicle/unit and type, within the comeback window). */
+  comeback_of_problem_id?: string | null;
+  comeback_state?: ComebackState | null;
+  comeback_note?: string | null;
 }
 
 export interface StageLog {
@@ -606,6 +642,8 @@ export interface JobCardBundle {
   waits: JobCardWait[];
   /** Issued versions, oldest first. */
   quotations: Quotation[];
+  /** Earlier problems that this card's problems may repeat (KAN-102). */
+  comebackSources: ComebackSource[];
   /** Quality checks, oldest first, with their items (KAN-101). */
   qualityChecks: QualityCheck[];
   handover: Handover | null;
@@ -746,6 +784,11 @@ export interface VehicleServiceApi {
 
   /** Logs a contact with the customer (KAN-99). */
   logCustomerContact(jobCardId: string, channel: ContactChannel, reached: boolean, note: string): Promise<void>;
+  /** KAN-102 */
+  decideComeback(problemId: string, confirm: boolean, note: string | null): Promise<string | null>;
+  logFollowUp(jobCardId: string, channel: ContactChannel, reached: boolean, outcome: FollowUpOutcome | null, note: string): Promise<void>;
+  /** Delivered job cards (last 120 days) with a follow-up set and not yet completed. */
+  listFollowUps(): Promise<FollowUpItem[]>;
 }
 
 export interface VehicleServiceAccess {

@@ -849,6 +849,13 @@ function TimelineTargets({
     if (value.trim() === '' || !(hours >= 0 && hours < 1000)) return onError('The at-risk buffer must be 0 or more working hours.');
     if (hours !== Number(serviceType.at_risk_buffer_hours)) run(() => api.saveServiceType({ id: serviceType.id, name: serviceType.name, at_risk_buffer_hours: hours }));
   };
+  const saveDays = (key: 'comeback_days' | 'follow_up_days', value: string) => {
+    const days = value.trim() === '' ? null : Number(value);
+    if (key === 'comeback_days' && days === null) return onError('The comeback window needs a number of days.');
+    if (days !== null && !(Number.isInteger(days) && days > 0)) return onError('Days must be a whole number, more than 0.');
+    const current = serviceType[key] === null ? null : Number(serviceType[key]);
+    if (days !== current) run(() => api.saveServiceType({ id: serviceType.id, name: serviceType.name, [key]: days }));
+  };
   const saveLimit = (phase: JobCardPhase, value: string) => {
     const hours = value.trim() === '' ? null : Number(value);
     if (hours !== null && !(hours > 0)) return onError('A phase limit must be more than 0 hours (empty = no limit).');
@@ -861,7 +868,8 @@ function TimelineTargets({
       <h3 className="genie-card-title">Timeline targets · {serviceType.name}</h3>
       <p className="text-xs text-genie-text-secondary">
         A stage, problem or phase that runs over its target by more than the tolerance is recorded as a deviation, and needs a reason before the job card can be
-        closed. The at-risk buffer warns on the Priority board when a job card's slack drops below it. Phase limits are shop working hours (Shop calendar) from entering to leaving the phase; leave empty for no limit. A delivery after the promised time is always a deviation.
+        closed. The at-risk buffer warns on the Priority board when a job card's slack drops below it. A repeat problem type within the comeback window
+        is flagged as a possible comeback; the follow-up puts the customer on the Follow-ups screen that many days after delivery. Phase limits are shop working hours (Shop calendar) from entering to leaving the phase; leave empty for no limit. A delivery after the promised time is always a deviation.
       </p>
       <div className="flex flex-wrap items-end gap-4">
         <Field label="Tolerance (%)" className="basis-32">
@@ -888,6 +896,33 @@ function TimelineTargets({
             disabled={busy}
             title="Priority board: At risk when the projected finish leaves less than this many shop working hours before the promise"
             onBlur={(e) => saveBuffer(e.target.value)}
+          />
+        </Field>
+        <Field label="Comeback window (days)" className="basis-44">
+          <input
+            key={`cb-${serviceType.id}-${serviceType.comeback_days}`}
+            className={field}
+            type="number"
+            min={1}
+            step={1}
+            defaultValue={serviceType.comeback_days}
+            disabled={busy}
+            title="A repeat problem type on the same vehicle or unit within this many days of delivery is flagged as a possible comeback"
+            onBlur={(e) => saveDays('comeback_days', e.target.value)}
+          />
+        </Field>
+        <Field label="Follow-up after (days)" className="basis-44">
+          <input
+            key={`fu-${serviceType.id}-${serviceType.follow_up_days}`}
+            className={field}
+            type="number"
+            min={1}
+            step={1}
+            defaultValue={serviceType.follow_up_days ?? ''}
+            placeholder="No follow-up"
+            disabled={busy}
+            title="Days after delivery to call the customer (Follow-ups screen); empty = no follow-up"
+            onBlur={(e) => saveDays('follow_up_days', e.target.value)}
           />
         </Field>
         {serviceType.phases.map((phase) => {
