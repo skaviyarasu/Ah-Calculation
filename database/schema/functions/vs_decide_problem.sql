@@ -22,6 +22,9 @@ BEGIN
   IF p_decision <> 'pending' AND (p_via IS NULL OR p_via NOT IN ('phone', 'whatsapp', 'sms', 'email', 'in_person')) THEN
     RAISE EXCEPTION 'Say how the customer gave the decision';
   END IF;
+  IF p_decision = 'approved' AND EXISTS (SELECT 1 FROM vs_job_card_problems WHERE id = p_problem AND needs_analysis AND analysis_done_at IS NULL) THEN
+    RAISE EXCEPTION 'Finish the analysis of this problem before it is approved';
+  END IF;
 
   SELECT * INTO quote FROM vs_job_card_quotations WHERE job_card_id = card.id ORDER BY version DESC LIMIT 1;
   IF card.phase = 'quotation' THEN

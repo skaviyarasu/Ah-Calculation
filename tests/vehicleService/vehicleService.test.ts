@@ -72,12 +72,13 @@ describe('charge totals', () => {
     inventory_transaction_id: null,
     quantity,
     unit_price,
+    gst_pct: 0,
   });
-  const labour = (problem: string, amount: number): Labour => ({ id: `${problem}-l${amount}`, job_card_id: 'jc', problem_id: problem, description: 'x', hours: null, amount });
+  const labour = (problem: string, amount: number): Labour => ({ id: `${problem}-l${amount}`, job_card_id: 'jc', problem_id: problem, description: 'x', hours: null, amount, gst_pct: 0 });
 
   it('adds spares and labour per problem and overall', () => {
     const t = chargeTotals([spare('p1', 2, 150.5), spare('p2', 1, 99.99)], [labour('p1', 500), labour('p1', 250), labour('p3', 100)]);
-    expect(t.byProblem.get('p1')).toEqual({ problemId: 'p1', spares: 301, labour: 750, total: 1051 });
+    expect(t.byProblem.get('p1')).toEqual({ problemId: 'p1', spares: 301, labour: 750, total: 1051, gst: 0, grandTotal: 1051 });
     expect(t.byProblem.get('p2')?.total).toBe(99.99);
     expect(t.byProblem.get('p3')?.spares).toBe(0);
     expect(t.spares).toBe(400.99);

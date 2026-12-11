@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { AndonCallRow, Kaizen, VehicleServiceAccess, DeviationFilters, DeviationKind, DeviationReason, DeviationRow, ServiceType, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
-import { DEVIATION_KIND_LABEL, PHASE_LABEL, andonStats, countByReason, formatMinutes, kaizenRef } from '../../lib/vehicleService/index.ts';
+import { DEVIATION_KIND_LABEL, PHASE_LABEL, deviationFigures, andonStats, countByReason, formatMinutes, kaizenRef } from '../../lib/vehicleService/index.ts';
 import { ErrorBox, Field, field, formatDateTime } from './ui.tsx';
 
 export interface DeviationsReportProps {
@@ -96,7 +96,7 @@ export default function DeviationsReport({ api, access }: DeviationsReportProps)
   const subject = (r: DeviationRow) =>
     r.kind === 'stage'
       ? [r.stage_name, r.problem_description].filter(Boolean).join(' · ')
-      : r.kind === 'problem'
+      : r.kind === 'problem' || r.kind === 'analysis' || r.kind === 'quote'
         ? r.problem_description ?? '—'
         : r.kind === 'phase'
           ? r.phase ? PHASE_LABEL[r.phase] : '—'
@@ -278,9 +278,9 @@ export default function DeviationsReport({ api, access }: DeviationsReportProps)
                     </td>
                     <td className="py-1 pr-4">{DEVIATION_KIND_LABEL[r.kind]}</td>
                     <td className="py-1 pr-4">{subject(r)}</td>
-                    <td className="py-1 pr-4 text-right tabular-nums">{formatMinutes(Number(r.planned_minutes))}</td>
-                    <td className="py-1 pr-4 text-right tabular-nums">{formatMinutes(Number(r.actual_minutes))}</td>
-                    <td className="py-1 pr-4 text-right tabular-nums text-genie-danger-fg">+{formatMinutes(Number(r.over_minutes))}</td>
+                    <td className="py-1 pr-4 text-right tabular-nums">{deviationFigures(r, formatMinutes).planned}</td>
+                    <td className="py-1 pr-4 text-right tabular-nums">{deviationFigures(r, formatMinutes).actual}</td>
+                    <td className="py-1 pr-4 text-right tabular-nums text-genie-danger-fg">+{deviationFigures(r, formatMinutes).over}</td>
                     <td className="py-1 pr-4">
                       {r.reason_id === null ? (
                         <span className="text-genie-warning-fg">No reason yet</span>

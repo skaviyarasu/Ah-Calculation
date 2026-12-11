@@ -11,7 +11,7 @@ import type {
   VehicleServiceAccess,
   VehicleServiceApi,
 } from '../../lib/vehicleService/index.ts';
-import {
+import { deviationFigures,
   COUNTERMEASURE_STATE_LABEL,
   DEVIATION_KIND_LABEL,
   KAIZEN_STATUS_LABEL,
@@ -557,7 +557,7 @@ function Links({
   const linked = new Set(links.flatMap((l) => [l.deviation?.id, l.andonCall?.id]).filter(Boolean) as string[]);
 
   const what = (d: NonNullable<KaizenLink['deviation']>) =>
-    `${DEVIATION_KIND_LABEL[d.kind]}${d.kind === 'stage' ? `: ${stageName(d.stage_id)}` : d.kind === 'phase' && d.phase ? `: ${PHASE_LABEL[d.phase]}` : ''} +${formatMinutes(Number(d.over_minutes))}`;
+    `${DEVIATION_KIND_LABEL[d.kind]}${d.kind === 'stage' ? `: ${stageName(d.stage_id)}` : d.kind === 'phase' && d.phase ? `: ${PHASE_LABEL[d.phase]}` : ''} +${deviationFigures(d, formatMinutes).over}`;
 
   const search = async () => {
     setPicked(new Set());

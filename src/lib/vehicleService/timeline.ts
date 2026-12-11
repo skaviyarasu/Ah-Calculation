@@ -6,6 +6,7 @@
 import { workingMinutes } from './calendar.ts';
 import { logMinutes } from './durations.ts';
 import { PHASE_LABEL } from './phase.ts';
+import { formatMoney } from './totals.ts';
 import type { Deviation, DeviationReason, DeviationRow, JobCardPhase, PhaseLimit, PhaseLogEntry, Problem, ServiceStage, ShopCalendar, StageLog } from './types.ts';
 
 /** no_target: nothing to compare; on_plan: within the plan; in_tolerance: over plan but within the tolerance; over: a deviation. */
@@ -94,7 +95,19 @@ export const DEVIATION_KIND_LABEL: Record<Deviation['kind'], string> = {
   problem: 'Problem',
   phase: 'Phase',
   delivery: 'Delivery',
+  analysis: 'Analysis',
+  quote: 'Over quote',
 };
+
+/** Planned / actual / over as text: rupees incl. GST for 'quote', time for the other kinds. */
+export function deviationFigures(d: Pick<Deviation, 'kind' | 'planned_minutes' | 'actual_minutes' | 'over_minutes' | 'planned_amount' | 'actual_amount'>, formatTime: (m: number) => string) {
+  if (d.kind === 'quote') {
+    const planned = Number(d.planned_amount ?? 0);
+    const actual = Number(d.actual_amount ?? 0);
+    return { planned: `₹${formatMoney(planned)}`, actual: `₹${formatMoney(actual)}`, over: `₹${formatMoney(Math.round((actual - planned) * 100) / 100)}` };
+  }
+  return { planned: formatTime(Number(d.planned_minutes)), actual: formatTime(Number(d.actual_minutes)), over: formatTime(Number(d.over_minutes)) };
+}
 
 /** "Washing · Brake noise", "Brake noise", "Inspection", "Delivery promise". */
 export function deviationSubject(
@@ -106,6 +119,8 @@ export function deviationSubject(
     case 'stage':
       return d.stage_id ? stageName(d.stage_id) + (d.problem_id ? ` · ${problemName(d.problem_id)}` : '') : 'Stage';
     case 'problem':
+    case 'analysis':
+    case 'quote':
       return d.problem_id ? problemName(d.problem_id) : 'Problem';
     case 'phase':
       return d.phase ? PHASE_LABEL[d.phase] : 'Phase';

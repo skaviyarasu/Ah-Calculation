@@ -313,7 +313,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
         <h3 className="genie-card-title">Problem types · {serviceType?.name}</h3>
         <p className="text-xs text-genie-text-secondary">
           The service advisor picks a type for each problem on a job card; the problem then gets the type’s checklist. Standard hours are the usual time to fix it,
-          and the problem’s estimate starts from them.
+          and the problem’s estimate starts from them. “Analysis” makes new problems of the type need an analysis (with a time budget) before they can be quoted.
         </p>
         {types.length === 0 && <p className="text-sm text-genie-text-secondary">No problem types yet.</p>}
         <div className="flex flex-col gap-2">
@@ -326,6 +326,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
                   <span className="text-genie-text-secondary">
                     {t.standard_hours === null ? 'no standard hours' : `${t.standard_hours} h`} · {own.filter((i) => i.active).length} checks ·{' '}
                     {allSpares.filter((x) => x.problem_type_id === t.id).length} standard spares
+                    {t.needs_analysis && ` · analysis first${t.analysis_hours ? ` (${t.analysis_hours} h)` : ''}`}
                   </span>
                   <span className="ml-auto whitespace-nowrap">
                     <LinkButton disabled={busy} onClick={() => setOpenSpares(openSpares === t.id ? null : t.id)}>
@@ -354,6 +355,22 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
                       }}
                     >
                       Hours
+                    </LinkButton>
+                    <LinkButton
+                      disabled={busy}
+                      onClick={() => {
+                        const value = window.prompt(
+                          'Analysis before quoting: budget in hours (e.g. 1.5), or empty for no analysis by default',
+                          t.needs_analysis ? String(t.analysis_hours ?? '') : '',
+                        );
+                        if (value === null) return;
+                        if (value.trim() === '') return run(() => api.saveProblemType({ id: t.id, name: t.name, needs_analysis: false, analysis_hours: null }));
+                        const hours = Number(value);
+                        if (!(hours > 0)) return setError('The analysis budget must be more than 0 hours.');
+                        run(() => api.saveProblemType({ id: t.id, name: t.name, needs_analysis: true, analysis_hours: hours }));
+                      }}
+                    >
+                      Analysis
                     </LinkButton>
                     <LinkButton disabled={busy} danger={t.active} onClick={() => run(() => api.saveProblemType({ id: t.id, name: t.name, active: !t.active }))}>
                       {t.active ? 'Deactivate' : 'Activate'}
