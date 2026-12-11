@@ -603,6 +603,12 @@ function Links({
                   </span>
                 </>
               )}
+              {l.problem && (
+                <>
+                  <span className="font-mono">{l.problem.job_card_no}</span>
+                  <span>↩ Comeback problem: {l.problem.description}</span>
+                </>
+              )}
               {editable && (
                 <span className="ml-auto">
                   <LinkButton disabled={busy} onClick={() => run(() => api.unlinkFromKaizen(l.id))}>

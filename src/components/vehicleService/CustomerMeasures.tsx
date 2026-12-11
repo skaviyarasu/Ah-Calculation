@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DeliveredCard, ProblemType, ServiceType, ShopCalendar, Technician, VehicleServiceApi, WaitingReason } from '../../lib/vehicleService/index.ts';
-import { PHASES, PHASE_LABEL, calendarFor, cardMeasure, formatMinutes, formatShare, measuresByWeek, summarizeMeasures, waitingByReason, firstTimeRight, ftrByProblem } from '../../lib/vehicleService/index.ts';
+import { PHASES, PHASE_LABEL, calendarFor, cardMeasure, formatMinutes, formatShare, measuresByWeek, summarizeMeasures, waitingByReason, firstTimeRight, ftrByProblem, comebackRate } from '../../lib/vehicleService/index.ts';
 import { ErrorBox, Field, errorText, field, formatDateTime } from './ui.tsx';
 
 export interface CustomerMeasuresProps {
@@ -70,6 +70,17 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
       right: firsts.filter(Boolean).length,
       byTechnician: ftrByProblem(checks, problems, 'technician_id'),
       byType: ftrByProblem(checks, problems, 'problem_type_id'),
+    };
+  }, [rows]);
+  const comebacks = useMemo(() => {
+    const problems = rows.flatMap((r) => (r.problems ?? []).map((p) => ({ ...p, approval: p.approval ?? 'approved' })));
+    const back = new Set(rows.flatMap((r) => r.cameBack ?? []));
+    const delivered = problems.filter((p) => p.approval === 'approved').length;
+    return {
+      delivered,
+      back: problems.filter((p) => back.has(p.id)).length,
+      byTechnician: comebackRate(problems, back, 'technician_id'),
+      byType: comebackRate(problems, back, 'problem_type_id'),
     };
   }, [rows]);
   const waitRows = useMemo(() => waitingByReason(rows.flatMap((r) => r.waits ?? []), waitingReasons), [rows, waitingReasons]);
@@ -222,6 +233,53 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
               </>
             )}
             <p className="text-xs text-genie-text-secondary">A job card is right first time when its first final quality check passed; a problem, when the first check that covered it passed it.</p>
+          </section>
+
+          <section className="genie-card">
+            <h4 className="font-semibold text-genie-text">Comebacks</h4>
+            {comebacks.delivered === 0 ? (
+              <p className="text-sm text-genie-text-secondary">No approved problems on these job cards.</p>
+            ) : (
+              <>
+                <p className="text-sm text-genie-text">
+                  <span className="text-2xl font-semibold tabular-nums">{formatShare(comebacks.back / comebacks.delivered)}</span> of {comebacks.delivered} problems delivered came back
+                  ({comebacks.back} confirmed comeback{comebacks.back === 1 ? '' : 's'}).
+                </p>
+                <div className="grid gap-4 md:grid-cols-2">
+                  {(
+                    [
+                      ['By technician (assigned)', comebacks.byTechnician, (id: string) => technicians.find((t) => t.id === id)?.name ?? 'Not assigned'],
+                      ['By problem type', comebacks.byType, (id: string) => problemTypes.find((t) => t.id === id)?.name ?? 'No type'],
+                    ] as const
+                  ).map(([title, list, label]) => (
+                    <table key={title} className="w-full text-left text-sm">
+                      <thead>
+                        <tr className="text-genie-text-secondary">
+                          <th className="py-1 pr-4 font-medium">{title}</th>
+                          <th className="py-1 pr-4 text-right font-medium">Problems</th>
+                          <th className="py-1 pr-4 text-right font-medium">Came back</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {list.map((r) => (
+                          <tr key={r.key} className="border-t border-genie-border">
+                            <td className="py-1 pr-4">{label(r.key)}</td>
+                            <td className="py-1 pr-4 text-right tabular-nums">{r.delivered}</td>
+                            <td className={`py-1 pr-4 text-right tabular-nums ${r.comebacks ? 'text-genie-danger-fg' : ''}`}>
+                              {r.comebacks} ({formatShare(r.comebacks / r.delivered)})
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  ))}
+                </div>
+              </>
+            )}
+            <p className="text-xs text-genie-text-secondary">
+              Problems delivered in the period that later came back as a confirmed comeback (same vehicle or unit and problem type, within the service type&apos;s comeback window). Counted
+              against the earlier problem&apos;s technician and type. Recent deliveries can still come back.
+            </p>
           </section>
 
           <section className="genie-card">

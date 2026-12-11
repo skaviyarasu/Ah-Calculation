@@ -26,6 +26,8 @@ import type {
 } from '../../lib/vehicleService/index.ts';
 import QuotationTab, { ApprovalPill } from './QuotationTab.tsx';
 import { FlowPanel, ReadinessPanel } from './ReadinessPanels.tsx';
+import { ComebackPanel } from './ComebackPanels.tsx';
+import type { ComebackSource } from '../../lib/vehicleService/index.ts';
 import { HandoverFields, HandoverSummary, QualityCheckTab, emptyHandover, handoverError } from './QualityPanels.tsx';
 import type { Vendor, WaitingReason } from '../../lib/vehicleService/index.ts';
 import {
@@ -797,7 +799,7 @@ function ProblemsTab({ bundle, editable, busy, run, api, technicians, problemTyp
       {bundle.problems.length === 0 && <p className="text-sm text-genie-text-secondary">No problems recorded yet.</p>}
       <div className="flex flex-col gap-4">
         {bundle.problems.map((p, i) => (
-          <ProblemRow key={p.id} index={i} problem={p} editable={editable} busy={busy} run={run} api={api} technicians={technicians} problemTypes={problemTypes} vendors={vendors} />
+          <ProblemRow key={p.id} index={i} problem={p} editable={editable} busy={busy} run={run} api={api} technicians={technicians} problemTypes={problemTypes} vendors={vendors} source={bundle.comebackSources.find((c) => c.problem_id === p.comeback_of_problem_id) ?? null} />
         ))}
       </div>
       {editable && (
@@ -830,7 +832,8 @@ function ProblemRow({
   technicians,
   problemTypes,
   vendors,
-}: Omit<TabProps, 'bundle'> & { index: number; problem: Problem; technicians: Technician[]; problemTypes: ProblemType[]; vendors: Vendor[] }) {
+  source,
+}: Omit<TabProps, 'bundle'> & { index: number; problem: Problem; technicians: Technician[]; problemTypes: ProblemType[]; vendors: Vendor[]; source: ComebackSource | null }) {
   const [description, setDescription] = useState(problem.description);
   const [diagnosis, setDiagnosis] = useState(problem.diagnosis ?? '');
   const [estimate, setEstimate] = useState(problem.estimated_hours === null ? '' : String(problem.estimated_hours));
@@ -912,6 +915,7 @@ function ProblemRow({
         </div>
       )}
       <AnalysisPanel problem={problem} editable={editable} busy={busy} run={run} api={api} technicians={technicians} />
+      <ComebackPanel problem={problem} source={source} editable={editable} busy={busy} run={run} api={api} />
       {problem.approval === 'approved' && problem.status === 'open' && (
         <ReadinessPanel problem={problem} editable={editable} busy={busy} run={run} api={api} vendors={vendors} problemType={problemTypes.find((t) => t.id === problem.problem_type_id) ?? null} />
       )}

@@ -2470,7 +2470,21 @@ export const vehicleService = {
       supabase.from('vs_job_card_handovers').select('*').eq('job_card_id', id).maybeSingle()
     ])
     for (const r of [card, revisions, problems, checks, stageLogs, spares, labour, phaseLog, deviations, andonCalls, contacts, quoteLines, quotations, waits, qualityChecks, handover]) vsCheck(r)
+    const sourceIds = [...new Set((problems.data || []).map((p) => p.comeback_of_problem_id).filter(Boolean))]
+    let comebackSources = []
+    if (sourceIds.length) {
+      const src = await supabase.from('vs_job_card_problems').select('id, description, job_card_id, vs_job_cards(job_card_no, delivered_at)').in('id', sourceIds)
+      vsCheck(src)
+      comebackSources = (src.data || []).map((p) => ({
+        problem_id: p.id,
+        description: p.description,
+        job_card_id: p.job_card_id,
+        job_card_no: p.vs_job_cards?.job_card_no ?? '—',
+        delivered_at: p.vs_job_cards?.delivered_at ?? null
+      }))
+    }
     return {
+      comebackSources,
       card: card.data,
       revisions: revisions.data || [],
       problems: problems.data || [],
@@ -2488,6 +2502,50 @@ export const vehicleService = {
       qualityChecks: qualityChecks.data || [],
       handover: handover.data ?? null
     }
+  },
+
+  async decideComeback(problemId, confirm, note) {
+    const { data, error } = await supabase.rpc('vs_decide_comeback', { p_problem: problemId, p_confirm: confirm, p_note: note })
+    if (error) throw error
+    return data ?? null
+  },
+
+  async logFollowUp(jobCardId, channel, reached, outcome, note) {
+    vsCheck(await supabase.rpc('vs_log_follow_up', { p_job_card: jobCardId, p_channel: channel, p_reached: reached, p_outcome: outcome, p_note: note }))
+  },
+
+  async listFollowUps() {
+    const since = new Date(Date.now() - 120 * 86400000).toISOString()
+    const [types, cards] = await Promise.all([
+      supabase.from('vs_service_types').select('id, follow_up_days'),
+      supabase
+        .from('vs_job_cards')
+        .select('id, job_card_no, customer_name, customer_phone, service_type_id, delivered_at')
+        .not('delivered_at', 'is', null)
+        .gte('delivered_at', since)
+        .order('delivered_at')
+        .limit(500)
+    ])
+    vsCheck(types)
+    vsCheck(cards)
+    const days = new Map((types.data || []).map((t) => [t.id, t.follow_up_days]))
+    const due = (cards.data || []).filter((c) => days.get(c.service_type_id))
+    if (!due.length) return []
+    const ids = due.map((c) => c.id)
+    const [contacts, declined] = await Promise.all([
+      supabase.from('vs_customer_contacts').select('*').in('job_card_id', ids).eq('purpose', 'follow_up').order('contacted_at'),
+      supabase.from('vs_job_card_problems').select('job_card_id, description').in('job_card_id', ids).eq('approval', 'declined')
+    ])
+    vsCheck(contacts)
+    vsCheck(declined)
+    return due
+      .map((card) => ({
+        card,
+        dueAt: new Date(Date.parse(card.delivered_at) + days.get(card.service_type_id) * 86400000).toISOString(),
+        attempts: (contacts.data || []).filter((c) => c.job_card_id === card.id),
+        advised: (declined.data || []).filter((p) => p.job_card_id === card.id).map((p) => p.description)
+      }))
+      .filter((f) => !f.attempts.some((a) => a.reached))
   },
 
   async recordQualityCheck(jobCardId, checkerId, items, note) {
@@ -3058,7 +3116,7 @@ export const vehicleService = {
       supabase.from('vs_kaizens').select('*, vs_kaizen_countermeasures(*), vs_kaizen_links(id)').eq('id', id).single(),
       supabase
         .from('vs_kaizen_links')
-        .select('id, vs_job_card_deviations(*, vs_job_cards(job_card_no, customer_name)), vs_andon_calls(*, vs_job_cards(job_card_no, customer_name))')
+        .select('id, vs_job_card_deviations(*, vs_job_cards(job_card_no, customer_name)), vs_andon_calls(*, vs_job_cards(job_card_no, customer_name)), vs_job_card_problems(id, description, job_card_id, vs_job_cards(job_card_no, customer_name))')
         .eq('kaizen_id', id)
         .order('created_at')
     ])
@@ -3071,7 +3129,7 @@ export const vehicleService = {
     }
     return {
       kaizen: kaizenFromRow(kaizen.data),
-      links: (links.data || []).map((l) => ({ id: l.id, deviation: flat(l.vs_job_card_deviations), andonCall: flat(l.vs_andon_calls) }))
+      links: (links.data || []).map((l) => ({ id: l.id, deviation: flat(l.vs_job_card_deviations), andonCall: flat(l.vs_andon_calls), problem: flat(l.vs_job_card_problems) }))
     }
   },
 
@@ -3162,7 +3220,7 @@ export const vehicleService = {
         supabase.from('vs_customer_contacts').select('job_card_id, contacted_at, reached').in('job_card_id', chunk),
         supabase.from('vs_job_card_waits').select('*').in('job_card_id', chunk),
         supabase.from('vs_job_card_quality_checks').select('*, items:vs_job_card_quality_check_items(*)').in('job_card_id', chunk),
-        supabase.from('vs_job_card_problems').select('id, job_card_id, technician_id, problem_type_id').in('job_card_id', chunk)
+        supabase.from('vs_job_card_problems').select('id, job_card_id, technician_id, problem_type_id, approval').in('job_card_id', chunk)
       ])
       vsCheck(q)
       vsCheck(pr)
@@ -3177,6 +3235,18 @@ export const vehicleService = {
       phases.push(...(p.data || []))
       contacts.push(...(c.data || []))
     }
+    // KAN-102: delivered problems that came back (confirmed comebacks point at them).
+    const cameBack = new Set()
+    const probIds = probs.map((p) => p.id)
+    for (let i = 0; i < probIds.length; i += 150) {
+      const r = await supabase
+        .from('vs_job_card_problems')
+        .select('comeback_of_problem_id')
+        .eq('comeback_state', 'confirmed')
+        .in('comeback_of_problem_id', probIds.slice(i, i + 150))
+      vsCheck(r)
+      for (const row of r.data || []) cameBack.add(row.comeback_of_problem_id)
+    }
     return cards.map((card) => ({
       card,
       stageLogs: logs.filter((l) => l.job_card_id === card.id),
@@ -3184,6 +3254,7 @@ export const vehicleService = {
       contacts: contacts.filter((c) => c.job_card_id === card.id),
       waits: waits.filter((w) => w.job_card_id === card.id),
       qualityChecks: qcs.filter((q) => q.job_card_id === card.id),
+      cameBack: probs.filter((p) => p.job_card_id === card.id && cameBack.has(p.id)).map((p) => p.id),
       problems: probs.filter((p) => p.job_card_id === card.id)
     }))
   },

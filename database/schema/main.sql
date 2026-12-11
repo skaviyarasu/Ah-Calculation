@@ -301,6 +301,8 @@
 -- atlas:import triggers/vs_job_card_problems_vs_job_card_problems_analysis_guard.sql
 -- atlas:import functions/vs_job_card_problems_approval_guard.sql
 -- atlas:import triggers/vs_job_card_problems_vs_job_card_problems_approval_guard.sql
+-- atlas:import functions/vs_job_card_problems_comeback.sql
+-- atlas:import triggers/vs_job_card_problems_vs_job_card_problems_comeback.sql
 -- atlas:import functions/vs_job_card_problems_default_analysis.sql
 -- atlas:import triggers/vs_job_card_problems_vs_job_card_problems_default_analysis.sql
 -- atlas:import functions/vs_job_card_problems_default_estimate.sql
@@ -399,11 +401,13 @@
 -- atlas:import functions/vs_complete_job_card.sql
 -- atlas:import functions/vs_job_card_not_ready.sql
 -- atlas:import functions/vs_confirm_quotation.sql
+-- atlas:import functions/vs_decide_comeback.sql
 -- atlas:import functions/vs_decide_problem.sql
 -- atlas:import functions/vs_explain_deviation.sql
 -- atlas:import functions/vs_finish_problem_analysis.sql
 -- atlas:import functions/vs_issue_quotation.sql
 -- atlas:import functions/vs_log_customer_contact.sql
+-- atlas:import functions/vs_log_follow_up.sql
 -- atlas:import functions/vs_raise_andon.sql
 -- atlas:import functions/vs_raise_problem_from_check.sql
 -- atlas:import functions/vs_record_handover.sql

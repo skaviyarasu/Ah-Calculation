@@ -13,11 +13,15 @@ CREATE TABLE "vs_service_types" (
   "labour_rate" numeric(14,2) NULL,
   "labour_gst_pct" numeric(5,2) NOT NULL DEFAULT 18,
   "at_risk_buffer_hours" numeric(5,2) NOT NULL DEFAULT 4,
+  "comeback_days" integer NOT NULL DEFAULT 30,
+  "follow_up_days" integer NULL DEFAULT 3,
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_service_types_code_key" UNIQUE ("code"),
   CONSTRAINT "vs_service_types_at_risk_buffer_hours_check" CHECK (at_risk_buffer_hours >= (0)::numeric),
   CONSTRAINT "vs_service_types_code_check" CHECK ((code ~ '^[A-Z]{1,5}$'::text) AND (code <> 'JC'::text)),
+  CONSTRAINT "vs_service_types_comeback_days_check" CHECK (comeback_days > 0),
   CONSTRAINT "vs_service_types_deviation_tolerance_pct_check" CHECK ((deviation_tolerance_pct >= (0)::numeric) AND (deviation_tolerance_pct <= (100)::numeric)),
+  CONSTRAINT "vs_service_types_follow_up_days_check" CHECK ((follow_up_days IS NULL) OR (follow_up_days > 0)),
   CONSTRAINT "vs_service_types_labour_gst_pct_check" CHECK ((labour_gst_pct >= (0)::numeric) AND (labour_gst_pct <= (100)::numeric)),
   CONSTRAINT "vs_service_types_labour_rate_check" CHECK ((labour_rate IS NULL) OR (labour_rate >= (0)::numeric)),
   CONSTRAINT "vs_service_types_needs_check" CHECK (needs_vehicle OR needs_serial),
@@ -35,5 +39,9 @@ COMMENT ON COLUMN "vs_service_types"."needs_serial" IS 'The job card needs a uni
 COMMENT ON COLUMN "vs_service_types"."labour_rate" IS 'Labour rate per hour used to prefill quoted labour (hours x rate).';
 -- set comment to column: "at_risk_buffer_hours" on table: "vs_service_types"
 COMMENT ON COLUMN "vs_service_types"."at_risk_buffer_hours" IS 'Priority board: a job card is At risk when its slack (shop working hours) is below this (KAN-92).';
+-- set comment to column: "comeback_days" on table: "vs_service_types"
+COMMENT ON COLUMN "vs_service_types"."comeback_days" IS 'A repeat problem type on the same vehicle/unit within this many days of delivery is flagged as a possible comeback (KAN-102).';
+-- set comment to column: "follow_up_days" on table: "vs_service_types"
+COMMENT ON COLUMN "vs_service_types"."follow_up_days" IS 'Days after delivery to follow up with the customer; NULL = no follow-up (KAN-102).';
 -- enable row-level security for "vs_service_types" table
 ALTER TABLE "vs_service_types" ENABLE ROW LEVEL SECURITY;
