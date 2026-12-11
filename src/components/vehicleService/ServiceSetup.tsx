@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { BranchSummary, ChecklistItem, DeviationReason, JobCardPhase, PhaseLimit, ProblemType, ServiceStage, ServiceType, ShopCalendar, ShopHours, Technician, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
-import { PHASES, PHASE_LABEL, WEEKDAY_LABEL, formatMinutes, shortTime, weeklyMinutes } from '../../lib/vehicleService/index.ts';
+import type { BranchSummary, ChecklistItem, DeviationReason, JobCardPhase, PhaseLimit, ProblemType, ProblemTypeSpare, ServiceStage, ServiceType, ShopCalendar, ShopHours, Technician, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
+import { DEFAULT_GST_PCT, PHASES, PHASE_LABEL, WEEKDAY_LABEL, formatMinutes, rupees, shortTime, weeklyMinutes } from '../../lib/vehicleService/index.ts';
 import { ErrorBox, Field, LinkButton, errorText, field } from './ui.tsx';
 
 export interface ServiceSetupProps {
@@ -27,6 +27,8 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
   const [branches, setBranches] = useState<BranchSummary[]>([]);
   const [newReason, setNewReason] = useState('');
   const [openType, setOpenType] = useState<string | null>(null);
+  const [openSpares, setOpenSpares] = useState<string | null>(null);
+  const [allSpares, setSpares] = useState<ProblemTypeSpare[]>([]);
   const [newType, setNewType] = useState({ name: '', hours: '' });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -35,7 +37,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
 
   const load = useCallback(async () => {
     try {
-      const [st, s, t, pt, ci, pl, dr, sc, br] = await Promise.all([
+      const [st, s, t, pt, ci, pl, dr, sc, br, ps] = await Promise.all([
         api.listServiceTypes(true),
         api.listStages(true),
         api.listTechnicians(true),
@@ -45,6 +47,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
         api.listDeviationReasons(true),
         api.listShopCalendars(),
         api.listBranches(),
+        api.listProblemTypeSpares(),
       ]);
       setServiceTypes(st);
       setTypeId((cur) => (cur && st.some((x) => x.id === cur) ? cur : (st.find((x) => x.active) ?? st[0])?.id ?? null));
@@ -56,6 +59,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
       setReasons(dr);
       setCalendars(sc);
       setBranches(br);
+      setSpares(ps);
     } catch (e) {
       setError(errorText(e));
     }
@@ -303,6 +307,8 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
         <TimelineTargets serviceType={serviceType} limits={limits} busy={busy} run={run} api={api} onError={setError} />
       )}
 
+      {serviceType && <QuotationPricing serviceType={serviceType} busy={busy} run={run} api={api} onError={setError} />}
+
       <section className="genie-card">
         <h3 className="genie-card-title">Problem types · {serviceType?.name}</h3>
         <p className="text-xs text-genie-text-secondary">
@@ -318,9 +324,13 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
                 <div className="flex flex-wrap items-center gap-3 text-sm">
                   <span className={`font-medium ${t.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{t.name}</span>
                   <span className="text-genie-text-secondary">
-                    {t.standard_hours === null ? 'no standard hours' : `${t.standard_hours} h`} · {own.filter((i) => i.active).length} checks
+                    {t.standard_hours === null ? 'no standard hours' : `${t.standard_hours} h`} · {own.filter((i) => i.active).length} checks ·{' '}
+                    {allSpares.filter((x) => x.problem_type_id === t.id).length} standard spares
                   </span>
                   <span className="ml-auto whitespace-nowrap">
+                    <LinkButton disabled={busy} onClick={() => setOpenSpares(openSpares === t.id ? null : t.id)}>
+                      {openSpares === t.id ? 'Hide spares' : 'Spares'}
+                    </LinkButton>
                     <LinkButton disabled={busy} onClick={() => setOpenType(openType === t.id ? null : t.id)}>
                       {openType === t.id ? 'Hide checklist' : 'Checklist'}
                     </LinkButton>
@@ -351,6 +361,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
                   </span>
                 </div>
                 {openType === t.id && <ChecklistEditor items={own} problemTypeId={t.id} serviceTypeId={null} api={api} busy={busy} run={run} />}
+                {openSpares === t.id && <StandardSparesEditor spares={allSpares.filter((x) => x.problem_type_id === t.id)} problemTypeId={t.id} api={api} busy={busy} run={run} onError={setError} />}
               </div>
             );
           })}
@@ -919,6 +930,170 @@ function ChecklistEditor({
         </Field>
         <button type="button" className="genie-btn-secondary" disabled={busy || !label.trim()} onClick={add}>
           Add check
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Labour rate and GST used to prefill quotation labour lines (KAN-91). */
+function QuotationPricing({
+  serviceType,
+  busy,
+  run,
+  api,
+  onError,
+}: {
+  serviceType: ServiceType;
+  busy: boolean;
+  run: (action: () => Promise<unknown>) => Promise<boolean>;
+  api: VehicleServiceApi;
+  onError: (message: string) => void;
+}) {
+  const saveRate = (value: string) => {
+    const rate = value.trim() === '' ? null : Number(value);
+    if (rate !== null && !(rate >= 0)) return onError('The labour rate must be 0 or more (empty = not set).');
+    const current = serviceType.labour_rate === null ? null : Number(serviceType.labour_rate);
+    if (rate !== current) run(() => api.saveServiceType({ id: serviceType.id, name: serviceType.name, labour_rate: rate }));
+  };
+  const saveGst = (value: string) => {
+    const pct = Number(value);
+    if (value.trim() === '' || !(pct >= 0 && pct <= 100)) return onError('GST must be between 0 and 100 %.');
+    if (pct !== Number(serviceType.labour_gst_pct)) run(() => api.saveServiceType({ id: serviceType.id, name: serviceType.name, labour_gst_pct: pct }));
+  };
+  return (
+    <section className="genie-card">
+      <h3 className="genie-card-title">Quotation pricing · {serviceType.name}</h3>
+      <p className="text-xs text-genie-text-secondary">
+        Quoted labour is hours × this rate (the advisor can change it on the quotation). Standard spares per problem type are set under Problem types → Spares.
+      </p>
+      <div className="flex flex-wrap items-end gap-4">
+        <Field label="Labour rate per hour (₹)" className="basis-48">
+          <input
+            key={`rate-${serviceType.id}-${serviceType.labour_rate}`}
+            className={field}
+            type="number"
+            min={0}
+            step={1}
+            defaultValue={serviceType.labour_rate ?? ''}
+            placeholder="Not set"
+            disabled={busy}
+            onBlur={(e) => saveRate(e.target.value)}
+          />
+        </Field>
+        <Field label="GST on labour (%)" className="basis-36">
+          <input
+            key={`lgst-${serviceType.id}-${serviceType.labour_gst_pct}`}
+            className={field}
+            type="number"
+            min={0}
+            max={100}
+            step={0.5}
+            defaultValue={serviceType.labour_gst_pct}
+            disabled={busy}
+            onBlur={(e) => saveGst(e.target.value)}
+          />
+        </Field>
+      </div>
+    </section>
+  );
+}
+
+/** Standard spares of a problem type, copied into a quotation with "Add standard lines" (KAN-91). */
+function StandardSparesEditor({
+  spares,
+  problemTypeId,
+  api,
+  busy,
+  run,
+  onError,
+}: {
+  spares: ProblemTypeSpare[];
+  problemTypeId: string;
+  api: VehicleServiceApi;
+  busy: boolean;
+  run: (action: () => Promise<unknown>) => Promise<boolean>;
+  onError: (message: string) => void;
+}) {
+  const empty = { description: '', part_no: '', quantity: '1', unit_price: '', gst_pct: String(DEFAULT_GST_PCT) };
+  const [draft, setDraft] = useState(empty);
+  const sorted = [...spares].sort((a, b) => a.sort_order - b.sort_order);
+  const add = async () => {
+    const quantity = Number(draft.quantity);
+    const price = Number(draft.unit_price);
+    const gst = Number(draft.gst_pct);
+    if (!draft.description.trim()) return onError('Describe the spare.');
+    if (!(quantity > 0)) return onError('Quantity must be more than 0.');
+    if (draft.unit_price === '' || !(price >= 0)) return onError('Enter a unit price of 0 or more.');
+    if (!(gst >= 0 && gst <= 100)) return onError('GST must be between 0 and 100 %.');
+    const sort = sorted.reduce((m, x) => Math.max(m, x.sort_order), 0) + 10;
+    const ok = await run(() =>
+      api.saveProblemTypeSpare({ problem_type_id: problemTypeId, description: draft.description.trim(), part_no: draft.part_no.trim() || null, quantity, unit_price: price, gst_pct: gst, sort_order: sort }),
+    );
+    if (ok) setDraft(empty);
+  };
+  return (
+    <div className="mt-3 flex flex-col gap-2 border-t border-genie-border pt-3">
+      {sorted.length === 0 && <p className="text-sm text-genie-text-secondary">No standard spares yet.</p>}
+      {sorted.length > 0 && (
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr className="text-genie-text-secondary">
+              {['Spare', 'Part no', 'Qty', 'Unit price', 'GST', ''].map((h, i) => (
+                <th key={i} className={`py-1 pr-4 font-medium ${i >= 2 && i <= 4 ? 'text-right' : ''}`}>
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {sorted.map((x) => (
+              <tr key={x.id} className="border-t border-genie-border">
+                <td className="py-1 pr-4">{x.description}</td>
+                <td className="py-1 pr-4">{x.part_no ?? '—'}</td>
+                <td className="py-1 pr-4 text-right tabular-nums">{Number(x.quantity)}</td>
+                <td className="py-1 pr-4 text-right tabular-nums">{rupees(x.unit_price)}</td>
+                <td className="py-1 pr-4 text-right tabular-nums">{Number(x.gst_pct)}%</td>
+                <td className="py-1 text-right">
+                  <LinkButton
+                    disabled={busy}
+                    onClick={() => {
+                      const value = window.prompt('Unit price (₹)', String(x.unit_price));
+                      if (value === null) return;
+                      const price = Number(value);
+                      if (value.trim() === '' || !(price >= 0)) return onError('Enter a unit price of 0 or more.');
+                      run(() => api.saveProblemTypeSpare({ id: x.id, problem_type_id: x.problem_type_id, description: x.description, unit_price: price }));
+                    }}
+                  >
+                    Price
+                  </LinkButton>
+                  <LinkButton danger disabled={busy} onClick={() => window.confirm(`Remove ${x.description}?`) && run(() => api.deleteProblemTypeSpare(x.id))}>
+                    Remove
+                  </LinkButton>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Spare" className="min-w-[12rem] flex-1">
+          <input className={field} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} placeholder="e.g. Brake pads (front)" />
+        </Field>
+        <Field label="Part no" className="basis-28">
+          <input className={field} value={draft.part_no} onChange={(e) => setDraft({ ...draft, part_no: e.target.value })} />
+        </Field>
+        <Field label="Qty" className="basis-20">
+          <input className={field} type="number" min={0} step={1} value={draft.quantity} onChange={(e) => setDraft({ ...draft, quantity: e.target.value })} />
+        </Field>
+        <Field label="Unit price (₹)" className="basis-32">
+          <input className={field} type="number" min={0} step={0.01} value={draft.unit_price} onChange={(e) => setDraft({ ...draft, unit_price: e.target.value })} />
+        </Field>
+        <Field label="GST %" className="basis-20">
+          <input className={field} type="number" min={0} max={100} step={0.5} value={draft.gst_pct} onChange={(e) => setDraft({ ...draft, gst_pct: e.target.value })} />
+        </Field>
+        <button type="button" className="genie-btn-secondary" disabled={busy || !draft.description.trim()} onClick={add}>
+          Add spare
         </button>
       </div>
     </div>

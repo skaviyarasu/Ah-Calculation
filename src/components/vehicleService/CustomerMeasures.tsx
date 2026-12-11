@@ -14,7 +14,7 @@ const vsText = (m: number | null) => (m === null ? '—' : Math.abs(m) < 1 ? 'on
 
 /**
  * Customer measures (KAN-98, TPS): for job cards delivered in the period — on-time delivery against
- * the original promise, customer lead time, and how much of it was work versus waiting.
+ * the firm promise, customer lead time, and how much of it was work versus waiting.
  */
 export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
   const [from, setFrom] = useState(() => isoDate(new Date(Date.now() - 30 * 86400000)));
@@ -70,8 +70,8 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
         <h3 className="genie-card-title">Customer measures</h3>
         <p className="text-xs text-genie-text-secondary">
           Job cards delivered in the period. Lead time runs from receiving the vehicle to handing it back; work is time any stage was running (overlapping stages
-          counted once); waiting is the rest. On time is measured against the promise first given to the customer. "Customer told in time" counts late or
-          moved deliveries where the customer was reached before the first promise passed. Lead time, waiting and phase time can be shown in clock time or in shop
+          counted once); waiting is the rest. On time is measured against the firm promise confirmed with the quotation (the intake promise for cards that never had one). "Customer told in time" counts late or
+          moved deliveries where the customer was reached before the firm promise passed. Lead time, waiting and phase time can be shown in clock time or in shop
           working hours (Service set-up → Shop calendar); on time is always against the promised clock time.
         </p>
         <div className="flex flex-wrap items-end gap-4">
@@ -109,7 +109,7 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
       ) : (
         <>
           <section className="grid grid-cols-2 gap-4 md:grid-cols-4 xl:grid-cols-7">
-            <Stat label="On time (original promise)" value={formatShare(summary.onTimeOriginal)} note={`of ${summary.withPromise} with a promise`} hero />
+            <Stat label="On time (firm promise)" value={formatShare(summary.onTimeOriginal)} note={`of ${summary.withPromise} with a promise`} hero />
             <Stat label="On time (latest promise)" value={formatShare(summary.onTimeLatest)} note="after any revisions" />
             <Stat label="Promises moved later" value={formatShare(summary.moved)} note="revised to a later time" />
             <Stat
@@ -170,7 +170,7 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
               <table className="w-full max-w-3xl text-left text-sm">
                 <thead>
                   <tr className="text-genie-text-secondary">
-                    {['Week of', 'Delivered', 'On time (original)', 'On time (latest)', 'Median lead time', 'Work share'].map((h, i) => (
+                    {['Week of', 'Delivered', 'On time (firm)', 'On time (latest)', 'Median lead time', 'Work share'].map((h, i) => (
                       <th key={h} className={`py-1 pr-4 font-medium ${i ? 'text-right' : ''}`}>
                         {h}
                       </th>
@@ -199,7 +199,7 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="text-genie-text-secondary">
-                    {['Job card', 'Delivered', 'Lead time', 'Work', 'Waiting', 'vs original promise', 'vs latest promise'].map((h, i) => (
+                    {['Job card', 'Delivered', 'Lead time', 'Work', 'Waiting', 'vs firm promise', 'vs latest promise'].map((h, i) => (
                       <th key={h} className={`py-1 pr-4 font-medium ${i > 1 ? 'text-right' : ''}`}>
                         {h}
                       </th>

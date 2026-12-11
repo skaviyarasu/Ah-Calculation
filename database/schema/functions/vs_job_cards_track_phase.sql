@@ -23,6 +23,7 @@ BEGIN
   IF NEW.status IS DISTINCT FROM OLD.status OR NEW.phase IS DISTINCT FROM OLD.phase
      OR NEW.delivered_at IS DISTINCT FROM OLD.delivered_at
      OR NEW.expected_delivery_at IS DISTINCT FROM OLD.expected_delivery_at
+     OR NEW.firm_delivery_at IS DISTINCT FROM OLD.firm_delivery_at
      OR NEW.revised_delivery_at IS DISTINCT FROM OLD.revised_delivery_at THEN
     PERFORM vs_refresh_job_card_deviations(NEW.id);
   END IF;

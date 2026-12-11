@@ -53,6 +53,10 @@ export interface ServiceType {
   needs_serial: boolean;
   /** Overrun allowed before a stage, problem or phase counts as a deviation (%). */
   deviation_tolerance_pct: number;
+  /** Labour rate per hour for quotations (KAN-91); null = not set. */
+  labour_rate: number | null;
+  /** GST % on quoted labour. */
+  labour_gst_pct: number;
   sort_order: number;
   active: boolean;
 }
@@ -66,6 +70,67 @@ export interface ProblemType {
   standard_hours: number | null;
   active: boolean;
 }
+
+/** A standard spare of a problem type, copied into quotations (KAN-91). */
+export interface ProblemTypeSpare {
+  id: string;
+  problem_type_id: string;
+  description: string;
+  part_no: string | null;
+  quantity: number;
+  unit_price: number;
+  gst_pct: number;
+  sort_order: number;
+}
+
+export type QuoteLineKind = 'spare' | 'labour';
+
+/** A quotation line being prepared (spare: quantity × unit price; labour: hours × rate). */
+export interface QuoteLine {
+  id: string;
+  job_card_id: string;
+  problem_id: string;
+  kind: QuoteLineKind;
+  description: string;
+  part_no: string | null;
+  quantity: number;
+  unit_price: number;
+  gst_pct: number;
+  /** quantity × unit price, rounded to paise (set by the database). */
+  amount: number;
+  sort_order: number;
+}
+
+/** A line inside an issued quotation (snapshot). */
+export interface IssuedQuoteLine {
+  problem_id: string;
+  kind: QuoteLineKind;
+  description: string;
+  part_no: string | null;
+  quantity: number;
+  unit_price: number;
+  gst_pct: number;
+  amount: number;
+  gst_amount: number;
+}
+
+/** An issued quotation version (QT-<job card no>[/n]). */
+export interface Quotation {
+  id: string;
+  job_card_id: string;
+  version: number;
+  quote_no: string;
+  expected_delivery_at: string;
+  notes: string | null;
+  problems: Array<{ id: string; description: string }>;
+  lines: IssuedQuoteLine[];
+  subtotal: number;
+  gst_total: number;
+  total: number;
+  issued_at: string;
+}
+
+export type ProblemApproval = 'pending' | 'approved' | 'declined';
 
 /** Checklist item of a problem type; problem_type_id null = the general checklist of service_type_id. */
 export interface ChecklistItem {
@@ -322,6 +387,9 @@ export interface JobCard {
   received_at: string;
   /** Delivery promised when the vehicle came in. */
   expected_delivery_at: string | null;
+  /** Firm promise confirmed with the customer's approval (KAN-91); set only through confirmQuotation. On-time is measured against it. */
+  firm_delivery_at?: string | null;
+  firm_set_at?: string | null;
   /** Latest revised promise; set only through reviseDelivery. */
   revised_delivery_at: string | null;
   /** When the vehicle was handed over; set only through recordDelivery. */
@@ -357,6 +425,12 @@ export interface Problem {
   source: ProblemSource;
   /** Planned hours (defaults from the problem type's standard hours). */
   estimated_hours: number | null;
+  /** Customer decision (KAN-91); declined = advised work. Set only through decideProblem / issueQuotation. */
+  approval: ProblemApproval;
+  approval_via: ContactChannel | null;
+  approval_note: string | null;
+  approval_at: string | null;
+  approval_quotation_id: string | null;
 }
 
 export interface StageLog {
@@ -417,6 +491,9 @@ export interface JobCardBundle {
   deviations: Deviation[];
   andonCalls: AndonCall[];
   contacts: CustomerContact[];
+  quoteLines: QuoteLine[];
+  /** Issued versions, oldest first. */
+  quotations: Quotation[];
 }
 
 export interface JobCardFilters {
@@ -483,6 +560,15 @@ export interface VehicleServiceApi {
   saveTechnician(tech: Partial<Technician> & { name: string }): Promise<void>;
   listProblemTypes(includeInactive?: boolean): Promise<ProblemType[]>;
   saveProblemType(type: Partial<ProblemType> & { name: string }): Promise<void>;
+  listProblemTypeSpares(): Promise<ProblemTypeSpare[]>;
+  saveProblemTypeSpare(spare: Partial<ProblemTypeSpare> & { problem_type_id: string; description: string }): Promise<void>;
+  deleteProblemTypeSpare(id: string): Promise<void>;
+  /** Quotation lines (KAN-91): prepared while the card is open and in inspection or quotation. */
+  saveQuoteLines(lines: Array<Partial<QuoteLine> & Pick<QuoteLine, 'job_card_id' | 'problem_id' | 'kind' | 'description' | 'quantity' | 'unit_price' | 'gst_pct'>>): Promise<void>;
+  deleteQuoteLine(id: string): Promise<void>;
+  issueQuotation(jobCardId: string, expectedDeliveryAt: string, notes: string): Promise<void>;
+  decideProblem(problemId: string, decision: ProblemApproval, via: ContactChannel | null, note: string): Promise<void>;
+  confirmQuotation(jobCardId: string, firmDeliveryAt: string): Promise<void>;
   /** All checklist items: of every problem type and the general checklist. */
   listChecklistItems(includeInactive?: boolean): Promise<ChecklistItem[]>;
   saveChecklistItem(item: Partial<ChecklistItem> & { label: string }): Promise<void>;

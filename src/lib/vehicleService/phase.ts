@@ -19,7 +19,7 @@ export const PHASE_LABEL: Record<JobCardPhase, string> = {
 /** What each phase is for, shown under the phase bar. */
 export const PHASE_HINT: Record<JobCardPhase, string> = {
   inspection: 'Pick a problem type for each problem and answer its checklist and the general checklist.',
-  quotation: 'Estimate spares and labour per problem and give the customer a quotation.',
+  quotation: 'Quote spares and labour per problem, record what the customer approves and agree a firm delivery promise.',
   planning: 'Plan the approved problems: risks, hours, technician and time slot.',
   scheduled: 'The work is scheduled; start the first stage when work begins.',
   in_service: 'Work is in progress; log stages until the job card can be completed.',
@@ -54,6 +54,8 @@ export function phaseBlocker(
     const open = unansweredChecks(bundle.checks).length;
     if (open > 0) return `Answer every check first (${open} not answered).`;
   }
+  // KAN-91: the quotation phase ends only by confirming the customer's approval with a firm promise.
+  if (card.phase === 'quotation') return 'Confirm the customer’s approval and the firm promise on the Quotation tab.';
   return null;
 }
 

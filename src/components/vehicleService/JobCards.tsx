@@ -350,7 +350,7 @@ export default function JobCards({ api, access, branchId, initialUnitTag }: JobC
             <table className="w-full text-left text-sm leading-[1.4]">
               <thead>
                 <tr className="text-genie-text-secondary">
-                  {['Job card', 'Type', 'Vehicle / unit', 'Customer', 'Received', 'Expected delivery', 'Revised', 'Delivered', 'Status'].map((h) => (
+                  {['Job card', 'Type', 'Vehicle / unit', 'Customer', 'Received', 'Provisional promise', 'Firm / revised', 'Delivered', 'Status'].map((h) => (
                     <th key={h} className="whitespace-nowrap py-2 pr-4 font-medium">
                       {h}
                     </th>
@@ -378,7 +378,10 @@ export default function JobCards({ api, access, branchId, initialUnitTag }: JobC
                     </td>
                     <td className="whitespace-nowrap py-2 pr-4">{formatDateTime(c.received_at)}</td>
                     <td className="whitespace-nowrap py-2 pr-4">{formatDateTime(c.expected_delivery_at)}</td>
-                    <td className="whitespace-nowrap py-2 pr-4">{formatDateTime(c.revised_delivery_at)}</td>
+                    <td className="whitespace-nowrap py-2 pr-4">
+                      {formatDateTime(c.revised_delivery_at ?? c.firm_delivery_at ?? null)}
+                      {(c.revised_delivery_at || c.firm_delivery_at) && <span className="block text-xs text-genie-text-secondary">{c.revised_delivery_at ? 'revised' : 'firm'}</span>}
+                    </td>
                     <td className="whitespace-nowrap py-2 pr-4">{formatDateTime(c.delivered_at)}</td>
                     <td className="py-2 pr-4">
                       <div className="flex flex-wrap gap-1">

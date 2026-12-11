@@ -11,7 +11,7 @@
 CREATE FUNCTION "vs_job_card_deviation_candidates" ("p_job_card" uuid) RETURNS TABLE ("kind" text, "stage_id" uuid, "problem_id" uuid, "phase" text, "planned_minutes" numeric, "actual_minutes" numeric) LANGUAGE sql STABLE SECURITY DEFINER SET "search_path" = public AS $$
 WITH card AS (
     SELECT jc.id, jc.service_type_id, jc.branch_id, jc.received_at, jc.delivered_at,
-           COALESCE(jc.revised_delivery_at, jc.expected_delivery_at) AS promise,
+           COALESCE(jc.revised_delivery_at, jc.firm_delivery_at, jc.expected_delivery_at) AS promise,
            1 + st.deviation_tolerance_pct / 100.0 AS factor
       FROM vs_job_cards jc JOIN vs_service_types st ON st.id = jc.service_type_id
      WHERE jc.id = p_job_card
