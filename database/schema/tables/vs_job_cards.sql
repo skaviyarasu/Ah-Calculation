@@ -31,6 +31,9 @@ CREATE TABLE "vs_job_cards" (
   "service_type_id" uuid NOT NULL,
   "vehicle_id" uuid NULL,
   "unit_id" uuid NULL,
+  "firm_delivery_at" timestamptz NULL,
+  "firm_set_at" timestamptz NULL,
+  "firm_set_by" uuid NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_job_cards_job_card_no_key" UNIQUE ("job_card_no"),
   CONSTRAINT "vs_job_cards_branch_id_fkey" FOREIGN KEY ("branch_id") REFERENCES "branches" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
@@ -39,6 +42,7 @@ CREATE TABLE "vs_job_cards" (
   CONSTRAINT "vs_job_cards_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_job_cards_customer_contact_id_fkey" FOREIGN KEY ("customer_contact_id") REFERENCES "contacts" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "vs_job_cards_delivered_by_fkey" FOREIGN KEY ("delivered_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "vs_job_cards_firm_set_by_fkey" FOREIGN KEY ("firm_set_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_job_cards_service_type_id_fkey" FOREIGN KEY ("service_type_id") REFERENCES "vs_service_types" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_job_cards_unit_id_fkey" FOREIGN KEY ("unit_id") REFERENCES "vs_units" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_job_cards_vehicle_id_fkey" FOREIGN KEY ("vehicle_id") REFERENCES "vs_vehicles" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
@@ -57,5 +61,9 @@ CREATE INDEX "vs_job_cards_unit_idx" ON "vs_job_cards" ("unit_id");
 CREATE INDEX "vs_job_cards_vehicle_idx" ON "vs_job_cards" ("vehicle_id");
 -- set comment to table: "vs_job_cards"
 COMMENT ON TABLE "vs_job_cards" IS 'Vehicle service job cards: open (advisor) -> completed (accounts add charges) -> closed (read-only). Never deleted.';
+-- set comment to column: "expected_delivery_at" on table: "vs_job_cards"
+COMMENT ON COLUMN "vs_job_cards"."expected_delivery_at" IS 'Provisional promise given at intake.';
+-- set comment to column: "firm_delivery_at" on table: "vs_job_cards"
+COMMENT ON COLUMN "vs_job_cards"."firm_delivery_at" IS 'Firm promise confirmed with the customer''s approval of the quotation; on-time is measured against it.';
 -- enable row-level security for "vs_job_cards" table
 ALTER TABLE "vs_job_cards" ENABLE ROW LEVEL SECURITY;

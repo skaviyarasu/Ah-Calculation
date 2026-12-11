@@ -12,3 +12,4 @@ export * from './kaizen.ts';
 export * from './measures.ts';
 export * from './customerContact.ts';
 export * from './calendar.ts';
+export * from './quote.ts';

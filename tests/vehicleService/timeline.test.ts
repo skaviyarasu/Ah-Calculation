@@ -34,6 +34,11 @@ const problem = (id: string, hours: number | null): Problem => ({
   problem_type_id: null,
   source: 'customer',
   estimated_hours: hours,
+  approval: 'approved',
+  approval_via: null,
+  approval_note: null,
+  approval_at: null,
+  approval_quotation_id: null,
 });
 
 describe('time state (same rule as the database)', () => {

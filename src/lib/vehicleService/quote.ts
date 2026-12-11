@@ -1,0 +1,164 @@
+/**
+ * Quotation and customer approval (KAN-91, TPS: only approved work is released, against a firm promise).
+ * Mirrors vs_issue_quotation / vs_decide_problem / vs_confirm_quotation so the screens explain what is
+ * missing before the call. Money in rupees, rounded to paise like the database.
+ */
+import { formatMoney } from './totals.ts';
+import type { ContactChannel, JobCardBundle, Problem, ProblemApproval, ProblemType, ProblemTypeSpare, Quotation, QuoteLine, QuoteLineKind, ServiceType, VehicleServiceAccess } from './types.ts';
+
+export const APPROVAL_LABEL: Record<ProblemApproval, string> = {
+  pending: 'Awaiting decision',
+  approved: 'Approved',
+  declined: 'Declined – advised',
+};
+
+export const QUOTE_KIND_LABEL: Record<QuoteLineKind, string> = { spare: 'Spare', labour: 'Labour' };
+
+export const DEFAULT_GST_PCT = 18;
+
+/** Round to paise. */
+export const paise = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 100;
+
+export interface LineMoney {
+  amount: number;
+  gst: number;
+  total: number;
+}
+
+export function lineMoney(line: Pick<QuoteLine, 'quantity' | 'unit_price' | 'gst_pct'>): LineMoney {
+  const amount = paise(Number(line.quantity) * Number(line.unit_price));
+  const gst = paise((amount * Number(line.gst_pct)) / 100);
+  return { amount, gst, total: paise(amount + gst) };
+}
+
+export interface QuoteTotals {
+  spares: number;
+  labour: number;
+  subtotal: number;
+  gst: number;
+  total: number;
+  /** GST per rate, for the printed summary: rate → { taxable, gst }. */
+  byRate: Array<{ rate: number; taxable: number; gst: number }>;
+}
+
+/** Totals of lines, optionally only those of some problems (e.g. the approved ones). */
+export function quoteTotals(lines: Array<Pick<QuoteLine, 'problem_id' | 'kind' | 'quantity' | 'unit_price' | 'gst_pct'>>, problemIds?: Set<string>): QuoteTotals {
+  const rates = new Map<number, { taxable: number; gst: number }>();
+  let spares = 0;
+  let labour = 0;
+  let gst = 0;
+  for (const l of lines) {
+    if (problemIds && !problemIds.has(l.problem_id)) continue;
+    const m = lineMoney(l);
+    if (l.kind === 'spare') spares += m.amount;
+    else labour += m.amount;
+    gst += m.gst;
+    const r = rates.get(Number(l.gst_pct)) ?? { taxable: 0, gst: 0 };
+    rates.set(Number(l.gst_pct), { taxable: paise(r.taxable + m.amount), gst: paise(r.gst + m.gst) });
+  }
+  const subtotal = paise(spares + labour);
+  return {
+    spares: paise(spares),
+    labour: paise(labour),
+    subtotal,
+    gst: paise(gst),
+    total: paise(subtotal + gst),
+    byRate: [...rates.entries()].sort(([a], [b]) => a - b).map(([rate, v]) => ({ rate, ...v })),
+  };
+}
+
+/** Lines to add for a problem from the catalog: the problem type's standard spares and labour (hours × rate). */
+export function standardLines(
+  problem: Pick<Problem, 'id' | 'job_card_id' | 'estimated_hours' | 'problem_type_id'>,
+  problemType: Pick<ProblemType, 'id' | 'name' | 'standard_hours'> | null,
+  spares: ProblemTypeSpare[],
+  serviceType: Pick<ServiceType, 'labour_rate' | 'labour_gst_pct'> | null,
+): Array<Pick<QuoteLine, 'job_card_id' | 'problem_id' | 'kind' | 'description' | 'part_no' | 'quantity' | 'unit_price' | 'gst_pct' | 'sort_order'>> {
+  const out: ReturnType<typeof standardLines> = [];
+  if (problemType) {
+    spares
+      .filter((s) => s.problem_type_id === problemType.id)
+      .sort((a, b) => a.sort_order - b.sort_order)
+      .forEach((s, i) =>
+        out.push({ job_card_id: problem.job_card_id, problem_id: problem.id, kind: 'spare', description: s.description, part_no: s.part_no, quantity: Number(s.quantity), unit_price: Number(s.unit_price), gst_pct: Number(s.gst_pct), sort_order: (i + 1) * 10 }),
+      );
+  }
+  const hours = problem.estimated_hours ?? problemType?.standard_hours ?? null;
+  if (hours && hours > 0) {
+    out.push({
+      job_card_id: problem.job_card_id,
+      problem_id: problem.id,
+      kind: 'labour',
+      description: problemType ? `Labour – ${problemType.name}` : 'Labour',
+      part_no: null,
+      quantity: Number(hours),
+      unit_price: Number(serviceType?.labour_rate ?? 0),
+      gst_pct: Number(serviceType?.labour_gst_pct ?? DEFAULT_GST_PCT),
+      sort_order: 1000,
+    });
+  }
+  return out;
+}
+
+export const latestQuotation = (quotations: Quotation[]): Quotation | null => quotations.reduce<Quotation | null>((a, q) => (!a || q.version > a.version ? q : a), null);
+
+/** The lines changed since the latest version was issued (so a new version is needed before the customer decides). */
+export function quoteChangedSinceIssue(bundle: Pick<JobCardBundle, 'quoteLines' | 'quotations' | 'problems'>): boolean {
+  const q = latestQuotation(bundle.quotations);
+  if (!q) return bundle.quoteLines.length > 0;
+  if (bundle.problems.some((p) => !q.problems.some((x) => x.id === p.id))) return true;
+  const key = (l: { problem_id: string; kind: string; description: string; part_no: string | null; quantity: number; unit_price: number; gst_pct: number }) =>
+    [l.problem_id, l.kind, l.description.trim(), l.part_no ?? '', Number(l.quantity).toFixed(2), Number(l.unit_price).toFixed(2), Number(l.gst_pct).toFixed(2)].join('|');
+  const issued = q.lines.map(key).sort().join('\n');
+  const now = bundle.quoteLines.map(key).sort().join('\n');
+  return issued !== now;
+}
+
+/** Lines can be prepared while the card is open and in inspection or quotation. */
+export const canEditQuote = (bundle: Pick<JobCardBundle, 'card'>, access: VehicleServiceAccess): boolean =>
+  access.canManageJobCards && bundle.card.status === 'open' && (bundle.card.phase === 'inspection' || bundle.card.phase === 'quotation');
+
+/** Why a quotation can't be issued now (null = it can). */
+export function issueBlocker(bundle: Pick<JobCardBundle, 'card' | 'quoteLines'>, access: VehicleServiceAccess, expectedAt: string | null): string | null {
+  if (!access.canManageJobCards) return 'Only a service advisor can issue a quotation.';
+  if (bundle.card.status !== 'open' || bundle.card.phase !== 'quotation') return 'Move the job card to the quotation phase first.';
+  if (bundle.quoteLines.length === 0) return 'Add at least one line first.';
+  if (!expectedAt) return 'Enter the expected delivery date and time.';
+  return null;
+}
+
+/** Why the customer's decision on a problem can't be recorded now (null = it can). */
+export function decideBlocker(bundle: Pick<JobCardBundle, 'card' | 'quotations'>, problem: Pick<Problem, 'id'>, access: VehicleServiceAccess): string | null {
+  if (!access.canManageJobCards) return 'Only a service advisor can record the customer’s decision.';
+  if (bundle.card.status !== 'open') return 'The job card is not open.';
+  if (bundle.card.phase === 'inspection') return 'Issue a quotation first.';
+  if (bundle.card.phase === 'quotation') {
+    const q = latestQuotation(bundle.quotations);
+    if (!q) return 'Issue a quotation first.';
+    if (!q.problems.some((x) => x.id === problem.id)) return 'Not on the latest quotation; issue a new version first.';
+  }
+  return null;
+}
+
+/** Why the approval can't be confirmed with a firm promise yet (null = it can). */
+export function confirmBlocker(bundle: Pick<JobCardBundle, 'card' | 'problems' | 'quotations'>, access: VehicleServiceAccess, firmAt: string | null): string | null {
+  if (!access.canManageJobCards) return 'Only a service advisor can confirm the quotation.';
+  if (bundle.card.status !== 'open' || bundle.card.phase !== 'quotation') return 'The job card must be in the quotation phase.';
+  const q = latestQuotation(bundle.quotations);
+  if (!q) return 'Issue a quotation first.';
+  if (bundle.problems.some((p) => !q.problems.some((x) => x.id === p.id))) return 'Some problems are not on the latest quotation; issue a new version first.';
+  const pending = bundle.problems.filter((p) => p.approval === 'pending').length;
+  if (pending > 0) return `Record the customer’s decision on every problem first (${pending} awaiting).`;
+  if (!bundle.problems.some((p) => p.approval === 'approved')) return 'The customer approved no problem; nothing to plan.';
+  if (!firmAt) return 'Enter the firm delivery date and time agreed with the customer.';
+  return null;
+}
+
+/** Problems found after the quotation phase that still need the customer's decision. */
+export const awaitingDecision = (bundle: Pick<JobCardBundle, 'card' | 'problems'>): Problem[] =>
+  bundle.card.status === 'open' && bundle.card.phase !== 'inspection' && bundle.card.phase !== 'quotation' ? bundle.problems.filter((p) => p.approval === 'pending') : [];
+
+export const APPROVAL_VIA_OPTIONS: ContactChannel[] = ['in_person', 'phone', 'whatsapp', 'sms', 'email'];
+
+/** "₹1,234.50" (Indian grouping). */
+export const rupees = (n: number): string => `₹${formatMoney(Number(n))}`;

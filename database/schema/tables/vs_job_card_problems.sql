@@ -1,3 +1,4 @@
+-- atlas:import vs_job_card_quotations.sql
 -- atlas:import vs_job_cards.sql
 -- atlas:import vs_problem_types.sql
 -- atlas:import vs_technicians.sql
@@ -15,15 +16,27 @@ CREATE TABLE "vs_job_card_problems" (
   "problem_type_id" uuid NULL,
   "source" text NOT NULL DEFAULT 'customer',
   "estimated_hours" numeric NULL,
+  "approval" text NOT NULL DEFAULT 'pending',
+  "approval_via" text NULL,
+  "approval_note" text NULL,
+  "approval_at" timestamptz NULL,
+  "approval_by" uuid NULL,
+  "approval_quotation_id" uuid NULL,
   PRIMARY KEY ("id"),
+  CONSTRAINT "vs_job_card_problems_approval_by_fkey" FOREIGN KEY ("approval_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "vs_job_card_problems_approval_quotation_id_fkey" FOREIGN KEY ("approval_quotation_id") REFERENCES "vs_job_card_quotations" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "vs_job_card_problems_job_card_id_fkey" FOREIGN KEY ("job_card_id") REFERENCES "vs_job_cards" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
   CONSTRAINT "vs_job_card_problems_problem_type_id_fkey" FOREIGN KEY ("problem_type_id") REFERENCES "vs_problem_types" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "vs_job_card_problems_technician_id_fkey" FOREIGN KEY ("technician_id") REFERENCES "vs_technicians" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
+  CONSTRAINT "vs_job_card_problems_approval_check" CHECK (approval = ANY (ARRAY['pending'::text, 'approved'::text, 'declined'::text])),
+  CONSTRAINT "vs_job_card_problems_approval_via_check" CHECK ((approval_via IS NULL) OR (approval_via = ANY (ARRAY['phone'::text, 'whatsapp'::text, 'sms'::text, 'email'::text, 'in_person'::text]))),
   CONSTRAINT "vs_job_card_problems_estimated_hours_check" CHECK ((estimated_hours IS NULL) OR (estimated_hours > (0)::numeric)),
   CONSTRAINT "vs_job_card_problems_source_check" CHECK (source = ANY (ARRAY['customer'::text, 'inspection'::text])),
   CONSTRAINT "vs_job_card_problems_status_check" CHECK (status = ANY (ARRAY['open'::text, 'fixed'::text, 'not_fixed'::text]))
 );
 -- create index "vs_job_card_problems_card_idx" to table: "vs_job_card_problems"
 CREATE INDEX "vs_job_card_problems_card_idx" ON "vs_job_card_problems" ("job_card_id");
+-- set comment to column: "approval" on table: "vs_job_card_problems"
+COMMENT ON COLUMN "vs_job_card_problems"."approval" IS 'Customer decision: pending / approved / declined (declined = advised work, kept on the card).';
 -- enable row-level security for "vs_job_card_problems" table
 ALTER TABLE "vs_job_card_problems" ENABLE ROW LEVEL SECURITY;

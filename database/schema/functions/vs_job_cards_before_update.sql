@@ -23,12 +23,16 @@ BEGIN
     IF NEW.revised_delivery_at IS DISTINCT FROM OLD.revised_delivery_at THEN
       RAISE EXCEPTION 'Use "Revise delivery date" to change the revised delivery date';
     END IF;
+    IF NEW.firm_delivery_at IS DISTINCT FROM OLD.firm_delivery_at OR NEW.firm_set_at IS DISTINCT FROM OLD.firm_set_at
+       OR NEW.firm_set_by IS DISTINCT FROM OLD.firm_set_by THEN
+      RAISE EXCEPTION 'The firm promise is set by confirming the quotation; use "Revise delivery date" to change it';
+    END IF;
     IF NEW.delivered_at IS DISTINCT FROM OLD.delivered_at OR NEW.delivered_by IS DISTINCT FROM OLD.delivered_by THEN
       RAISE EXCEPTION 'Use "Record delivery" to set when the vehicle was delivered';
     END IF;
     IF NEW.expected_delivery_at IS DISTINCT FROM OLD.expected_delivery_at
-       AND EXISTS (SELECT 1 FROM vs_job_card_delivery_revisions r WHERE r.job_card_id = OLD.id) THEN
-      RAISE EXCEPTION 'The expected delivery date has been revised; use "Revise delivery date" instead';
+       AND (EXISTS (SELECT 1 FROM vs_job_card_delivery_revisions r WHERE r.job_card_id = OLD.id) OR OLD.firm_delivery_at IS NOT NULL) THEN
+      RAISE EXCEPTION 'The delivery promise has been revised or made firm; use "Revise delivery date" instead';
     END IF;
   END IF;
   SELECT * INTO st FROM vs_service_types WHERE id = NEW.service_type_id;

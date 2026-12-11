@@ -10,10 +10,14 @@ CREATE TABLE "vs_service_types" (
   "active" boolean NOT NULL DEFAULT true,
   "created_at" timestamptz NOT NULL DEFAULT timezone('utc'::text, now()),
   "deviation_tolerance_pct" numeric NOT NULL DEFAULT 10,
+  "labour_rate" numeric(14,2) NULL,
+  "labour_gst_pct" numeric(5,2) NOT NULL DEFAULT 18,
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_service_types_code_key" UNIQUE ("code"),
   CONSTRAINT "vs_service_types_code_check" CHECK ((code ~ '^[A-Z]{1,5}$'::text) AND (code <> 'JC'::text)),
   CONSTRAINT "vs_service_types_deviation_tolerance_pct_check" CHECK ((deviation_tolerance_pct >= (0)::numeric) AND (deviation_tolerance_pct <= (100)::numeric)),
+  CONSTRAINT "vs_service_types_labour_gst_pct_check" CHECK ((labour_gst_pct >= (0)::numeric) AND (labour_gst_pct <= (100)::numeric)),
+  CONSTRAINT "vs_service_types_labour_rate_check" CHECK ((labour_rate IS NULL) OR (labour_rate >= (0)::numeric)),
   CONSTRAINT "vs_service_types_needs_check" CHECK (needs_vehicle OR needs_serial),
   CONSTRAINT "vs_service_types_phases_check" CHECK ((cardinality(phases) > 0) AND (phases <@ ARRAY['inspection'::text, 'quotation'::text, 'planning'::text, 'scheduled'::text, 'in_service'::text]))
 );
@@ -25,5 +29,7 @@ COMMENT ON TABLE "vs_service_types" IS 'Kinds of job card (vehicle / electronics
 COMMENT ON COLUMN "vs_service_types"."needs_vehicle" IS 'The job card needs a vehicle (vs_vehicles).';
 -- set comment to column: "needs_serial" on table: "vs_service_types"
 COMMENT ON COLUMN "vs_service_types"."needs_serial" IS 'The job card needs a unit (vs_units, identified by its sticker tag).';
+-- set comment to column: "labour_rate" on table: "vs_service_types"
+COMMENT ON COLUMN "vs_service_types"."labour_rate" IS 'Labour rate per hour used to prefill quoted labour (hours x rate).';
 -- enable row-level security for "vs_service_types" table
 ALTER TABLE "vs_service_types" ENABLE ROW LEVEL SECURITY;

@@ -2451,7 +2451,7 @@ export const vehicleService = {
   },
 
   async getJobCard(id) {
-    const [card, revisions, problems, checks, stageLogs, spares, labour, phaseLog, deviations, andonCalls, contacts] = await Promise.all([
+    const [card, revisions, problems, checks, stageLogs, spares, labour, phaseLog, deviations, andonCalls, contacts, quoteLines, quotations] = await Promise.all([
       supabase.from('vs_job_cards').select(VS_CARD_SELECT).eq('id', id).single(),
       supabase.from('vs_job_card_delivery_revisions').select('*').eq('job_card_id', id).order('revised_at'),
       supabase.from('vs_job_card_problems').select('*').eq('job_card_id', id).order('sort_order').order('created_at'),
@@ -2462,9 +2462,11 @@ export const vehicleService = {
       supabase.from('vs_job_card_phase_log').select('*').eq('job_card_id', id).order('entered_at'),
       supabase.from('vs_job_card_deviations').select('*').eq('job_card_id', id).order('detected_at'),
       supabase.from('vs_andon_calls').select('*').eq('job_card_id', id).order('raised_at'),
-      supabase.from('vs_customer_contacts').select('*').eq('job_card_id', id).order('contacted_at')
+      supabase.from('vs_customer_contacts').select('*').eq('job_card_id', id).order('contacted_at'),
+      supabase.from('vs_job_card_quote_lines').select('*').eq('job_card_id', id).order('sort_order').order('created_at'),
+      supabase.from('vs_job_card_quotations').select('*').eq('job_card_id', id).order('version')
     ])
-    for (const r of [card, revisions, problems, checks, stageLogs, spares, labour, phaseLog, deviations, andonCalls, contacts]) vsCheck(r)
+    for (const r of [card, revisions, problems, checks, stageLogs, spares, labour, phaseLog, deviations, andonCalls, contacts, quoteLines, quotations]) vsCheck(r)
     return {
       card: card.data,
       revisions: revisions.data || [],
@@ -2476,7 +2478,9 @@ export const vehicleService = {
       phaseLog: phaseLog.data || [],
       deviations: deviations.data || [],
       andonCalls: andonCalls.data || [],
-      contacts: contacts.data || []
+      contacts: contacts.data || [],
+      quoteLines: quoteLines.data || [],
+      quotations: quotations.data || []
     }
   },
 
@@ -2727,6 +2731,50 @@ export const vehicleService = {
     vsCheck(id
       ? await supabase.from('vs_problem_types').update(type).eq('id', id)
       : await supabase.from('vs_problem_types').insert([type]))
+  },
+
+  async listProblemTypeSpares() {
+    const { data, error } = await supabase.from('vs_problem_type_spares').select('*').order('sort_order').order('created_at')
+    if (error) throw error
+    return data || []
+  },
+
+  async saveProblemTypeSpare({ id, ...spare }) {
+    vsCheck(id
+      ? await supabase.from('vs_problem_type_spares').update(spare).eq('id', id)
+      : await supabase.from('vs_problem_type_spares').insert([spare]))
+  },
+
+  async deleteProblemTypeSpare(id) {
+    vsCheck(await supabase.from('vs_problem_type_spares').delete().eq('id', id))
+  },
+
+  /** Inserts new lines (no id) and updates existing ones. */
+  async saveQuoteLines(lines) {
+    const fields = ({ job_card_id, problem_id, kind, description, part_no, quantity, unit_price, gst_pct, sort_order }) => ({
+      job_card_id, problem_id, kind, description: description.trim(), part_no: part_no?.trim() || null, quantity, unit_price, gst_pct, ...(sort_order === undefined ? {} : { sort_order })
+    })
+    const fresh = lines.filter((l) => !l.id)
+    if (fresh.length) vsCheck(await supabase.from('vs_job_card_quote_lines').insert(fresh.map(fields)))
+    for (const l of lines.filter((x) => x.id)) {
+      vsCheck(await supabase.from('vs_job_card_quote_lines').update(fields(l)).eq('id', l.id))
+    }
+  },
+
+  async deleteQuoteLine(id) {
+    vsCheck(await supabase.from('vs_job_card_quote_lines').delete().eq('id', id))
+  },
+
+  async issueQuotation(jobCardId, expectedDeliveryAt, notes) {
+    vsCheck(await supabase.rpc('vs_issue_quotation', { p_job_card: jobCardId, p_expected_delivery_at: expectedDeliveryAt, p_notes: notes }))
+  },
+
+  async decideProblem(problemId, decision, via, note) {
+    vsCheck(await supabase.rpc('vs_decide_problem', { p_problem: problemId, p_decision: decision, p_via: via, p_note: note }))
+  },
+
+  async confirmQuotation(jobCardId, firmDeliveryAt) {
+    vsCheck(await supabase.rpc('vs_confirm_quotation', { p_job_card: jobCardId, p_firm_delivery_at: firmDeliveryAt }))
   },
 
   async listChecklistItems(includeInactive = false) {
@@ -3023,7 +3071,7 @@ export const vehicleService = {
   async listDelivered({ from, to, serviceTypeId } = {}) {
     let query = supabase
       .from('vs_job_cards')
-      .select('id, job_card_no, service_type_id, branch_id, status, customer_name, received_at, expected_delivery_at, revised_delivery_at, delivered_at')
+      .select('id, job_card_no, service_type_id, branch_id, status, customer_name, received_at, expected_delivery_at, firm_delivery_at, revised_delivery_at, delivered_at')
       .not('delivered_at', 'is', null)
       .order('delivered_at', { ascending: false })
       .limit(1000)

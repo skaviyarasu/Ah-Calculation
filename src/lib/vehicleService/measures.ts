@@ -3,11 +3,13 @@
  *   lead time = received → delivered;
  *   work      = time any stage was running (overlapping stages counted once), within the lead time;
  *   waiting   = lead time − work;
- *   on time   = delivered by the ORIGINAL promise (headline) and by the latest promise.
+ *   on time   = delivered by the FIRM promise (headline; KAN-91 — the provisional intake promise when
+ *               a card never got a firm one) and by the latest promise.
  * Clock time, and also shop working hours when the card's calendar is given (KAN-100): working lead
  * time, working waiting (working lead − work, never below 0) and time per phase.
  */
 import { workingMinutes } from './calendar.ts';
+import { baselinePromise } from './delivery.ts';
 import { PHASES } from './phase.ts';
 import type { CustomerContact, JobCard, JobCardPhase, PhaseLogEntry, ShopCalendar, StageLog } from './types.ts';
 
@@ -28,16 +30,16 @@ export interface CardMeasure {
   /** Lead time and waiting in shop working hours. */
   workingLeadMinutes: number;
   workingWaitingMinutes: number;
-  /** Minutes delivered after the original / latest promise (negative = early); null = no promise. */
+  /** Minutes delivered after the firm (baseline) / latest promise (negative = early); null = no promise. */
   vsOriginal: number | null;
   vsLatest: number | null;
   onTimeOriginal: boolean | null;
   onTimeLatest: boolean | null;
   /** The promise was revised to a later time. */
   moved: boolean;
-  /** Late against the original promise, or the promise was moved later (needs an original promise). */
+  /** Late against the firm promise, or the promise was moved later (needs a baseline promise). */
   slipped: boolean;
-  /** For a slipped card: the customer was reached before the original promise passed (KAN-99). */
+  /** For a slipped card: the customer was reached before the firm promise passed (KAN-99). */
   informedInTime: boolean | null;
   phaseMinutes: Partial<Record<JobCardPhase, number>>;
   /** Time per phase in shop working hours. */
@@ -72,8 +74,9 @@ export function cardMeasure({ card, stageLogs, phaseLog, contacts = [], calendar
   const end = ms(card.delivered_at as string);
   const leadMinutes = Math.max(0, (end - start) / 60000);
   const workMinutes = Math.min(leadMinutes, unionMinutes(stageLogs.map((l) => [ms(l.started_at), l.ended_at ? ms(l.ended_at) : end]), start, end));
-  const vsOriginal = card.expected_delivery_at ? (end - ms(card.expected_delivery_at)) / 60000 : null;
-  const latest = card.revised_delivery_at ?? card.expected_delivery_at;
+  const baseline = baselinePromise(card);
+  const vsOriginal = baseline ? (end - ms(baseline)) / 60000 : null;
+  const latest = card.revised_delivery_at ?? baseline;
   const vsLatest = latest ? (end - ms(latest)) / 60000 : null;
   const workingLeadMinutes = calendar ? workingMinutes(calendar, start, end) : leadMinutes;
   const phaseMinutes: Partial<Record<JobCardPhase, number>> = {};
@@ -84,9 +87,9 @@ export function cardMeasure({ card, stageLogs, phaseLog, contacts = [], calendar
     phaseMinutes[visit.phase] = (phaseMinutes[visit.phase] ?? 0) + minutes;
     workingPhaseMinutes[visit.phase] = (workingPhaseMinutes[visit.phase] ?? 0) + (calendar ? workingMinutes(calendar, ms(visit.entered_at), left) : minutes);
   }
-  const moved = Boolean(card.revised_delivery_at && card.expected_delivery_at && ms(card.revised_delivery_at) > ms(card.expected_delivery_at));
+  const moved = Boolean(card.revised_delivery_at && baseline && ms(card.revised_delivery_at) > ms(baseline));
   const slipped = vsOriginal !== null && (vsOriginal > 0 || moved);
-  const informedInTime = slipped ? contacts.some((c) => c.reached && ms(c.contacted_at) <= ms(card.expected_delivery_at as string)) : null;
+  const informedInTime = slipped ? contacts.some((c) => c.reached && ms(c.contacted_at) <= ms(baseline as string)) : null;
   return {
     card,
     leadMinutes,
@@ -108,15 +111,15 @@ export function cardMeasure({ card, stageLogs, phaseLog, contacts = [], calendar
 
 export interface MeasureSummary {
   delivered: number;
-  /** Cards that had an original promise (the base of the on-time and moved rates). */
+  /** Cards that had a firm (or provisional) promise: the base of the on-time and moved rates. */
   withPromise: number;
   /** 0–1; null when no card had a promise. */
   onTimeOriginal: number | null;
   onTimeLatest: number | null;
   moved: number | null;
-  /** Cards that slipped (late vs original promise, or promise moved later). */
+  /** Cards that slipped (late vs the firm promise, or promise moved later). */
   slipped: number;
-  /** Share of slipped cards where the customer was reached before the original promise; null = none slipped. */
+  /** Share of slipped cards where the customer was reached before the firm promise; null = none slipped. */
   informedInTime: number | null;
   avgLeadMinutes: number | null;
   medianLeadMinutes: number | null;

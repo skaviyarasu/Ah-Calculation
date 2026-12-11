@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
+  BranchSummary,
   CheckResult,
+  ProblemTypeSpare,
   ShopCalendar,
   ContactChannel,
   Deviation,
@@ -22,6 +24,7 @@ import type {
   VehicleServiceAccess,
   VehicleServiceApi,
 } from '../../lib/vehicleService/index.ts';
+import QuotationTab, { ApprovalPill } from './QuotationTab.tsx';
 import {
   CHECK_RESULT_LABEL,
   PHASE_HINT,
@@ -76,7 +79,7 @@ export interface JobCardDetailProps {
   onOpenUnit?: (tag: string) => void;
 }
 
-type Tab = 'details' | 'problems' | 'inspection' | 'stages' | 'time' | 'charges';
+type Tab = 'details' | 'problems' | 'inspection' | 'quotation' | 'stages' | 'time' | 'charges';
 
 const PROBLEM_STATUS: Record<Problem['status'], string> = { open: 'Open', fixed: 'Fixed', not_fixed: 'Not fixed' };
 
@@ -89,6 +92,8 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
   const [phaseLimits, setPhaseLimits] = useState<PhaseLimit[]>([]);
   const [reasons, setReasons] = useState<DeviationReason[]>([]);
   const [calendars, setCalendars] = useState<ShopCalendar[]>([]);
+  const [typeSpares, setTypeSpares] = useState<ProblemTypeSpare[]>([]);
+  const [branches, setBranches] = useState<BranchSummary[]>([]);
   /** null = the tab that fits the phase (Inspection while inspecting, else Stages). */
   const [chosenTab, setTab] = useState<Tab | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -117,6 +122,9 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
         setReasons(dr);
       })
       .catch((e) => setError(errorText(e)));
+    // Quotation extras: standard spares and branch names (for the printed header); not fatal if unavailable.
+    api.listProblemTypeSpares().then(setTypeSpares).catch(() => setTypeSpares([]));
+    api.listBranches().then(setBranches).catch(() => setBranches([]));
   }, [api, reload]);
 
   // Running stages count up.
@@ -165,7 +173,9 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
   const typeStages = stages.filter((s) => s.service_type_id === card.service_type_id);
   const typeTechnicians = technicians.filter((t) => t.service_type_ids.includes(card.service_type_id) || assigned.has(t.id));
   const typeProblemTypes = problemTypes.filter((t) => t.service_type_id === card.service_type_id);
-  const tab: Tab = chosenTab ?? (card.status === 'open' && card.phase === 'inspection' ? 'inspection' : 'stages');
+  const usesQuotation = phases.includes('quotation');
+  const tab: Tab = chosenTab ?? (card.status === 'open' && card.phase === 'inspection' ? 'inspection' : card.status === 'open' && card.phase === 'quotation' ? 'quotation' : 'stages');
+  const pendingDecisions = bundle.problems.filter((p) => p.approval === 'pending').length;
   const progress = checkProgress(bundle.checks);
   const editService = canEditService(card.status, access);
   const editCharges = canEditCharges(card.status, access);
@@ -265,6 +275,7 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
               ['details', 'Details'],
               ['problems', `Problems (${bundle.problems.length})`],
               ['inspection', `Inspection (${progress.answered}/${progress.total})`],
+              ...(usesQuotation || bundle.quotations.length ? ([['quotation', pendingDecisions && card.phase !== 'inspection' ? `Quotation (${pendingDecisions} awaiting)` : 'Quotation']] as Array<[Tab, string]>) : []),
               ['stages', 'Stages & time'],
               ['time', bundle.deviations.length ? `Plan vs actual (${bundle.deviations.length} deviation${bundle.deviations.length === 1 ? '' : 's'})` : 'Plan vs actual'],
               ['charges', 'Spares & labour'],
@@ -290,6 +301,19 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
         </>
       )}
       {tab === 'problems' && <ProblemsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} technicians={typeTechnicians} problemTypes={typeProblemTypes} />}
+      {tab === 'quotation' && (
+        <QuotationTab
+          bundle={bundle}
+          access={access}
+          busy={busy}
+          run={run}
+          api={api}
+          serviceType={serviceType}
+          problemTypes={typeProblemTypes}
+          problemTypeSpares={typeSpares}
+          branchName={branches.find((b) => b.id === card.branch_id)?.name ?? null}
+        />
+      )}
       {tab === 'inspection' && <InspectionTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} problemTypes={typeProblemTypes} />}
       {tab === 'stages' && (
         <StagesTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} stages={typeStages} technicians={typeTechnicians} now={now} lookups={lookups} />
@@ -518,8 +542,12 @@ function DeliverySection({ bundle, access, busy, run, api, now }: Omit<TabProps,
       <h3 className="genie-card-title">Delivery</h3>
       <div className="flex flex-wrap gap-8 text-sm">
         <div>
-          <p className="genie-label">Expected delivery</p>
+          <p className="genie-label">Provisional promise (intake)</p>
           <p className="text-genie-text">{formatDateTime(card.expected_delivery_at)}</p>
+        </div>
+        <div>
+          <p className="genie-label">Firm promise</p>
+          <p className="text-genie-text">{card.firm_delivery_at ? formatDateTime(card.firm_delivery_at) : <span className="text-genie-text-secondary">Set when the quotation is confirmed</span>}</p>
         </div>
         <div>
           <p className="genie-label">Revised expected delivery</p>
@@ -535,8 +563,8 @@ function DeliverySection({ bundle, access, busy, run, api, now }: Omit<TabProps,
       </div>
       {card.delivered_at && (
         <p className="text-xs text-genie-text-secondary">
-          Delivered {versus(info.vsCurrent)} the {card.revised_delivery_at ? 'revised' : 'expected'} date
-          {card.revised_delivery_at && card.expected_delivery_at ? `; ${versus(info.vsOriginal)} the original expected date` : ''}.
+          Delivered {versus(info.vsCurrent)} the {card.revised_delivery_at ? 'revised' : card.firm_delivery_at ? 'firm' : 'provisional'} date
+          {card.revised_delivery_at && info.vsOriginal !== null ? `; ${versus(info.vsOriginal)} the ${card.firm_delivery_at ? 'firm' : 'provisional'} promise` : ''}.
         </p>
       )}
       {!card.delivered_at && card.status === 'open' && canManage && (
@@ -785,6 +813,11 @@ function ProblemRow({
       <div className="flex flex-wrap items-end gap-4">
         <span className="pb-2 text-sm font-medium text-genie-text">
           {index + 1}.{problem.source === 'inspection' && <span className="ml-2 genie-pill border-genie-warning-border bg-[#fff6e5] text-genie-warning-fg">Found in inspection</span>}
+          {problem.approval !== 'approved' && (
+            <span className="ml-2">
+              <ApprovalPill approval={problem.approval} />
+            </span>
+          )}
         </span>
         <Field label="Problem" className="min-w-[240px] flex-1">
           <input className={field} value={description} disabled={!editable} onChange={(e) => setDescription(e.target.value)} />
@@ -933,7 +966,7 @@ function StagesTab({
             <Field label="Problem (optional)" className="basis-64">
               <select className={field} value={problemId ?? ''} onChange={(e) => setProblemId(e.target.value || null)}>
                 <option value="">— Whole job card —</option>
-                {bundle.problems.map((p) => (
+                {bundle.problems.filter((p) => p.approval !== 'declined').map((p) => (
                   <option key={p.id} value={p.id}>
                     {lookups.problemName(p.id)}
                   </option>
@@ -1362,7 +1395,7 @@ function PhaseBar({ bundle, access, busy, run, api, phases }: Omit<TabProps, 'ed
               ← {PHASE_LABEL[back]}
             </button>
           )}
-          {access.canManageJobCards && next && (
+          {access.canManageJobCards && next && card.phase !== 'quotation' && (
             <button type="button" className="genie-btn-primary" disabled={busy || why !== null} title={why ?? `Move to ${PHASE_LABEL[next]}`} onClick={() => run(() => api.setPhase(card.id, next))}>
               Next: {PHASE_LABEL[next]} →
             </button>
