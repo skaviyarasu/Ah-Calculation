@@ -12,8 +12,8 @@ CREATE TABLE "inventory_cost_layers" (
   "purchase_date" timestamptz NOT NULL,
   "created_at" timestamptz NULL DEFAULT now(),
   PRIMARY KEY ("id"),
-  CONSTRAINT "inventory_cost_layers_item_id_fkey" FOREIGN KEY ("item_id") REFERENCES "inventory_items" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
-  CONSTRAINT "inventory_cost_layers_purchase_transaction_id_fkey" FOREIGN KEY ("purchase_transaction_id") REFERENCES "inventory_transactions" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "inventory_cost_layers_item_id_fkey" FOREIGN KEY ("item_id") REFERENCES "inventory_items" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
+  CONSTRAINT "inventory_cost_layers_purchase_transaction_id_fkey" FOREIGN KEY ("purchase_transaction_id") REFERENCES "inventory_transactions" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "inventory_cost_layers_quantity_check" CHECK (quantity > 0),
   CONSTRAINT "inventory_cost_layers_remaining_quantity_check" CHECK (remaining_quantity >= 0),
   CONSTRAINT "inventory_cost_layers_unit_cost_check" CHECK (unit_cost >= (0)::numeric)

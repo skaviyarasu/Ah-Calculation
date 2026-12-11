@@ -1093,6 +1093,21 @@ export const inventory = {
       .from('inventory_items')
       .delete()
       .eq('id', itemId)
+    // KAN-88: stock movements, cost layers and sales keep the item (ON DELETE RESTRICT).
+    if (error?.code === '23503') {
+      const e = new Error('This item has stock movements or sales history, so it cannot be deleted.')
+      e.code = 'ITEM_HAS_HISTORY'
+      throw e
+    }
+    if (error) throw error
+  },
+
+  // Retire an item that has history instead of deleting it (KAN-88).
+  async discontinueItem(itemId) {
+    const { error } = await supabase
+      .from('inventory_items')
+      .update({ status: 'discontinued' })
+      .eq('id', itemId)
     if (error) throw error
   },
 

@@ -367,6 +367,18 @@ const branchResolved = !branchLoading;
         await loadData(currentBranch.id);
       }
     } catch (error) {
+      if (error.code === 'ITEM_HAS_HISTORY') {
+        if (!confirm(error.message + ' Mark it discontinued instead? It stays in the history and can no longer be used as active stock.')) return;
+        try {
+          await inventory.discontinueItem(itemId);
+          if (currentBranch?.id) {
+            await loadData(currentBranch.id);
+          }
+        } catch (e) {
+          alert('Failed to mark the item discontinued: ' + e.message);
+        }
+        return;
+      }
       console.error('Error deleting item:', error);
       alert('Failed to delete item: ' + error.message);
     }

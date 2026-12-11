@@ -13,7 +13,7 @@ CREATE TABLE "bill_payments" (
   "created_by" uuid NULL,
   "created_at" timestamptz NULL DEFAULT now(),
   PRIMARY KEY ("id"),
-  CONSTRAINT "bill_payments_bill_id_fkey" FOREIGN KEY ("bill_id") REFERENCES "bills" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "bill_payments_bill_id_fkey" FOREIGN KEY ("bill_id") REFERENCES "bills" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "bill_payments_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "bill_payments_payment_amount_check" CHECK (payment_amount > (0)::numeric),
   CONSTRAINT "bill_payments_payment_method_check" CHECK (payment_method = ANY (ARRAY['cash'::text, 'bank_transfer'::text, 'cheque'::text, 'card'::text, 'online'::text, 'other'::text]))

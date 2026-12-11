@@ -22,7 +22,7 @@ CREATE TABLE "branches" (
   "created_by" uuid NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "branches_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
-  CONSTRAINT "branches_organization_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organizations" ("id") ON UPDATE NO ACTION ON DELETE CASCADE
+  CONSTRAINT "branches_organization_id_fkey" FOREIGN KEY ("organization_id") REFERENCES "organizations" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT
 );
 -- create index "branches_org_code_idx" to table: "branches"
 CREATE UNIQUE INDEX "branches_org_code_idx" ON "branches" ("organization_id", "code") WHERE (code IS NOT NULL);

@@ -13,7 +13,7 @@ CREATE TABLE "vs_customer_contacts" (
   "outcome" text NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_customer_contacts_contacted_by_fkey" FOREIGN KEY ("contacted_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
-  CONSTRAINT "vs_customer_contacts_job_card_id_fkey" FOREIGN KEY ("job_card_id") REFERENCES "vs_job_cards" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "vs_customer_contacts_job_card_id_fkey" FOREIGN KEY ("job_card_id") REFERENCES "vs_job_cards" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "vs_customer_contacts_channel_check" CHECK (channel = ANY (ARRAY['phone'::text, 'whatsapp'::text, 'sms'::text, 'email'::text, 'in_person'::text])),
   CONSTRAINT "vs_customer_contacts_note_check" CHECK (btrim(note) <> ''::text),
   CONSTRAINT "vs_customer_contacts_outcome_check" CHECK (((outcome IS NULL) OR (outcome = ANY (ARRAY['all_well'::text, 'problem'::text]))) AND ((purpose = 'follow_up'::text) OR (outcome IS NULL)) AND ((NOT ((purpose = 'follow_up'::text) AND reached)) OR (outcome IS NOT NULL))),

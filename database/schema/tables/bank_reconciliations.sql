@@ -12,7 +12,7 @@ CREATE TABLE "bank_reconciliations" (
   "created_by" uuid NULL,
   "created_at" timestamptz NULL DEFAULT now(),
   PRIMARY KEY ("id"),
-  CONSTRAINT "bank_reconciliations_bank_account_id_fkey" FOREIGN KEY ("bank_account_id") REFERENCES "bank_accounts" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "bank_reconciliations_bank_account_id_fkey" FOREIGN KEY ("bank_account_id") REFERENCES "bank_accounts" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "bank_reconciliations_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION
 );
 -- enable row-level security for "bank_reconciliations" table

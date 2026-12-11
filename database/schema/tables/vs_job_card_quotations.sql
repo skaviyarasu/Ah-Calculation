@@ -17,7 +17,7 @@ CREATE TABLE "vs_job_card_quotations" (
   "issued_by" uuid NOT NULL DEFAULT auth.uid(),
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_job_card_quotations_issued_by_fkey" FOREIGN KEY ("issued_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
-  CONSTRAINT "vs_job_card_quotations_job_card_id_fkey" FOREIGN KEY ("job_card_id") REFERENCES "vs_job_cards" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "vs_job_card_quotations_job_card_id_fkey" FOREIGN KEY ("job_card_id") REFERENCES "vs_job_cards" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "vs_job_card_quotations_version_check" CHECK (version > 0)
 );
 -- create index "vs_job_card_quotations_quote_no_key" to table: "vs_job_card_quotations"

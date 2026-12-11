@@ -24,10 +24,10 @@ CREATE TABLE "vs_job_card_deviations" (
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_job_card_deviations_subject_key" UNIQUE NULLS NOT DISTINCT ("job_card_id", "kind", "stage_id", "problem_id", "phase"),
   CONSTRAINT "vs_job_card_deviations_explained_by_fkey" FOREIGN KEY ("explained_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
-  CONSTRAINT "vs_job_card_deviations_job_card_id_fkey" FOREIGN KEY ("job_card_id") REFERENCES "vs_job_cards" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "vs_job_card_deviations_job_card_id_fkey" FOREIGN KEY ("job_card_id") REFERENCES "vs_job_cards" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "vs_job_card_deviations_problem_id_fkey" FOREIGN KEY ("problem_id") REFERENCES "vs_job_card_problems" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
   CONSTRAINT "vs_job_card_deviations_reason_id_fkey" FOREIGN KEY ("reason_id") REFERENCES "vs_deviation_reasons" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
-  CONSTRAINT "vs_job_card_deviations_stage_id_fkey" FOREIGN KEY ("stage_id") REFERENCES "vs_stages" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "vs_job_card_deviations_stage_id_fkey" FOREIGN KEY ("stage_id") REFERENCES "vs_stages" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "vs_job_card_deviations_explained_check" CHECK (((reason_id IS NULL) AND (explained_at IS NULL)) OR ((reason_id IS NOT NULL) AND (explained_at IS NOT NULL) AND (note IS NOT NULL) AND (btrim(note) <> ''::text))),
   CONSTRAINT "vs_job_card_deviations_kind_check" CHECK (((kind = 'stage'::text) AND (stage_id IS NOT NULL) AND (phase IS NULL)) OR ((kind = 'problem'::text) AND (problem_id IS NOT NULL) AND (stage_id IS NULL) AND (phase IS NULL)) OR ((kind = 'phase'::text) AND (phase IS NOT NULL) AND (stage_id IS NULL) AND (problem_id IS NULL)) OR ((kind = 'delivery'::text) AND (stage_id IS NULL) AND (problem_id IS NULL) AND (phase IS NULL)) OR ((kind = 'analysis'::text) AND (problem_id IS NOT NULL) AND (stage_id IS NULL) AND (phase IS NULL)) OR ((kind = 'quote'::text) AND (problem_id IS NOT NULL) AND (stage_id IS NULL) AND (phase IS NULL) AND (planned_amount IS NOT NULL) AND (actual_amount IS NOT NULL)))
 );

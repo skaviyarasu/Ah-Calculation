@@ -10,7 +10,7 @@ CREATE TABLE "vs_job_card_delivery_revisions" (
   "revised_by" uuid NOT NULL DEFAULT auth.uid(),
   "revised_at" timestamptz NOT NULL DEFAULT timezone('utc'::text, now()),
   PRIMARY KEY ("id"),
-  CONSTRAINT "vs_job_card_delivery_revisions_job_card_id_fkey" FOREIGN KEY ("job_card_id") REFERENCES "vs_job_cards" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "vs_job_card_delivery_revisions_job_card_id_fkey" FOREIGN KEY ("job_card_id") REFERENCES "vs_job_cards" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "vs_job_card_delivery_revisions_revised_by_fkey" FOREIGN KEY ("revised_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION
 );
 -- create index "vs_job_card_delivery_revisions_card_idx" to table: "vs_job_card_delivery_revisions"

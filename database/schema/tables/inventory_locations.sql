@@ -13,7 +13,7 @@ CREATE TABLE "inventory_locations" (
   "updated_at" timestamptz NOT NULL DEFAULT timezone('utc'::text, now()),
   PRIMARY KEY ("id"),
   CONSTRAINT "inventory_locations_branch_id_code_key" UNIQUE ("branch_id", "code"),
-  CONSTRAINT "inventory_locations_branch_id_fkey" FOREIGN KEY ("branch_id") REFERENCES "branches" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "inventory_locations_branch_id_fkey" FOREIGN KEY ("branch_id") REFERENCES "branches" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "inventory_locations_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION
 );
 -- create index "inventory_locations_branch_idx" to table: "inventory_locations"

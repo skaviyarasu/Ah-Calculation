@@ -12,8 +12,8 @@ CREATE TABLE "inventory_stock_levels" (
   "updated_at" timestamptz NOT NULL DEFAULT timezone('utc'::text, now()),
   PRIMARY KEY ("id"),
   CONSTRAINT "inventory_stock_levels_item_id_location_id_key" UNIQUE ("item_id", "location_id"),
-  CONSTRAINT "inventory_stock_levels_item_id_fkey" FOREIGN KEY ("item_id") REFERENCES "inventory_items" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
-  CONSTRAINT "inventory_stock_levels_location_id_fkey" FOREIGN KEY ("location_id") REFERENCES "inventory_locations" ("id") ON UPDATE NO ACTION ON DELETE CASCADE
+  CONSTRAINT "inventory_stock_levels_item_id_fkey" FOREIGN KEY ("item_id") REFERENCES "inventory_items" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
+  CONSTRAINT "inventory_stock_levels_location_id_fkey" FOREIGN KEY ("location_id") REFERENCES "inventory_locations" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT
 );
 -- create index "inventory_stock_levels_item_idx" to table: "inventory_stock_levels"
 CREATE INDEX "inventory_stock_levels_item_idx" ON "inventory_stock_levels" ("item_id");

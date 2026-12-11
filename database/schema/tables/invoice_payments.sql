@@ -14,7 +14,7 @@ CREATE TABLE "invoice_payments" (
   "created_at" timestamptz NULL DEFAULT now(),
   PRIMARY KEY ("id"),
   CONSTRAINT "invoice_payments_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
-  CONSTRAINT "invoice_payments_invoice_id_fkey" FOREIGN KEY ("invoice_id") REFERENCES "invoices" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "invoice_payments_invoice_id_fkey" FOREIGN KEY ("invoice_id") REFERENCES "invoices" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "invoice_payments_payment_amount_check" CHECK (payment_amount > (0)::numeric),
   CONSTRAINT "invoice_payments_payment_method_check" CHECK (payment_method = ANY (ARRAY['cash'::text, 'bank_transfer'::text, 'cheque'::text, 'card'::text, 'online'::text, 'other'::text]))
 );
