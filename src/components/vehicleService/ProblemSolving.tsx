@@ -33,7 +33,7 @@ export interface ProblemSolvingProps {
 
 const STATUS_TONE: Record<KaizenStatus, string> = {
   analysing: 'border-genie-info-border bg-genie-info-bg text-genie-info-fg',
-  acting: 'border-genie-warning-border bg-[#fff6e5] text-genie-warning-fg',
+  acting: 'border-genie-warning-border bg-genie-warning-bg text-genie-warning-fg',
   checking: 'border-genie-info-border bg-genie-info-bg text-genie-info-fg',
   closed: 'border-genie-success-border bg-genie-success-bg text-genie-success-fg',
 };

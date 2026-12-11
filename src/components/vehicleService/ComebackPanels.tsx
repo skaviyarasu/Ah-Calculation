@@ -29,7 +29,7 @@ export function ComebackPanel({
   const earlier = source ? `${source.description} on ${source.job_card_no}${source.delivered_at ? `, delivered ${formatDateTime(source.delivered_at)}` : ''}` : 'an earlier job card';
   const tone =
     state === 'suggested'
-      ? 'border-genie-warning-border bg-[#fff6e5] text-genie-warning-fg'
+      ? 'border-genie-warning-border bg-genie-warning-bg text-genie-warning-fg'
       : state === 'confirmed'
         ? 'border-[rgba(211,47,47,0.4)] bg-[#fdecec] text-genie-danger-fg'
         : 'border-genie-border bg-genie-muted text-genie-text-secondary';

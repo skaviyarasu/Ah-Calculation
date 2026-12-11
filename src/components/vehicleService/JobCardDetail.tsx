@@ -262,7 +262,7 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
           </div>
         </div>
         {card.unit && needsSticker(card.unit) && (
-          <div className="flex flex-wrap items-center gap-3 rounded-genie-md border border-genie-warning-border bg-[#fff6e5] px-4 py-3">
+          <div className="flex flex-wrap items-center gap-3 rounded-genie-md border border-genie-warning-border bg-genie-warning-bg px-4 py-3">
             <span className="text-sm text-genie-warning-fg">
               Sticker for unit <strong>{card.unit.tag_no}</strong> is not printed yet. Print it and paste it on the unit.
             </span>
@@ -272,7 +272,7 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
         {card.status === 'open' && <PhaseBar bundle={bundle} access={access} busy={busy} run={run} api={api} phases={phases} />}
         {card.status === 'open' && access.canManageJobCards && completeWhy && <p className="text-xs text-genie-text-secondary">To complete: {completeWhy}</p>}
         {unexplained > 0 && (
-          <div className="flex flex-wrap items-center gap-3 rounded-genie-md border border-genie-warning-border bg-[#fff6e5] px-4 py-3">
+          <div className="flex flex-wrap items-center gap-3 rounded-genie-md border border-genie-warning-border bg-genie-warning-bg px-4 py-3">
             <span className="text-sm text-genie-warning-fg">
               {unexplained === 1 ? 'This job card went past its plan once.' : `This job card went past its plan ${unexplained} times.`} Give a reason for each
               {card.status === 'completed' ? ' before it can be closed.' : '.'}
@@ -466,7 +466,7 @@ function UnitBlock({ unit, api, run, canEdit, onOpen, jobCardId }: { unit: Unit;
   }, [api, unit.id]);
   const sticker = needsSticker(unit);
   return (
-    <section className={`genie-card ${sticker ? 'border-genie-warning-border bg-[#fff6e5]' : ''}`}>
+    <section className={`genie-card ${sticker ? 'border-genie-warning-border bg-genie-warning-bg' : ''}`}>
       <div className="flex flex-wrap items-center gap-3">
         <h3 className="genie-card-title">Unit {unit.tag_no}</h3>
         <span className="text-sm text-genie-text-secondary">
@@ -872,7 +872,7 @@ function ProblemRow({
     <div className="rounded-genie-md border border-genie-border p-4">
       <div className="flex flex-wrap items-end gap-4">
         <span className="pb-2 text-sm font-medium text-genie-text">
-          {index + 1}.{problem.source === 'inspection' && <span className="ml-2 genie-pill border-genie-warning-border bg-[#fff6e5] text-genie-warning-fg">Found in inspection</span>}
+          {index + 1}.{problem.source === 'inspection' && <span className="ml-2 genie-pill border-genie-warning-border bg-genie-warning-bg text-genie-warning-fg">Found in inspection</span>}
           {problem.approval !== 'approved' && (
             <span className="ml-2">
               <ApprovalPill approval={problem.approval} />
@@ -1582,7 +1582,7 @@ function AnalysisPanel({
               onBlur={saveBudget}
             />
           </Field>
-          <span className={`genie-pill pb-0 ${state === 'done' ? 'border-genie-success-border bg-genie-success-bg text-genie-success-fg' : state === 'running' ? 'border-genie-info-border bg-genie-info-bg text-genie-info-fg' : 'border-genie-warning-border bg-[#fff6e5] text-genie-warning-fg'}`}>
+          <span className={`genie-pill pb-0 ${state === 'done' ? 'border-genie-success-border bg-genie-success-bg text-genie-success-fg' : state === 'running' ? 'border-genie-info-border bg-genie-info-bg text-genie-info-fg' : 'border-genie-warning-border bg-genie-warning-bg text-genie-warning-fg'}`}>
             {ANALYSIS_LABEL[state]}
           </span>
           {state === 'to_start' && editable && (
@@ -2038,7 +2038,7 @@ function DeviationItem({
   const invalid = !reasonId ? 'Pick a reason.' : !note.trim() ? 'Add a note.' : null;
 
   return (
-    <div className={`rounded-genie-md border p-3 ${d.reason_id === null ? 'border-genie-warning-border bg-[#fff6e5]' : 'border-genie-border'}`}>
+    <div className={`rounded-genie-md border p-3 ${d.reason_id === null ? 'border-genie-warning-border bg-genie-warning-bg' : 'border-genie-border'}`}>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
         <span className="genie-pill border-genie-border text-genie-text-secondary">{DEVIATION_KIND_LABEL[d.kind]}</span>
         <span className="font-medium text-genie-text">
@@ -2338,7 +2338,7 @@ function CustomerContactPanel({
   return (
     <div className="flex flex-col gap-2">
       {prompt && (
-        <div className="flex flex-col gap-2 rounded-genie-md border border-genie-warning-border bg-[#fff6e5] px-4 py-3">
+        <div className="flex flex-col gap-2 rounded-genie-md border border-genie-warning-border bg-genie-warning-bg px-4 py-3">
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-sm text-genie-warning-fg">
               📞 <strong>Tell the customer</strong>: {CONTACT_TRIGGER_TEXT[prompt.trigger.kind]}

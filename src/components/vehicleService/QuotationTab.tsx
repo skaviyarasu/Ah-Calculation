@@ -50,7 +50,7 @@ export interface QuotationTabProps {
 }
 
 export const APPROVAL_TONE: Record<ProblemApproval, string> = {
-  pending: 'border-genie-warning-border bg-[#fff6e5] text-genie-warning-fg',
+  pending: 'border-genie-warning-border bg-genie-warning-bg text-genie-warning-fg',
   approved: 'border-genie-success-border bg-genie-success-bg text-genie-success-fg',
   declined: 'border-genie-border bg-genie-muted text-genie-text-secondary',
 };
@@ -409,7 +409,7 @@ function IssueSection({
     <section className="genie-card">
       <h3 className="genie-card-title">{latest ? 'Issue a new version' : 'Issue the quotation'}</h3>
       {latest && changed && (
-        <p className="rounded-genie-md border border-genie-warning-border bg-[#fff6e5] px-3 py-2 text-sm text-genie-warning-fg">
+        <p className="rounded-genie-md border border-genie-warning-border bg-genie-warning-bg px-3 py-2 text-sm text-genie-warning-fg">
           The lines or problems changed since {latest.quote_no}. Issue a new version before the customer decides.
         </p>
       )}

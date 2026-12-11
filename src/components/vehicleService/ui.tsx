@@ -6,7 +6,7 @@ export const field = 'genie-field';
 
 const STATUS_CLASS: Record<JobCardStatus, string> = {
   open: 'border-genie-info-border bg-genie-info-bg text-genie-info-fg',
-  completed: 'border-genie-warning-border bg-[#fff6e5] text-genie-warning-fg',
+  completed: 'border-genie-warning-border bg-genie-warning-bg text-genie-warning-fg',
   closed: 'border-genie-success-border bg-genie-success-bg text-genie-success-fg',
 };
 

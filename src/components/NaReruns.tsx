@@ -132,7 +132,7 @@ export default function NaReruns({ api, published, recordRun }: { api: NaRerunsA
       <div className="flex flex-wrap items-center gap-3">
         <h3 className="genie-card-title">Runs with NA cells to refresh</h3>
         {runs && runs.length > 0 && (
-          <span className="genie-pill border-genie-warning-border bg-[#fff6e5] text-genie-warning-fg">{runs.length} to rerun</span>
+          <span className="genie-pill border-genie-warning-border bg-genie-warning-bg text-genie-warning-fg">{runs.length} to rerun</span>
         )}
       </div>
       <p className="text-xs leading-[1.4] text-genie-text-secondary">
