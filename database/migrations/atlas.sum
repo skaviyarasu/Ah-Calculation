@@ -1,4 +1,4 @@
-h1:WJfgkV03C8qRssnM8tduRiSufHWecOUm4Q+/lzzxdao=
+h1:jtabLiYFi1I/2JDlusClRmWSCrjL+189l831Tk65aAo=
 20261207113121_baseline.sql h1:4MPvfJVF34sxPbj3B5957a5EBvwDEpdtRRNfJRJCMS4=
 20261209082929_function_privileges.sql h1:t8c5i3m83bm+o3wn6BkXYhjtXIDoHkA8pLrNyyLjMF8=
 20261209092601_vehicle_service.sql h1:fKc/qzeBJIRWBGAk35bL1tE+qkIu2R8Wr6MXP7Mn3R0=
@@ -19,3 +19,4 @@ h1:WJfgkV03C8qRssnM8tduRiSufHWecOUm4Q+/lzzxdao=
 20261211180000_quality_check_handover.sql h1:XKKbVizF+IKyuqJTfK8jUJP0Idj2zLaGAXWHPqLrfBk=
 20261211200000_comebacks_follow_up.sql h1:kSV5qNvtE5vonmlxGHw20u4jq2Zvw4MQmnlVkeXwSkk=
 20261211220000_technician_scheduling.sql h1:Hxut5XKBSWRH+Gi9f+NRLfhANNZ52EOAR2XcMjuUjHI=
+20261211220001_restrict_history_deletes.sql h1:wD0FbWbwuTEdXooP5pObnSoWYR0PD20FdrR/y0fEfuA=

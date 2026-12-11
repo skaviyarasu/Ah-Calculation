@@ -18,7 +18,7 @@ CREATE TABLE "vs_andon_calls" (
   "resolution" text NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_andon_calls_acknowledged_by_fkey" FOREIGN KEY ("acknowledged_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
-  CONSTRAINT "vs_andon_calls_job_card_id_fkey" FOREIGN KEY ("job_card_id") REFERENCES "vs_job_cards" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "vs_andon_calls_job_card_id_fkey" FOREIGN KEY ("job_card_id") REFERENCES "vs_job_cards" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "vs_andon_calls_problem_id_fkey" FOREIGN KEY ("problem_id") REFERENCES "vs_job_card_problems" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "vs_andon_calls_raised_by_fkey" FOREIGN KEY ("raised_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "vs_andon_calls_reason_id_fkey" FOREIGN KEY ("reason_id") REFERENCES "vs_deviation_reasons" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,

@@ -10,7 +10,7 @@ CREATE TABLE "vs_job_card_phase_log" (
   "entered_by" uuid NULL DEFAULT auth.uid(),
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_job_card_phase_log_entered_by_fkey" FOREIGN KEY ("entered_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
-  CONSTRAINT "vs_job_card_phase_log_job_card_id_fkey" FOREIGN KEY ("job_card_id") REFERENCES "vs_job_cards" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "vs_job_card_phase_log_job_card_id_fkey" FOREIGN KEY ("job_card_id") REFERENCES "vs_job_cards" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "vs_job_card_phase_log_left_after_entered" CHECK ((left_at IS NULL) OR (left_at >= entered_at)),
   CONSTRAINT "vs_job_card_phase_log_phase_check" CHECK (phase = ANY (ARRAY['inspection'::text, 'quotation'::text, 'planning'::text, 'scheduled'::text, 'in_service'::text]))
 );

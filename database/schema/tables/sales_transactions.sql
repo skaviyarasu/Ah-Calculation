@@ -25,7 +25,7 @@ END) STORED,
   "updated_at" timestamptz NULL DEFAULT now(),
   PRIMARY KEY ("id"),
   CONSTRAINT "sales_transactions_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
-  CONSTRAINT "sales_transactions_item_id_fkey" FOREIGN KEY ("item_id") REFERENCES "inventory_items" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "sales_transactions_item_id_fkey" FOREIGN KEY ("item_id") REFERENCES "inventory_items" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "sales_transactions_quantity_check" CHECK (quantity > 0),
   CONSTRAINT "sales_transactions_unit_cost_check" CHECK (unit_cost >= (0)::numeric),
   CONSTRAINT "sales_transactions_unit_selling_price_check" CHECK (unit_selling_price >= (0)::numeric)

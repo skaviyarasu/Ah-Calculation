@@ -12,7 +12,7 @@ CREATE TABLE "vs_job_card_waits" (
   "created_by" uuid NULL DEFAULT auth.uid(),
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_job_card_waits_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
-  CONSTRAINT "vs_job_card_waits_job_card_id_fkey" FOREIGN KEY ("job_card_id") REFERENCES "vs_job_cards" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "vs_job_card_waits_job_card_id_fkey" FOREIGN KEY ("job_card_id") REFERENCES "vs_job_cards" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "vs_job_card_waits_reason_id_fkey" FOREIGN KEY ("reason_id") REFERENCES "vs_waiting_reasons" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "vs_job_card_waits_ended_check" CHECK ((ended_at IS NULL) OR (ended_at >= started_at))
 );

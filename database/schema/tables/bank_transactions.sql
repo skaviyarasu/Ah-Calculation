@@ -22,7 +22,7 @@ CREATE TABLE "bank_transactions" (
   "created_by" uuid NULL,
   "created_at" timestamptz NULL DEFAULT now(),
   PRIMARY KEY ("id"),
-  CONSTRAINT "bank_transactions_bank_account_id_fkey" FOREIGN KEY ("bank_account_id") REFERENCES "bank_accounts" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
+  CONSTRAINT "bank_transactions_bank_account_id_fkey" FOREIGN KEY ("bank_account_id") REFERENCES "bank_accounts" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "bank_transactions_bill_payment_id_fkey" FOREIGN KEY ("bill_payment_id") REFERENCES "bill_payments" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "bank_transactions_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "bank_transactions_invoice_payment_id_fkey" FOREIGN KEY ("invoice_payment_id") REFERENCES "invoice_payments" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
