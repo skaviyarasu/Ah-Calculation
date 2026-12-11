@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import type { DeliveredCard, ServiceType, ShopCalendar, VehicleServiceApi, WaitingReason } from '../../lib/vehicleService/index.ts';
-import { PHASES, PHASE_LABEL, calendarFor, cardMeasure, formatMinutes, formatShare, measuresByWeek, summarizeMeasures, waitingByReason } from '../../lib/vehicleService/index.ts';
+import type { DeliveredCard, ProblemType, ServiceType, ShopCalendar, Technician, VehicleServiceApi, WaitingReason } from '../../lib/vehicleService/index.ts';
+import { PHASES, PHASE_LABEL, calendarFor, cardMeasure, formatMinutes, formatShare, measuresByWeek, summarizeMeasures, waitingByReason, firstTimeRight, ftrByProblem } from '../../lib/vehicleService/index.ts';
 import { ErrorBox, Field, errorText, field, formatDateTime } from './ui.tsx';
 
 export interface CustomerMeasuresProps {
@@ -29,11 +29,15 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [waitingReasons, setWaitingReasons] = useState<WaitingReason[]>([]);
+  const [technicians, setTechnicians] = useState<Technician[]>([]);
+  const [problemTypes, setProblemTypes] = useState<ProblemType[]>([]);
 
   useEffect(() => {
     api.listServiceTypes(true).then(setServiceTypes).catch((e) => setError(errorText(e)));
     api.listShopCalendars().then(setCalendars).catch((e) => setError(errorText(e)));
     api.listWaitingReasons(true).then(setWaitingReasons).catch(() => setWaitingReasons([]));
+    api.listTechnicians(true).then(setTechnicians).catch(() => setTechnicians([]));
+    api.listProblemTypes(true).then(setProblemTypes).catch(() => setProblemTypes([]));
   }, [api]);
 
   const load = useCallback(async () => {
@@ -57,6 +61,17 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
   const measures = useMemo(() => rows.map((r) => cardMeasure({ ...r, calendar: calendarFor(calendars, r.card.branch_id) })), [rows, calendars]);
   const summary = useMemo(() => summarizeMeasures(measures), [measures]);
   const weeks = useMemo(() => measuresByWeek(measures), [measures]);
+  const ftr = useMemo(() => {
+    const firsts = rows.map((r) => firstTimeRight(r.qualityChecks ?? [])).filter((x): x is boolean => x !== null);
+    const checks = rows.flatMap((r) => r.qualityChecks ?? []);
+    const problems = rows.flatMap((r) => r.problems ?? []);
+    return {
+      checked: firsts.length,
+      right: firsts.filter(Boolean).length,
+      byTechnician: ftrByProblem(checks, problems, 'technician_id'),
+      byType: ftrByProblem(checks, problems, 'problem_type_id'),
+    };
+  }, [rows]);
   const waitRows = useMemo(() => waitingByReason(rows.flatMap((r) => r.waits ?? []), waitingReasons), [rows, waitingReasons]);
   const typeName = (id: string) => serviceTypes.find((t) => t.id === id)?.name ?? '—';
   const working = basis === 'working';
@@ -165,6 +180,48 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
               ))}
             </ul>
             <p className="text-xs text-genie-text-secondary">From the phase history (recorded since time tracking started). Phases a card skipped count as zero.</p>
+          </section>
+
+          <section className="genie-card">
+            <h4 className="font-semibold text-genie-text">First time right</h4>
+            {ftr.checked === 0 ? (
+              <p className="text-sm text-genie-text-secondary">None of these job cards had a final quality check (started with KAN-101).</p>
+            ) : (
+              <>
+                <p className="text-sm text-genie-text">
+                  <span className="text-2xl font-semibold tabular-nums">{formatShare(ftr.right / ftr.checked)}</span> of {ftr.checked} checked job card{ftr.checked === 1 ? '' : 's'}{' '}
+                  passed their first quality check.
+                </p>
+                <div className="grid gap-4 md:grid-cols-2">
+                  {(
+                    [
+                      ['By technician (assigned)', ftr.byTechnician, (id: string) => technicians.find((t) => t.id === id)?.name ?? 'Not assigned'],
+                      ['By problem type', ftr.byType, (id: string) => problemTypes.find((t) => t.id === id)?.name ?? 'No type'],
+                    ] as const
+                  ).map(([title, list, label]) => (
+                    <table key={title} className="w-full text-left text-sm">
+                      <thead>
+                        <tr className="text-genie-text-secondary">
+                          <th className="py-1 pr-4 font-medium">{title}</th>
+                          <th className="py-1 pr-4 text-right font-medium">Problems</th>
+                          <th className="py-1 pr-4 text-right font-medium">Right first time</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {list.map((r) => (
+                          <tr key={r.key} className="border-t border-genie-border">
+                            <td className="py-1 pr-4">{label(r.key)}</td>
+                            <td className="py-1 pr-4 text-right tabular-nums">{r.checked}</td>
+                            <td className="py-1 pr-4 text-right tabular-nums">{formatShare(r.right / r.checked)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  ))}
+                </div>
+              </>
+            )}
+            <p className="text-xs text-genie-text-secondary">A job card is right first time when its first final quality check passed; a problem, when the first check that covered it passed it.</p>
           </section>
 
           <section className="genie-card">

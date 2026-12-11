@@ -1,4 +1,5 @@
 -- atlas:import vehicle_service_can.sql
+-- atlas:import ../tables/vs_job_card_handovers.sql
 -- atlas:import ../tables/vs_job_cards.sql
 
 -- create "vs_record_job_card_delivery" function
@@ -17,6 +18,11 @@ BEGIN
   END IF;
   IF p_delivered_at IS NOT NULL AND p_delivered_at > timezone('utc', now()) + INTERVAL '5 minutes' THEN
     RAISE EXCEPTION 'The delivery cannot be in the future';
+  END IF;
+  -- KAN-101: the handover is recorded first.
+  IF p_delivered_at IS NOT NULL AND card.delivered_at IS NULL
+     AND NOT EXISTS (SELECT 1 FROM vs_job_card_handovers WHERE job_card_id = card.id) THEN
+    RAISE EXCEPTION 'Record the handover (work explained, old parts shown, advice given) first';
   END IF;
 
   PERFORM set_config('vehicle_service.status_change', 'on', TRUE);

@@ -2451,7 +2451,7 @@ export const vehicleService = {
   },
 
   async getJobCard(id) {
-    const [card, revisions, problems, checks, stageLogs, spares, labour, phaseLog, deviations, andonCalls, contacts, quoteLines, quotations, waits] = await Promise.all([
+    const [card, revisions, problems, checks, stageLogs, spares, labour, phaseLog, deviations, andonCalls, contacts, quoteLines, quotations, waits, qualityChecks, handover] = await Promise.all([
       supabase.from('vs_job_cards').select(VS_CARD_SELECT).eq('id', id).single(),
       supabase.from('vs_job_card_delivery_revisions').select('*').eq('job_card_id', id).order('revised_at'),
       supabase.from('vs_job_card_problems').select('*').eq('job_card_id', id).order('sort_order').order('created_at'),
@@ -2465,9 +2465,11 @@ export const vehicleService = {
       supabase.from('vs_customer_contacts').select('*').eq('job_card_id', id).order('contacted_at'),
       supabase.from('vs_job_card_quote_lines').select('*').eq('job_card_id', id).order('sort_order').order('created_at'),
       supabase.from('vs_job_card_quotations').select('*').eq('job_card_id', id).order('version'),
-      supabase.from('vs_job_card_waits').select('*').eq('job_card_id', id).order('started_at')
+      supabase.from('vs_job_card_waits').select('*').eq('job_card_id', id).order('started_at'),
+      supabase.from('vs_job_card_quality_checks').select('*, items:vs_job_card_quality_check_items(*)').eq('job_card_id', id).order('checked_at'),
+      supabase.from('vs_job_card_handovers').select('*').eq('job_card_id', id).maybeSingle()
     ])
-    for (const r of [card, revisions, problems, checks, stageLogs, spares, labour, phaseLog, deviations, andonCalls, contacts, quoteLines, quotations, waits]) vsCheck(r)
+    for (const r of [card, revisions, problems, checks, stageLogs, spares, labour, phaseLog, deviations, andonCalls, contacts, quoteLines, quotations, waits, qualityChecks, handover]) vsCheck(r)
     return {
       card: card.data,
       revisions: revisions.data || [],
@@ -2482,8 +2484,26 @@ export const vehicleService = {
       contacts: contacts.data || [],
       quoteLines: quoteLines.data || [],
       quotations: quotations.data || [],
-      waits: waits.data || []
+      waits: waits.data || [],
+      qualityChecks: qualityChecks.data || [],
+      handover: handover.data ?? null
     }
+  },
+
+  async recordQualityCheck(jobCardId, checkerId, items, note) {
+    const { data, error } = await supabase.rpc('vs_record_quality_check', { p_job_card: jobCardId, p_checker: checkerId, p_items: items, p_note: note })
+    if (error) throw error
+    return data
+  },
+
+  async recordHandover(jobCardId, h) {
+    vsCheck(await supabase.rpc('vs_record_handover', {
+      p_job_card: jobCardId,
+      p_work_explained: h.work_explained,
+      p_old_parts_shown: h.old_parts_shown,
+      p_advice_given: h.advice_given,
+      p_note: h.note
+    }))
   },
 
   async createJobCard(input) {
@@ -3132,14 +3152,22 @@ export const vehicleService = {
     const phases = []
     const contacts = []
     const waits = []
+    const qcs = []
+    const probs = []
     for (let i = 0; i < ids.length; i += 150) {
       const chunk = ids.slice(i, i + 150)
-      const [l, p, c, w] = await Promise.all([
+      const [l, p, c, w, q, pr] = await Promise.all([
         supabase.from('vs_job_card_stage_logs').select('job_card_id, started_at, ended_at').in('job_card_id', chunk),
         supabase.from('vs_job_card_phase_log').select('job_card_id, phase, entered_at, left_at').in('job_card_id', chunk),
         supabase.from('vs_customer_contacts').select('job_card_id, contacted_at, reached').in('job_card_id', chunk),
-        supabase.from('vs_job_card_waits').select('*').in('job_card_id', chunk)
+        supabase.from('vs_job_card_waits').select('*').in('job_card_id', chunk),
+        supabase.from('vs_job_card_quality_checks').select('*, items:vs_job_card_quality_check_items(*)').in('job_card_id', chunk),
+        supabase.from('vs_job_card_problems').select('id, job_card_id, technician_id, problem_type_id').in('job_card_id', chunk)
       ])
+      vsCheck(q)
+      vsCheck(pr)
+      qcs.push(...(q.data || []))
+      probs.push(...(pr.data || []))
       vsCheck(w)
       waits.push(...(w.data || []))
       vsCheck(l)
@@ -3154,7 +3182,9 @@ export const vehicleService = {
       stageLogs: logs.filter((l) => l.job_card_id === card.id),
       phaseLog: phases.filter((p) => p.job_card_id === card.id),
       contacts: contacts.filter((c) => c.job_card_id === card.id),
-      waits: waits.filter((w) => w.job_card_id === card.id)
+      waits: waits.filter((w) => w.job_card_id === card.id),
+      qualityChecks: qcs.filter((q) => q.job_card_id === card.id),
+      problems: probs.filter((p) => p.job_card_id === card.id)
     }))
   },
 
