@@ -24,7 +24,7 @@ import { deviationFigures,
   kaizenStatus,
   localDate,
 } from '../../lib/vehicleService/index.ts';
-import { ErrorBox, Field, LinkButton, errorText, field, formatDateTime } from './ui.tsx';
+import { ConfirmButton, ErrorBox, Field, LinkButton, errorText, field, formatDateTime } from './ui.tsx';
 
 export interface ProblemSolvingProps {
   api: VehicleServiceApi;
@@ -277,9 +277,11 @@ function KaizenRecord({ api, id, editable, serviceTypes, onBack }: { api: Vehicl
           </h3>
           <span className={`genie-pill ${STATUS_TONE[status]}`}>{KAIZEN_STATUS_LABEL[status]}</span>
           {editable && !open && (
-            <button type="button" className="genie-btn-secondary ml-auto" disabled={busy} onClick={() => window.confirm('Reopen this record?') && run(() => api.setKaizenClosed(id, false))}>
-              Reopen
-            </button>
+            <span className="ml-auto">
+              <ConfirmButton disabled={busy} question="Reopen this record?" confirmLabel="Reopen" onConfirm={() => run(() => api.setKaizenClosed(id, false))}>
+                Reopen
+              </ConfirmButton>
+            </span>
           )}
         </div>
         {!open && (
@@ -438,9 +440,9 @@ function Countermeasures({
                               </LinkButton>
                             )}
                             {!c.done_at && (
-                              <LinkButton danger onClick={() => window.confirm('Delete this countermeasure?') && run(() => api.deleteCountermeasure(c.id))}>
+                              <ConfirmButton link danger question="Delete this countermeasure?" confirmLabel="Delete" onConfirm={() => run(() => api.deleteCountermeasure(c.id))}>
                                 Delete
-                              </LinkButton>
+                              </ConfirmButton>
                             )}
                           </div>
                         )}

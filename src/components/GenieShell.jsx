@@ -124,7 +124,7 @@ export function GenieTopBar({ breadcrumb, title, onMenu, children }) {
           type="button"
           onClick={onMenu}
           aria-label="Open navigation"
-          className="-ml-2 flex h-10 w-10 items-center justify-center rounded-genie-md text-genie-text hover:bg-genie-muted lg:hidden"
+          className="-ml-2 flex h-12 w-12 items-center justify-center rounded-genie-md text-genie-text hover:bg-genie-muted lg:hidden"
         >
           <span className="text-xl leading-none" aria-hidden="true">
             ☰
@@ -183,7 +183,10 @@ export default function GenieShell({ groups, currentView, onSelect, user, onSign
         <GenieTopBar breadcrumb={group ? `${group.breadcrumb} / ${item?.label ?? ""}` : ""} title={item?.label ?? ""} onMenu={openDrawer}>
           {topBarRight}
         </GenieTopBar>
-        <main className="flex-1 p-4 md:p-8">{children}</main>
+        <main className="flex-1 p-4 md:p-8">
+          {/* NFR-APP-008: content up to 1440 px wide, centred on larger screens */}
+          <div className="mx-auto w-full max-w-[1440px]">{children}</div>
+        </main>
       </div>
     </div>
   );

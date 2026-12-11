@@ -16,6 +16,7 @@ import PriorityBoard from "./components/vehicleService/PriorityBoard";
 import FollowUps from "./components/vehicleService/FollowUps";
 import TechnicianDay from "./components/vehicleService/TechnicianDay";
 import MyWork from "./components/vehicleService/MyWork";
+import { KindNotice, KindNoticeButton } from "./components/vehicleService/ui.tsx";
 import ProblemSolving from "./components/vehicleService/ProblemSolving";
 import CustomerMeasures from "./components/vehicleService/CustomerMeasures";
 import { useRole } from "./hooks/useRole";
@@ -214,12 +215,14 @@ function MainApp() {
     place: currentBranch ? currentBranch.name : "",
   };
 
+  // In-page notices instead of browser pop-ups (NFR-APP-009 rules 9 and 11, KAN-107).
+  const [shellNotice, setShellNotice] = useState(null);
   const handleSignOut = async () => {
     try {
       await auth.signOut(); // the login wrapper reacts to the auth change
     } catch (error) {
       console.error("Logout error:", error);
-      alert("Logout failed. Please try again.");
+      setShellNotice({ title: "Could not sign out", next: "Next: check the network, then tap Sign out again." });
     }
   };
 
@@ -284,7 +287,7 @@ function MainApp() {
                 type="button"
                 className="genie-btn-secondary whitespace-nowrap"
                 title="Install Ah-Calculation on this device as an app"
-                onClick={() => (needsIosHelp ? alert(IOS_INSTALL_HELP) : install())}
+                onClick={() => (needsIosHelp ? setShellNotice({ title: "Install on iPhone or iPad", next: IOS_INSTALL_HELP }) : install())}
               >
                 Install app
               </button>
@@ -309,6 +312,11 @@ function MainApp() {
           </div>
         }
       >
+        {shellNotice && (
+          <div className="mb-4">
+            <KindNotice title={shellNotice.title} next={shellNotice.next} actions={<KindNoticeButton onClick={() => setShellNotice(null)}>Close</KindNoticeButton>} />
+          </div>
+        )}
         <AnimatePresence mode="wait">
           <motion.div
             key={currentView}
@@ -316,7 +324,7 @@ function MainApp() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -16 }}
             transition={{ duration: 0.28, ease: "easeOut" }}
-            className="mx-auto w-full max-w-7xl"
+            className="w-full"
           >
             {currentView === "ah-balancer" && <App />}
             {currentView === "cell-grouping" && canUseCellGrouping && (

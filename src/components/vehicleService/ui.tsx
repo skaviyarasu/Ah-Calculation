@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { JobCardStatus } from '../../lib/vehicleService/index.ts';
 import { STATUS_LABEL } from '../../lib/vehicleService/index.ts';
 
@@ -89,3 +89,57 @@ export function toLocalInput(iso: string | null | undefined): string {
 export const fromLocalInput = (value: string): string | null => (value ? new Date(value).toISOString() : null);
 
 export const errorText = (e: unknown): string => (e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : String(e));
+
+/**
+ * A button that asks first, in place: it turns into an amber question with the action and Back
+ * (NFR-APP-009 rules 9 and 11: no browser pop-ups). Replaces window.confirm (KAN-107).
+ * link: shown as a LinkButton (danger: red text, for removing); otherwise className is the button style.
+ */
+export function ConfirmButton({
+  children,
+  question,
+  confirmLabel,
+  onConfirm,
+  className = 'genie-btn-secondary',
+  link,
+  danger,
+  disabled,
+  title,
+}: {
+  children: React.ReactNode;
+  question: string;
+  confirmLabel: string;
+  onConfirm: () => unknown;
+  className?: string;
+  link?: boolean;
+  danger?: boolean;
+  disabled?: boolean;
+  title?: string;
+}) {
+  const [asking, setAsking] = useState(false);
+  if (asking)
+    return (
+      <span role="group" aria-label={question} className="inline-flex flex-wrap items-center gap-2 rounded-genie-md border border-genie-warning-border bg-genie-warning-bg px-3 py-2 text-sm leading-[1.4] text-genie-warning-fg">
+        <span className="font-semibold">{question}</span>
+        <KindNoticeButton
+          disabled={disabled}
+          onClick={() => {
+            setAsking(false);
+            onConfirm();
+          }}
+        >
+          {confirmLabel}
+        </KindNoticeButton>
+        <KindNoticeButton onClick={() => setAsking(false)}>Back</KindNoticeButton>
+      </span>
+    );
+  return link ? (
+    <LinkButton danger={danger} disabled={disabled} onClick={() => setAsking(true)}>
+      {children}
+    </LinkButton>
+  ) : (
+    <button type="button" className={className} disabled={disabled} title={title} onClick={() => setAsking(true)}>
+      {children}
+    </button>
+  );
+}

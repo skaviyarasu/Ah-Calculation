@@ -81,7 +81,7 @@ import {
 } from '../../lib/vehicleService/index.ts';
 import { HistoryList, StickerButton, UnitEditor, VehicleEditor } from './register.tsx';
 import { DeliveryBadge, JobCardForm, jobCardInputError } from './JobCards.tsx';
-import { ErrorBox, Field, KindNotice, KindNoticeButton, LinkButton, StatusPill, errorText, field, formatDateTime, fromLocalInput, toLocalInput } from './ui.tsx';
+import { ErrorBox, Field, KindNotice, ConfirmButton, KindNoticeButton, LinkButton, StatusPill, errorText, field, formatDateTime, fromLocalInput, toLocalInput } from './ui.tsx';
 
 export interface JobCardDetailProps {
   api: VehicleServiceApi;
@@ -225,39 +225,38 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
           </span>
           <div className="ml-auto flex flex-wrap gap-3">
             {card.status === 'open' && access.canManageJobCards && (
-              <button
-                type="button"
-                className="genie-btn-primary"
+              <ConfirmButton
+                className={completeWhy === null ? 'genie-btn-primary' : 'genie-btn-secondary'}
                 disabled={busy || completeWhy !== null}
                 title={completeWhy ?? 'Service work is done; Accounts can add spares and labour'}
-                onClick={() => window.confirm('Mark this job card completed? Service entries become read-only.') && run(() => api.completeJobCard(card.id))}
+                question="Mark completed? Service entries become read-only."
+                confirmLabel="Mark completed"
+                onConfirm={() => run(() => api.completeJobCard(card.id))}
               >
                 Mark completed
-              </button>
+              </ConfirmButton>
             )}
             {card.status === 'completed' && access.canRecordCharges && (
-              <button
-                type="button"
-                className="genie-btn-primary"
+              <ConfirmButton
+                className={closeWhy === null ? 'genie-btn-primary' : 'genie-btn-secondary'}
                 disabled={busy || closeWhy !== null}
                 title={closeWhy ?? 'Lock the job card'}
-                onClick={() => window.confirm('Close this job card? Nothing can be changed afterwards.') && run(() => api.closeJobCard(card.id))}
+                question="Close the job card? Nothing can be changed afterwards."
+                confirmLabel="Close job card"
+                onConfirm={() => run(() => api.closeJobCard(card.id))}
               >
                 Close job card
-              </button>
+              </ConfirmButton>
             )}
             {canReopen(card.status, access) && (
-              <button
-                type="button"
-                className="genie-btn-secondary"
+              <ConfirmButton
                 disabled={busy}
-                onClick={() =>
-                  window.confirm(card.status === 'closed' ? 'Reopen for Accounts (back to Completed)?' : 'Reopen for the service advisor (back to Open)?') &&
-                  run(() => api.reopenJobCard(card.id))
-                }
+                question={card.status === 'closed' ? 'Reopen for Accounts (back to Completed)?' : 'Reopen for the service advisor (back to Open)?'}
+                confirmLabel="Reopen"
+                onConfirm={() => run(() => api.reopenJobCard(card.id))}
               >
                 Reopen
-              </button>
+              </ConfirmButton>
             )}
           </div>
         </div>
@@ -433,7 +432,7 @@ function DetailsTab({
         <div className="flex gap-3">
           <button
             type="button"
-            className="genie-btn-primary"
+            className="genie-btn-secondary"
             disabled={busy || !dirty}
             onClick={() => {
               const why = jobCardInputError(value, serviceType);
@@ -650,7 +649,7 @@ function DeliverySection({ bundle, access, busy, run, api, now }: Omit<TabProps,
           </Field>
           <button
             type="button"
-            className="genie-btn-primary"
+            className="genie-btn-secondary"
             disabled={busy || reviseError !== null}
             title={reviseError ?? ''}
             onClick={async () => {
@@ -689,16 +688,16 @@ function DeliverySection({ bundle, access, busy, run, api, now }: Omit<TabProps,
             Save delivery
           </button>
           {card.delivered_at && (
-            <button
-              type="button"
-              className="genie-btn-secondary"
+            <ConfirmButton
               disabled={busy}
-              onClick={async () => {
-                if (window.confirm('Clear the recorded delivery (not handed over yet)?') && (await run(() => api.recordDelivery(card.id, null)))) setDelivering(false);
+              question="Clear the recorded delivery (not handed over yet)?"
+              confirmLabel="Clear delivery"
+              onConfirm={async () => {
+                if (await run(() => api.recordDelivery(card.id, null))) setDelivering(false);
               }}
             >
               Clear delivery
-            </button>
+            </ConfirmButton>
           )}
           <button type="button" className="genie-btn-secondary" onClick={() => setDelivering(false)}>
             Cancel
@@ -712,27 +711,29 @@ function DeliverySection({ bundle, access, busy, run, api, now }: Omit<TabProps,
       {revisions.length > 0 && (
         <div className="w-full overflow-x-auto">
           <p className="mb-1 text-sm font-medium text-genie-text">Revision history</p>
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="text-genie-text-secondary">
-                {['Revised on', 'From', 'To', 'Reason'].map((h) => (
-                  <th key={h} className="whitespace-nowrap py-1 pr-4 font-medium">
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {revisions.map((r) => (
-                <tr key={r.id} className="border-t border-genie-border">
-                  <td className="whitespace-nowrap py-1 pr-4">{formatDateTime(r.revised_at)}</td>
-                  <td className="whitespace-nowrap py-1 pr-4">{formatDateTime(r.previous_delivery_at)}</td>
-                  <td className="whitespace-nowrap py-1 pr-4">{formatDateTime(r.revised_delivery_at)}</td>
-                  <td className="py-1 pr-4">{r.reason}</td>
+          <div className="w-full overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="text-genie-text-secondary">
+                  {['Revised on', 'From', 'To', 'Reason'].map((h) => (
+                    <th key={h} className="whitespace-nowrap py-1 pr-4 font-medium">
+                      {h}
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {revisions.map((r) => (
+                  <tr key={r.id} className="border-t border-genie-border">
+                    <td className="whitespace-nowrap py-1 pr-4">{formatDateTime(r.revised_at)}</td>
+                    <td className="whitespace-nowrap py-1 pr-4">{formatDateTime(r.previous_delivery_at)}</td>
+                    <td className="whitespace-nowrap py-1 pr-4">{formatDateTime(r.revised_delivery_at)}</td>
+                    <td className="py-1 pr-4">{r.reason}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </section>
@@ -816,7 +817,7 @@ function ProblemsTab({ bundle, editable, busy, run, api, technicians, problemTyp
           <Field label="Technician">
             <TechnicianSelect technicians={technicians} value={technician} onChange={setTechnician} />
           </Field>
-          <button type="button" className="genie-btn-primary" disabled={busy || !description.trim()} onClick={add}>
+          <button type="button" className="genie-btn-secondary" disabled={busy || !description.trim()} onClick={add}>
             Add problem
           </button>
         </div>
@@ -925,9 +926,9 @@ function ProblemRow({
           <LinkButton disabled={busy || !dirty || !description.trim()} onClick={() => run(() => api.updateProblem(problem.id, { description: description.trim(), diagnosis: diagnosis.trim() || null }))}>
             Save
           </LinkButton>
-          <LinkButton danger disabled={busy} onClick={() => window.confirm('Delete this problem? Its stage logs stay, without a problem.') && run(() => api.deleteProblem(problem.id))}>
+          <ConfirmButton link danger disabled={busy} question="Delete this problem? Its stage logs stay, without a problem." confirmLabel="Delete" onConfirm={() => run(() => api.deleteProblem(problem.id))}>
             Delete
-          </LinkButton>
+          </ConfirmButton>
         </div>
       )}
       <AnalysisPanel problem={problem} editable={editable} busy={busy} run={run} api={api} technicians={technicians} />
@@ -989,19 +990,21 @@ function StagesTab({
       {rows.length === 0 ? (
         <p className="text-sm text-genie-text-secondary">—</p>
       ) : (
-        <table className="w-full text-sm">
-          <tbody>
-            {rows.map((r) => (
-              <tr key={String(r.key)} className="border-t border-genie-border">
-                <td className="py-1 pr-4">
-                  {r.key === null ? <span className="text-genie-text-secondary">Not set</span> : name(r.key)}
-                  {r.running && <span className="ml-2 text-xs text-genie-info-fg">running</span>}
-                </td>
-                <td className="py-1 text-right tabular-nums">{formatMinutes(r.minutes)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="w-full overflow-x-auto">
+          <table className="w-full text-sm">
+            <tbody>
+              {rows.map((r) => (
+                <tr key={String(r.key)} className="border-t border-genie-border">
+                  <td className="py-1 pr-4">
+                    {r.key === null ? <span className="text-genie-text-secondary">Not set</span> : name(r.key)}
+                    {r.running && <span className="ml-2 text-xs text-genie-info-fg">running</span>}
+                  </td>
+                  <td className="py-1 text-right tabular-nums">{formatMinutes(r.minutes)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );
@@ -1039,7 +1042,7 @@ function StagesTab({
                 ))}
               </select>
             </Field>
-            <button type="button" className="genie-btn-primary" disabled={busy || !stageId} onClick={start}>
+            <button type="button" className="genie-btn-secondary" disabled={busy || !stageId} onClick={start}>
               Start
             </button>
           </div>
@@ -1116,9 +1119,9 @@ function StagesTab({
                             <LinkButton disabled={busy} onClick={() => setEditing(l.id)}>
                               Edit
                             </LinkButton>
-                            <LinkButton danger disabled={busy} onClick={() => window.confirm('Delete this stage entry?') && run(() => api.deleteStageLog(l.id))}>
+                            <ConfirmButton link danger disabled={busy} question="Delete this stage entry?" confirmLabel="Delete" onConfirm={() => run(() => api.deleteStageLog(l.id))}>
                               Delete
-                            </LinkButton>
+                            </ConfirmButton>
                           </>
                         )}
                       </td>
@@ -1250,42 +1253,44 @@ function ChargesTab({ bundle, editable, busy, run, api, access, serviceType }: T
           <p className="text-xs text-genie-text-secondary">
             Incl. GST, per approved problem against the quotation it was approved on. Over the quote by more than {tolerance}% is a deviation that needs a reason before closing.
           </p>
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="text-genie-text-secondary">
-                {['Problem', 'Quoted', 'Actual', 'Difference'].map((h, i) => (
-                  <th key={h} className={`py-1 pr-4 font-medium ${i > 0 ? 'text-right' : ''}`}>
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {quotedRows.map((r) => {
-                const i = bundle.problems.findIndex((p) => p.id === r.problemId);
-                return (
-                  <tr key={r.problemId} className="border-t border-genie-border">
-                    <td className="py-1 pr-4">
-                      {i + 1}. {bundle.problems[i]?.description}
-                    </td>
-                    <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(r.quoted ?? 0)}</td>
-                    <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(r.actual)}</td>
-                    <td className={`py-1 pr-4 text-right tabular-nums ${r.over ? 'font-medium text-genie-danger-fg' : ''}`}>
-                      {(r.difference ?? 0) > 0 ? '+' : ''}
-                      {formatMoney(r.difference ?? 0)}
-                      {r.over ? ' · over quote' : ''}
-                    </td>
-                  </tr>
-                );
-              })}
-              <tr className="border-t border-genie-border font-semibold">
-                <td className="py-1 pr-4">Total</td>
-                <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(quotedRows.reduce((a, r) => a + (r.quoted ?? 0), 0))}</td>
-                <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(quotedRows.reduce((a, r) => a + r.actual, 0))}</td>
-                <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(quotedRows.reduce((a, r) => a + (r.difference ?? 0), 0))}</td>
-              </tr>
-            </tbody>
-          </table>
+          <div className="w-full overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="text-genie-text-secondary">
+                  {['Problem', 'Quoted', 'Actual', 'Difference'].map((h, i) => (
+                    <th key={h} className={`py-1 pr-4 font-medium ${i > 0 ? 'text-right' : ''}`}>
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {quotedRows.map((r) => {
+                  const i = bundle.problems.findIndex((p) => p.id === r.problemId);
+                  return (
+                    <tr key={r.problemId} className="border-t border-genie-border">
+                      <td className="py-1 pr-4">
+                        {i + 1}. {bundle.problems[i]?.description}
+                      </td>
+                      <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(r.quoted ?? 0)}</td>
+                      <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(r.actual)}</td>
+                      <td className={`py-1 pr-4 text-right tabular-nums ${r.over ? 'font-medium text-genie-danger-fg' : ''}`}>
+                        {(r.difference ?? 0) > 0 ? '+' : ''}
+                        {formatMoney(r.difference ?? 0)}
+                        {r.over ? ' · over quote' : ''}
+                      </td>
+                    </tr>
+                  );
+                })}
+                <tr className="border-t border-genie-border font-semibold">
+                  <td className="py-1 pr-4">Total</td>
+                  <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(quotedRows.reduce((a, r) => a + (r.quoted ?? 0), 0))}</td>
+                  <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(quotedRows.reduce((a, r) => a + r.actual, 0))}</td>
+                  <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(quotedRows.reduce((a, r) => a + (r.difference ?? 0), 0))}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </section>
       )}
       {bundle.problems.length === 0 && (
@@ -1416,43 +1421,48 @@ function ProblemCharges({
       {spares.length === 0 ? (
         <p className="text-sm text-genie-text-secondary">No spares.</p>
       ) : (
-        <table className="w-full text-left text-sm">
-          <thead>
-            <tr className="text-genie-text-secondary">
-              <th className="py-1 pr-4 font-medium">Spare</th>
-              <th className="py-1 pr-4 text-right font-medium">Qty</th>
-              <th className="py-1 pr-4 text-right font-medium">Unit price</th>
-              <th className="py-1 pr-4 text-right font-medium">Amount</th>
-              <th className="py-1 pr-4 text-right font-medium">GST</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {spares.map((s) => (
-              <tr key={s.id} className="border-t border-genie-border">
-                <td className="py-1 pr-4">
-                  {s.description}
-                  {s.part_no && <span className="ml-2 text-xs text-genie-text-secondary">{s.part_no}</span>}
-                </td>
-                <td className="py-1 pr-4 text-right tabular-nums">{s.quantity}</td>
-                <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(Number(s.unit_price))}</td>
-                <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(spareAmount(s))}</td>
-                <td className="py-1 pr-4 text-right tabular-nums">{Number(s.gst_pct ?? 0)}%</td>
-                <td className="py-1 text-right">
-                  {editable && (
-                    <LinkButton
-                      danger
-                      disabled={busy}
-                      onClick={() => window.confirm(s.inventory_transaction_id ? 'Remove this spare? Its stock is put back.' : 'Remove this spare?') && run(() => api.removeSpare(s.id))}
-                    >
-                      Remove
-                    </LinkButton>
-                  )}
-                </td>
+        <div className="w-full overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="text-genie-text-secondary">
+                <th className="py-1 pr-4 font-medium">Spare</th>
+                <th className="py-1 pr-4 text-right font-medium">Qty</th>
+                <th className="py-1 pr-4 text-right font-medium">Unit price</th>
+                <th className="py-1 pr-4 text-right font-medium">Amount</th>
+                <th className="py-1 pr-4 text-right font-medium">GST</th>
+                <th />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {spares.map((s) => (
+                <tr key={s.id} className="border-t border-genie-border">
+                  <td className="py-1 pr-4">
+                    {s.description}
+                    {s.part_no && <span className="ml-2 text-xs text-genie-text-secondary">{s.part_no}</span>}
+                  </td>
+                  <td className="py-1 pr-4 text-right tabular-nums">{s.quantity}</td>
+                  <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(Number(s.unit_price))}</td>
+                  <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(spareAmount(s))}</td>
+                  <td className="py-1 pr-4 text-right tabular-nums">{Number(s.gst_pct ?? 0)}%</td>
+                  <td className="py-1 text-right">
+                    {editable && (
+                      <ConfirmButton
+                        link
+                        danger
+                        disabled={busy}
+                        question={s.inventory_transaction_id ? 'Remove this spare? Its stock is put back.' : 'Remove this spare?'}
+                        confirmLabel="Remove"
+                        onConfirm={() => run(() => api.removeSpare(s.id))}
+                      >
+                        Remove
+                      </ConfirmButton>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {editable && (
         <div className="flex flex-wrap items-end gap-4">
@@ -1481,34 +1491,36 @@ function ProblemCharges({
       {labour.length === 0 ? (
         <p className="text-sm text-genie-text-secondary">No labour.</p>
       ) : (
-        <table className="w-full text-left text-sm">
-          <thead>
-            <tr className="text-genie-text-secondary">
-              <th className="py-1 pr-4 font-medium">Work</th>
-              <th className="py-1 pr-4 text-right font-medium">Hours</th>
-              <th className="py-1 pr-4 text-right font-medium">Amount</th>
-              <th className="py-1 pr-4 text-right font-medium">GST</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {labour.map((l) => (
-              <tr key={l.id} className="border-t border-genie-border">
-                <td className="py-1 pr-4">{l.description}</td>
-                <td className="py-1 pr-4 text-right tabular-nums">{l.hours ?? '—'}</td>
-                <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(Number(l.amount))}</td>
-                <td className="py-1 pr-4 text-right tabular-nums">{Number(l.gst_pct ?? 0)}%</td>
-                <td className="py-1 text-right">
-                  {editable && (
-                    <LinkButton danger disabled={busy} onClick={() => window.confirm('Delete this labour line?') && run(() => api.deleteLabour(l.id))}>
-                      Delete
-                    </LinkButton>
-                  )}
-                </td>
+        <div className="w-full overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="text-genie-text-secondary">
+                <th className="py-1 pr-4 font-medium">Work</th>
+                <th className="py-1 pr-4 text-right font-medium">Hours</th>
+                <th className="py-1 pr-4 text-right font-medium">Amount</th>
+                <th className="py-1 pr-4 text-right font-medium">GST</th>
+                <th />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {labour.map((l) => (
+                <tr key={l.id} className="border-t border-genie-border">
+                  <td className="py-1 pr-4">{l.description}</td>
+                  <td className="py-1 pr-4 text-right tabular-nums">{l.hours ?? '—'}</td>
+                  <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(Number(l.amount))}</td>
+                  <td className="py-1 pr-4 text-right tabular-nums">{Number(l.gst_pct ?? 0)}%</td>
+                  <td className="py-1 text-right">
+                    {editable && (
+                      <ConfirmButton link danger disabled={busy} question="Delete this labour line?" confirmLabel="Delete" onConfirm={() => run(() => api.deleteLabour(l.id))}>
+                        Delete
+                      </ConfirmButton>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {editable && (
         <div className="flex flex-wrap items-end gap-4">
@@ -1607,7 +1619,7 @@ function AnalysisPanel({
                   </Field>
                   <button
                     type="button"
-                    className="genie-btn-primary"
+                    className="genie-btn-secondary"
                     disabled={busy || !findings.trim()}
                     title={findings.trim() ? 'Finish the analysis; the problem can then be quoted' : 'Record the findings'}
                     onClick={() => run(() => api.finishAnalysis(problem.id, findings)).then((ok) => ok && setFindings(''))}
@@ -1664,9 +1676,9 @@ function PhaseBar({ bundle, access, busy, run, api, phases }: Omit<TabProps, 'ed
         ))}
         <span className="ml-auto flex flex-wrap gap-3">
           {canMovePhaseBack(bundle, access, phases) && back && (
-            <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => window.confirm(`Move back to ${PHASE_LABEL[back]}?`) && run(() => api.setPhase(card.id, back))}>
+            <ConfirmButton disabled={busy} question={`Move back to ${PHASE_LABEL[back]}?`} confirmLabel="Move back" onConfirm={() => run(() => api.setPhase(card.id, back))}>
               ← {PHASE_LABEL[back]}
-            </button>
+            </ConfirmButton>
           )}
           {access.canManageJobCards && next && card.phase !== 'quotation' && (
             <button
@@ -1807,14 +1819,13 @@ function CheckList({
   api,
   extra,
 }: Omit<TabProps, 'bundle'> & { checks: JobCardCheck[]; extra?: (check: JobCardCheck) => React.ReactNode }) {
+  // One check per row on a laptop; stacked on phone and tablet (NFR-APP-008, KAN-107).
   return (
-    <table className="mt-2 w-full text-left text-sm">
-      <tbody>
-        {checks.map((c) => (
-          <CheckRow key={c.id} check={c} editable={editable} busy={busy} run={run} api={api} extra={extra?.(c)} />
-        ))}
-      </tbody>
-    </table>
+    <ul className="mt-2 text-sm">
+      {checks.map((c) => (
+        <CheckRow key={c.id} check={c} editable={editable} busy={busy} run={run} api={api} extra={extra?.(c)} />
+      ))}
+    </ul>
   );
 }
 
@@ -1826,34 +1837,35 @@ function CheckRow({ check, editable, busy, run, api, extra }: Omit<TabProps, 'bu
     if (value !== (check.notes ?? null)) run(() => api.answerCheck(check.id, { notes: value }));
   };
   return (
-    <tr className="border-t border-genie-border align-top">
-      <td className="min-w-[200px] py-2 pr-4 text-genie-text">{check.label}</td>
-      <td className="whitespace-nowrap py-2 pr-4">
+    <li className="flex flex-col gap-2 border-t border-genie-border py-3 lg:grid lg:grid-cols-[minmax(160px,1fr)_220px_minmax(200px,2fr)_minmax(0,200px)] lg:items-center lg:gap-4 lg:py-2">
+      <span className="text-genie-text">{check.label}</span>
+      <div className="flex flex-wrap gap-2" role="group" aria-label={`Result: ${check.label}`}>
         {(Object.keys(CHECK_RESULT_LABEL) as CheckResult[]).map((r) => (
           <button
             key={r}
             type="button"
+            aria-pressed={check.result === r}
             disabled={!editable || busy}
             onClick={() => run(() => api.answerCheck(check.id, { result: check.result === r ? null : r }))}
-            className={`mr-1 genie-pill ${check.result === r ? RESULT_CLASS[r] : 'border-genie-border text-genie-text-secondary'} disabled:cursor-default`}
+            className={`genie-pill justify-center ${check.result === r ? RESULT_CLASS[r] : 'border-genie-border text-genie-text-secondary'} disabled:cursor-default`}
           >
             {CHECK_RESULT_LABEL[r]}
           </button>
         ))}
-      </td>
-      <td className="w-full py-2 pr-4">
+      </div>
+      <label className="flex flex-col gap-1">
+        <span className="text-xs text-genie-text-secondary">{check.result === 'not_ok' ? 'Type what is wrong' : 'Type a note (if any)'}</span>
         <input
           className={field}
           value={notes}
           disabled={!editable}
-          placeholder={check.result === 'not_ok' ? 'What is wrong?' : 'Note'}
           onChange={(e) => setNotes(e.target.value)}
           onBlur={saveNotes}
           onKeyDown={(e) => e.key === 'Enter' && saveNotes()}
         />
-      </td>
-      <td className="whitespace-nowrap py-2">{extra}</td>
-    </tr>
+      </label>
+      <div className={extra ? '' : 'hidden lg:block'}>{extra}</div>
+    </li>
   );
 }
 
@@ -2076,7 +2088,7 @@ function DeviationItem({
           <Field label="What happened" className="min-w-[240px] flex-1">
             <input className={field} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Waited two days for the controller from the supplier" />
           </Field>
-          <button type="button" className="genie-btn-primary" disabled={busy || invalid !== null} title={invalid ?? ''} onClick={() => run(() => api.explainDeviation(d.id, reasonId, note.trim()))}>
+          <button type="button" className="genie-btn-secondary" disabled={busy || invalid !== null} title={invalid ?? ''} onClick={() => run(() => api.explainDeviation(d.id, reasonId, note.trim()))}>
             Save reason
           </button>
           {d.reason_id !== null && <LinkButton onClick={() => setEditing(false)}>Cancel</LinkButton>}
@@ -2146,7 +2158,7 @@ function AndonPanel({
                 {resolving !== c.id && (
                   <button
                     type="button"
-                    className="genie-btn-primary"
+                    className="genie-btn-secondary"
                     disabled={busy}
                     onClick={() => {
                       setResolving(c.id);
@@ -2167,7 +2179,7 @@ function AndonPanel({
               </Field>
               <button
                 type="button"
-                className="genie-btn-primary"
+                className="genie-btn-secondary"
                 disabled={busy || !resolution.trim()}
                 onClick={async () => {
                   if (await run(() => api.resolveAndon(c.id, resolution.trim()))) setResolving(null);
@@ -2212,7 +2224,7 @@ function AndonPanel({
           </Field>
           <button
             type="button"
-            className="genie-btn-primary"
+            className="genie-btn-secondary"
             disabled={busy || !reasonId}
             onClick={async () => {
               if (await run(() => api.raiseAndon(card.id, problemId || null, reasonId, note.trim() || null))) {
@@ -2317,7 +2329,7 @@ function CustomerContactPanel({
       </Field>
       <button
         type="button"
-        className="genie-btn-primary"
+        className="genie-btn-secondary"
         disabled={busy || !note.trim()}
         onClick={async () => {
           if (await run(() => api.logCustomerContact(card.id, channel, reached, note.trim()))) {

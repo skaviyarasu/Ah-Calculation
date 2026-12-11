@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { BranchSummary, ChecklistItem, DeviationReason, JobCardPhase, Login, PhaseLimit, ProblemType, ProblemTypeSpare, ServiceStage, ServiceType, ShopCalendar, ShopHours, Technician, Vendor, VehicleServiceApi, WaitingReason } from '../../lib/vehicleService/index.ts';
 import { DEFAULT_GST_PCT, PHASES, PHASE_LABEL, WEEKDAY_LABEL, formatMinutes, rupees, shortTime, weeklyMinutes } from '../../lib/vehicleService/index.ts';
-import { ErrorBox, Field, LinkButton, errorText, field } from './ui.tsx';
+import { ConfirmButton, ErrorBox, Field, LinkButton, errorText, field } from './ui.tsx';
 
 export interface ServiceSetupProps {
   api: VehicleServiceApi;
@@ -210,7 +210,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
           </Field>
           <button
             type="button"
-            className="genie-btn-primary"
+            className="genie-btn-secondary"
             disabled={busy || !newServiceType.name.trim() || !newServiceType.code}
             onClick={async () => {
               const sort = serviceTypes.reduce((m, t) => Math.max(m, t.sort_order), 0) + 10;
@@ -232,12 +232,13 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
             type="button"
             role="tab"
             aria-selected={t.id === typeId}
-            className={t.id === typeId ? 'genie-btn-primary' : 'genie-btn-secondary'}
+            className={t.id === typeId ? 'genie-choice-selected' : 'genie-choice'}
             onClick={() => {
               setTypeId(t.id);
               setOpenType(null);
             }}
           >
+            {t.id === typeId && <span aria-hidden="true">✓</span>}
             {t.name}
           </button>
         ))}
@@ -250,62 +251,64 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
           standard time (plus the tolerance below) on a job card is recorded as a deviation. Technician stages (for example diagnosis, repair, testing) are the ones
           technicians start and finish on their phone (My work), in this order.
         </p>
-        <table className="w-full text-left text-sm">
-          <tbody>
-            {stages.map((s, i) => (
-              <tr key={s.id} className="border-t border-genie-border">
-                <td className="w-10 py-2 pr-2 text-genie-text-secondary">{i + 1}.</td>
-                <td className={`py-2 pr-4 ${s.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{s.name}</td>
-                <td className="whitespace-nowrap py-2 pr-4 text-genie-text-secondary">
-                  {s.standard_minutes === null ? 'no standard time' : `standard ${formatMinutes(Number(s.standard_minutes))}`}
-                </td>
-                <td className="whitespace-nowrap py-2 pr-4 text-genie-text-secondary">{s.technician_stage ? 'technician stage' : 'advisor stage'}</td>
-                <td className="whitespace-nowrap py-2 text-right text-sm">
-                  <LinkButton disabled={busy || i === 0} onClick={() => move(i, -1)}>
-                    ↑
-                  </LinkButton>
-                  <LinkButton disabled={busy || i === stages.length - 1} onClick={() => move(i, 1)}>
-                    ↓
-                  </LinkButton>
-                  <LinkButton
-                    disabled={busy}
-                    onClick={() => {
-                      const name = rename(s, 'Stage name');
-                      if (name) run(() => api.saveStage({ id: s.id, name }));
-                    }}
-                  >
-                    Rename
-                  </LinkButton>
-                  <LinkButton
-                    disabled={busy}
-                    onClick={() => {
-                      const value = window.prompt('Standard time in minutes, per job card and problem (empty = none)', s.standard_minutes === null ? '' : String(s.standard_minutes));
-                      if (value === null) return;
-                      const minutes = value.trim() === '' ? null : Number(value);
-                      if (minutes !== null && !(minutes > 0)) return setError('Standard time must be more than 0 minutes.');
-                      run(() => api.saveStage({ id: s.id, name: s.name, standard_minutes: minutes }));
-                    }}
-                  >
-                    Time
-                  </LinkButton>
-                  <LinkButton disabled={busy} onClick={() => run(() => api.saveStage({ id: s.id, name: s.name, technician_stage: !s.technician_stage }))}>
-                    {s.technician_stage ? 'Make advisor stage' : 'Make technician stage'}
-                  </LinkButton>
-                  <LinkButton disabled={busy} danger={s.active} onClick={() => run(() => api.saveStage({ id: s.id, name: s.name, active: !s.active }))}>
-                    {s.active ? 'Deactivate' : 'Activate'}
-                  </LinkButton>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="w-full overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <tbody>
+              {stages.map((s, i) => (
+                <tr key={s.id} className="border-t border-genie-border">
+                  <td className="w-10 py-2 pr-2 text-genie-text-secondary">{i + 1}.</td>
+                  <td className={`py-2 pr-4 ${s.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{s.name}</td>
+                  <td className="whitespace-nowrap py-2 pr-4 text-genie-text-secondary">
+                    {s.standard_minutes === null ? 'no standard time' : `standard ${formatMinutes(Number(s.standard_minutes))}`}
+                  </td>
+                  <td className="whitespace-nowrap py-2 pr-4 text-genie-text-secondary">{s.technician_stage ? 'technician stage' : 'advisor stage'}</td>
+                  <td className="whitespace-nowrap py-2 text-right text-sm">
+                    <LinkButton disabled={busy || i === 0} onClick={() => move(i, -1)}>
+                      ↑
+                    </LinkButton>
+                    <LinkButton disabled={busy || i === stages.length - 1} onClick={() => move(i, 1)}>
+                      ↓
+                    </LinkButton>
+                    <LinkButton
+                      disabled={busy}
+                      onClick={() => {
+                        const name = rename(s, 'Stage name');
+                        if (name) run(() => api.saveStage({ id: s.id, name }));
+                      }}
+                    >
+                      Rename
+                    </LinkButton>
+                    <LinkButton
+                      disabled={busy}
+                      onClick={() => {
+                        const value = window.prompt('Standard time in minutes, per job card and problem (empty = none)', s.standard_minutes === null ? '' : String(s.standard_minutes));
+                        if (value === null) return;
+                        const minutes = value.trim() === '' ? null : Number(value);
+                        if (minutes !== null && !(minutes > 0)) return setError('Standard time must be more than 0 minutes.');
+                        run(() => api.saveStage({ id: s.id, name: s.name, standard_minutes: minutes }));
+                      }}
+                    >
+                      Time
+                    </LinkButton>
+                    <LinkButton disabled={busy} onClick={() => run(() => api.saveStage({ id: s.id, name: s.name, technician_stage: !s.technician_stage }))}>
+                      {s.technician_stage ? 'Make advisor stage' : 'Make technician stage'}
+                    </LinkButton>
+                    <LinkButton disabled={busy} danger={s.active} onClick={() => run(() => api.saveStage({ id: s.id, name: s.name, active: !s.active }))}>
+                      {s.active ? 'Deactivate' : 'Activate'}
+                    </LinkButton>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         <div className="flex flex-wrap items-end gap-4">
           <Field label="New stage" className="basis-72">
             <input className={field} value={newStage} onChange={(e) => setNewStage(e.target.value)} />
           </Field>
           <button
             type="button"
-            className="genie-btn-primary"
+            className="genie-btn-secondary"
             disabled={busy || !newStage.trim() || !typeId}
             onClick={async () => {
               const sort = (stages.reduce((m, s) => Math.max(m, s.sort_order), 0) || 0) + 10;
@@ -432,7 +435,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
           </Field>
           <button
             type="button"
-            className="genie-btn-primary"
+            className="genie-btn-secondary"
             disabled={busy || !newType.name.trim() || !typeId}
             onClick={async () => {
               const hours = newType.hours.trim() === '' ? null : Number(newType.hours);
@@ -465,70 +468,72 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
         {technicians.length === 0 ? (
           <p className="text-sm text-genie-text-secondary">No technicians yet.</p>
         ) : (
-          <table className="w-full text-left text-sm">
-            <tbody>
-              {technicians.map((t) => (
-                <tr key={t.id} className="border-t border-genie-border">
-                  <td className={`py-2 pr-4 ${t.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{t.name}</td>
-                  <td className="py-2 pr-4 text-genie-text-secondary">{t.phone ?? '—'}</td>
-                  <td className="py-2 pr-4">
-                    <select
-                      className="h-10 rounded-genie-md border border-genie-border-strong bg-genie-surface px-2 text-sm text-genie-text"
-                      aria-label={`Login of ${t.name}`}
-                      value={t.user_id ?? ''}
-                      disabled={busy || (logins.length === 0 && !t.user_id)}
-                      onChange={(e) => run(() => api.saveTechnician({ id: t.id, name: t.name, user_id: e.target.value || null }))}
-                    >
-                      <option value="">No login (no My work)</option>
-                      {t.user_id && !logins.some((l) => l.id === t.user_id) && <option value={t.user_id}>Linked login</option>}
-                      {logins.map((l) => (
-                        <option key={l.id} value={l.id} disabled={technicians.some((o) => o.id !== t.id && o.user_id === l.id)}>
-                          {l.full_name ? `${l.full_name} · ${l.email}` : l.email}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="py-2 pr-4">
-                    <div className="flex flex-wrap gap-x-3 gap-y-1">
-                      {serviceTypes.map((st) => (
-                        <label key={st.id} className="flex items-center gap-1 whitespace-nowrap">
-                          <input
-                            type="checkbox"
-                            checked={t.service_type_ids.includes(st.id)}
-                            disabled={busy}
-                            onChange={() =>
-                              run(() =>
-                                api.saveTechnician({
-                                  id: t.id,
-                                  name: t.name,
-                                  service_type_ids: t.service_type_ids.includes(st.id) ? t.service_type_ids.filter((x) => x !== st.id) : [...t.service_type_ids, st.id],
-                                }),
-                              )
-                            }
-                          />
-                          {st.name}
-                        </label>
-                      ))}
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap py-2 text-right">
-                    <LinkButton
-                      disabled={busy}
-                      onClick={() => {
-                        const name = rename(t, 'Technician name');
-                        if (name) run(() => api.saveTechnician({ id: t.id, name }));
-                      }}
-                    >
-                      Rename
-                    </LinkButton>
-                    <LinkButton disabled={busy} danger={t.active} onClick={() => run(() => api.saveTechnician({ id: t.id, name: t.name, active: !t.active }))}>
-                      {t.active ? 'Deactivate' : 'Activate'}
-                    </LinkButton>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="w-full overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <tbody>
+                {technicians.map((t) => (
+                  <tr key={t.id} className="border-t border-genie-border">
+                    <td className={`py-2 pr-4 ${t.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{t.name}</td>
+                    <td className="py-2 pr-4 text-genie-text-secondary">{t.phone ?? '—'}</td>
+                    <td className="py-2 pr-4">
+                      <select
+                        className="h-10 rounded-genie-md border border-genie-border-strong bg-genie-surface px-2 text-sm text-genie-text"
+                        aria-label={`Login of ${t.name}`}
+                        value={t.user_id ?? ''}
+                        disabled={busy || (logins.length === 0 && !t.user_id)}
+                        onChange={(e) => run(() => api.saveTechnician({ id: t.id, name: t.name, user_id: e.target.value || null }))}
+                      >
+                        <option value="">No login (no My work)</option>
+                        {t.user_id && !logins.some((l) => l.id === t.user_id) && <option value={t.user_id}>Linked login</option>}
+                        {logins.map((l) => (
+                          <option key={l.id} value={l.id} disabled={technicians.some((o) => o.id !== t.id && o.user_id === l.id)}>
+                            {l.full_name ? `${l.full_name} · ${l.email}` : l.email}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="py-2 pr-4">
+                      <div className="flex flex-wrap gap-x-3 gap-y-1">
+                        {serviceTypes.map((st) => (
+                          <label key={st.id} className="flex items-center gap-1 whitespace-nowrap">
+                            <input
+                              type="checkbox"
+                              checked={t.service_type_ids.includes(st.id)}
+                              disabled={busy}
+                              onChange={() =>
+                                run(() =>
+                                  api.saveTechnician({
+                                    id: t.id,
+                                    name: t.name,
+                                    service_type_ids: t.service_type_ids.includes(st.id) ? t.service_type_ids.filter((x) => x !== st.id) : [...t.service_type_ids, st.id],
+                                  }),
+                                )
+                              }
+                            />
+                            {st.name}
+                          </label>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap py-2 text-right">
+                      <LinkButton
+                        disabled={busy}
+                        onClick={() => {
+                          const name = rename(t, 'Technician name');
+                          if (name) run(() => api.saveTechnician({ id: t.id, name }));
+                        }}
+                      >
+                        Rename
+                      </LinkButton>
+                      <LinkButton disabled={busy} danger={t.active} onClick={() => run(() => api.saveTechnician({ id: t.id, name: t.name, active: !t.active }))}>
+                        {t.active ? 'Deactivate' : 'Activate'}
+                      </LinkButton>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
         <div className="flex flex-wrap items-end gap-4">
           <Field label="Name">
@@ -539,7 +544,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
           </Field>
           <button
             type="button"
-            className="genie-btn-primary"
+            className="genie-btn-secondary"
             disabled={busy || !newTech.name.trim()}
             onClick={async () => {
               const types = typeId ? [typeId] : [];
@@ -563,36 +568,38 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
         <p className="text-xs text-genie-text-secondary">
           Offered when someone explains why a job card went past its planned time. Used for every service type. Deactivated reasons stay on old deviations.
         </p>
-        <table className="w-full text-left text-sm">
-          <tbody>
-            {reasons.map((r) => (
-              <tr key={r.id} className="border-t border-genie-border">
-                <td className={`py-2 pr-4 ${r.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{r.name}</td>
-                <td className="whitespace-nowrap py-2 text-right">
-                  <LinkButton
-                    disabled={busy}
-                    onClick={() => {
-                      const name = rename(r, 'Reason');
-                      if (name) run(() => api.saveDeviationReason({ id: r.id, name }));
-                    }}
-                  >
-                    Rename
-                  </LinkButton>
-                  <LinkButton disabled={busy} danger={r.active} onClick={() => run(() => api.saveDeviationReason({ id: r.id, name: r.name, active: !r.active }))}>
-                    {r.active ? 'Deactivate' : 'Activate'}
-                  </LinkButton>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="w-full overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <tbody>
+              {reasons.map((r) => (
+                <tr key={r.id} className="border-t border-genie-border">
+                  <td className={`py-2 pr-4 ${r.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{r.name}</td>
+                  <td className="whitespace-nowrap py-2 text-right">
+                    <LinkButton
+                      disabled={busy}
+                      onClick={() => {
+                        const name = rename(r, 'Reason');
+                        if (name) run(() => api.saveDeviationReason({ id: r.id, name }));
+                      }}
+                    >
+                      Rename
+                    </LinkButton>
+                    <LinkButton disabled={busy} danger={r.active} onClick={() => run(() => api.saveDeviationReason({ id: r.id, name: r.name, active: !r.active }))}>
+                      {r.active ? 'Deactivate' : 'Activate'}
+                    </LinkButton>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         <div className="flex flex-wrap items-end gap-4">
           <Field label="New reason" className="basis-72">
             <input className={field} value={newReason} onChange={(e) => setNewReason(e.target.value)} />
           </Field>
           <button
             type="button"
-            className="genie-btn-primary"
+            className="genie-btn-secondary"
             disabled={busy || !newReason.trim()}
             onClick={async () => {
               const sort = reasons.reduce((m, r) => Math.max(m, r.sort_order), 0) + 10;
@@ -692,18 +699,14 @@ function ShopCalendarSection({
           </select>
         </Field>
         {calendar.branch_id !== null && (
-          <button
-            type="button"
-            className="genie-btn-secondary"
+          <ConfirmButton
             disabled={busy}
-            onClick={() => {
-              if (window.confirm(`Delete the calendar of ${branchName(calendar.branch_id)}? The branch then uses the default.`)) {
-                run(() => api.deleteShopCalendar(calendar.id)).then((ok) => ok && setChosen(null));
-              }
-            }}
+            question={`Delete the calendar of ${branchName(calendar.branch_id)}? The branch then uses the default.`}
+            confirmLabel="Delete"
+            onConfirm={() => run(() => api.deleteShopCalendar(calendar.id)).then((ok) => ok && setChosen(null))}
           >
             Delete this branch calendar
-          </button>
+          </ConfirmButton>
         )}
         {withoutOwn.length > 0 && (
           <>
@@ -775,7 +778,9 @@ function CalendarEditor({
               <tr key={d} className="border-t border-genie-border">
                 <td className="py-1 pr-4 text-genie-text">{WEEKDAY_LABEL[d]}</td>
                 <td className="py-1 pr-4">
-                  <input type="checkbox" aria-label={`${WEEKDAY_LABEL[d]} open`} checked={draft[d].open} disabled={busy} onChange={(e) => set(d, { open: e.target.checked })} />
+                  <label className="flex items-center">
+                    <input type="checkbox" aria-label={`${WEEKDAY_LABEL[d]} open`} checked={draft[d].open} disabled={busy} onChange={(e) => set(d, { open: e.target.checked })} />
+                  </label>
                 </td>
                 <td className="py-1 pr-4">{timeInput(d, 'opens', 'opens')}</td>
                 <td className="py-1 pr-4">{timeInput(d, 'closes', 'closes')}</td>
@@ -798,7 +803,7 @@ function CalendarEditor({
         <span className="text-sm text-genie-text-secondary">{typeof result === 'string' ? result : `${formatMinutes(weeklyMinutes(result))} working time a week`}</span>
         <button
           type="button"
-          className="genie-btn-primary"
+          className="genie-btn-secondary"
           disabled={busy}
           onClick={() => {
             if (typeof result === 'string') return onError(result);
@@ -822,21 +827,23 @@ function HolidayEditor({ calendar, busy, run, api }: { calendar: ShopCalendar; b
       {calendar.holidays.length === 0 ? (
         <p className="text-sm text-genie-text-secondary">No holidays entered.</p>
       ) : (
-        <table className="text-left text-sm">
-          <tbody>
-            {calendar.holidays.map((h) => (
-              <tr key={h.holiday} className="border-t border-genie-border">
-                <td className="whitespace-nowrap py-1 pr-4 tabular-nums">{h.holiday}</td>
-                <td className="py-1 pr-4 text-genie-text">{h.name}</td>
-                <td className="py-1 text-right">
-                  <LinkButton danger disabled={busy} onClick={() => run(() => api.deleteShopHoliday(calendar.id, h.holiday))}>
-                    Remove
-                  </LinkButton>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="w-full overflow-x-auto">
+          <table className="text-left text-sm">
+            <tbody>
+              {calendar.holidays.map((h) => (
+                <tr key={h.holiday} className="border-t border-genie-border">
+                  <td className="whitespace-nowrap py-1 pr-4 tabular-nums">{h.holiday}</td>
+                  <td className="py-1 pr-4 text-genie-text">{h.name}</td>
+                  <td className="py-1 text-right">
+                    <LinkButton danger disabled={busy} onClick={() => run(() => api.deleteShopHoliday(calendar.id, h.holiday))}>
+                      Remove
+                    </LinkButton>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       <div className="flex flex-wrap items-end gap-4">
         <Field label="Date" className="basis-40">
@@ -847,7 +854,7 @@ function HolidayEditor({ calendar, busy, run, api }: { calendar: ShopCalendar; b
         </Field>
         <button
           type="button"
-          className="genie-btn-primary"
+          className="genie-btn-secondary"
           disabled={busy || !date || !name.trim()}
           onClick={async () => {
             if (await run(() => api.addShopHoliday(calendar.id, date, name))) {
@@ -1024,36 +1031,38 @@ function ChecklistEditor({
       {ordered.length === 0 ? (
         <p className="text-sm text-genie-text-secondary">No checks yet.</p>
       ) : (
-        <table className="w-full text-left text-sm">
-          <tbody>
-            {ordered.map((it, i) => (
-              <tr key={it.id} className="border-t border-genie-border">
-                <td className="w-10 py-1.5 pr-2 text-genie-text-secondary">{i + 1}.</td>
-                <td className={`py-1.5 pr-4 ${it.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{it.label}</td>
-                <td className="whitespace-nowrap py-1.5 text-right">
-                  <LinkButton disabled={busy || i === 0} onClick={() => move(i, -1)}>
-                    ↑
-                  </LinkButton>
-                  <LinkButton disabled={busy || i === ordered.length - 1} onClick={() => move(i, 1)}>
-                    ↓
-                  </LinkButton>
-                  <LinkButton
-                    disabled={busy}
-                    onClick={() => {
-                      const value = window.prompt('Check', it.label)?.trim();
-                      if (value && value !== it.label) run(() => api.saveChecklistItem({ id: it.id, label: value }));
-                    }}
-                  >
-                    Rename
-                  </LinkButton>
-                  <LinkButton disabled={busy} danger={it.active} onClick={() => run(() => api.saveChecklistItem({ id: it.id, label: it.label, active: !it.active }))}>
-                    {it.active ? 'Deactivate' : 'Activate'}
-                  </LinkButton>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="w-full overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <tbody>
+              {ordered.map((it, i) => (
+                <tr key={it.id} className="border-t border-genie-border">
+                  <td className="w-10 py-1.5 pr-2 text-genie-text-secondary">{i + 1}.</td>
+                  <td className={`py-1.5 pr-4 ${it.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{it.label}</td>
+                  <td className="whitespace-nowrap py-1.5 text-right">
+                    <LinkButton disabled={busy || i === 0} onClick={() => move(i, -1)}>
+                      ↑
+                    </LinkButton>
+                    <LinkButton disabled={busy || i === ordered.length - 1} onClick={() => move(i, 1)}>
+                      ↓
+                    </LinkButton>
+                    <LinkButton
+                      disabled={busy}
+                      onClick={() => {
+                        const value = window.prompt('Check', it.label)?.trim();
+                        if (value && value !== it.label) run(() => api.saveChecklistItem({ id: it.id, label: value }));
+                      }}
+                    >
+                      Rename
+                    </LinkButton>
+                    <LinkButton disabled={busy} danger={it.active} onClick={() => run(() => api.saveChecklistItem({ id: it.id, label: it.label, active: !it.active }))}>
+                      {it.active ? 'Deactivate' : 'Activate'}
+                    </LinkButton>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       <div className="flex flex-wrap items-end gap-3">
         <Field label="New check" className="min-w-[260px] flex-1">
@@ -1167,45 +1176,47 @@ function StandardSparesEditor({
     <div className="mt-3 flex flex-col gap-2 border-t border-genie-border pt-3">
       {sorted.length === 0 && <p className="text-sm text-genie-text-secondary">No standard spares yet.</p>}
       {sorted.length > 0 && (
-        <table className="w-full text-left text-sm">
-          <thead>
-            <tr className="text-genie-text-secondary">
-              {['Spare', 'Part no', 'Qty', 'Unit price', 'GST', ''].map((h, i) => (
-                <th key={i} className={`py-1 pr-4 font-medium ${i >= 2 && i <= 4 ? 'text-right' : ''}`}>
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {sorted.map((x) => (
-              <tr key={x.id} className="border-t border-genie-border">
-                <td className="py-1 pr-4">{x.description}</td>
-                <td className="py-1 pr-4">{x.part_no ?? '—'}</td>
-                <td className="py-1 pr-4 text-right tabular-nums">{Number(x.quantity)}</td>
-                <td className="py-1 pr-4 text-right tabular-nums">{rupees(x.unit_price)}</td>
-                <td className="py-1 pr-4 text-right tabular-nums">{Number(x.gst_pct)}%</td>
-                <td className="py-1 text-right">
-                  <LinkButton
-                    disabled={busy}
-                    onClick={() => {
-                      const value = window.prompt('Unit price (₹)', String(x.unit_price));
-                      if (value === null) return;
-                      const price = Number(value);
-                      if (value.trim() === '' || !(price >= 0)) return onError('Enter a unit price of 0 or more.');
-                      run(() => api.saveProblemTypeSpare({ id: x.id, problem_type_id: x.problem_type_id, description: x.description, unit_price: price }));
-                    }}
-                  >
-                    Price
-                  </LinkButton>
-                  <LinkButton danger disabled={busy} onClick={() => window.confirm(`Remove ${x.description}?`) && run(() => api.deleteProblemTypeSpare(x.id))}>
-                    Remove
-                  </LinkButton>
-                </td>
+        <div className="w-full overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="text-genie-text-secondary">
+                {['Spare', 'Part no', 'Qty', 'Unit price', 'GST', ''].map((h, i) => (
+                  <th key={i} className={`py-1 pr-4 font-medium ${i >= 2 && i <= 4 ? 'text-right' : ''}`}>
+                    {h}
+                  </th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {sorted.map((x) => (
+                <tr key={x.id} className="border-t border-genie-border">
+                  <td className="py-1 pr-4">{x.description}</td>
+                  <td className="py-1 pr-4">{x.part_no ?? '—'}</td>
+                  <td className="py-1 pr-4 text-right tabular-nums">{Number(x.quantity)}</td>
+                  <td className="py-1 pr-4 text-right tabular-nums">{rupees(x.unit_price)}</td>
+                  <td className="py-1 pr-4 text-right tabular-nums">{Number(x.gst_pct)}%</td>
+                  <td className="py-1 text-right">
+                    <LinkButton
+                      disabled={busy}
+                      onClick={() => {
+                        const value = window.prompt('Unit price (₹)', String(x.unit_price));
+                        if (value === null) return;
+                        const price = Number(value);
+                        if (value.trim() === '' || !(price >= 0)) return onError('Enter a unit price of 0 or more.');
+                        run(() => api.saveProblemTypeSpare({ id: x.id, problem_type_id: x.problem_type_id, description: x.description, unit_price: price }));
+                      }}
+                    >
+                      Price
+                    </LinkButton>
+                    <ConfirmButton link danger disabled={busy} question={`Remove ${x.description}?`} confirmLabel="Remove" onConfirm={() => run(() => api.deleteProblemTypeSpare(x.id))}>
+                      Remove
+                    </ConfirmButton>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Spare" className="min-w-[12rem] flex-1">
@@ -1258,38 +1269,40 @@ function VendorsSection({ api, busy, run, onError }: { api: VehicleServiceApi; b
         Outside vendors for outsourced work. Picked on a problem when the work is sent out; their usual days suggest the due-back date. Deactivated vendors stay on old job
         cards.
       </p>
-      <table className="w-full text-left text-sm">
-        <tbody>
-          {vendors.map((v) => (
-            <tr key={v.id} className="border-t border-genie-border">
-              <td className={`py-2 pr-4 ${v.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{v.name}</td>
-              <td className="py-2 pr-4 text-genie-text-secondary">{[v.contact_name, v.phone].filter(Boolean).join(' · ') || '—'}</td>
-              <td className="py-2 pr-4 text-genie-text-secondary">{v.usual_days ? `${v.usual_days} days usually` : ''}</td>
-              <td className="whitespace-nowrap py-2 text-right">
-                <LinkButton
-                  disabled={busy}
-                  onClick={() => {
-                    const name = window.prompt('Vendor name', v.name)?.trim();
-                    if (!name) return;
-                    const phone = window.prompt('Phone (empty for none)', v.phone ?? '');
-                    if (phone === null) return;
-                    const days = window.prompt('Usual days away (empty for unknown)', v.usual_days ? String(v.usual_days) : '');
-                    if (days === null) return;
-                    const n = days.trim() === '' ? null : Number(days);
-                    if (n !== null && !(Number.isInteger(n) && n > 0)) return onError('Usual days must be a whole number, more than 0.');
-                    save({ id: v.id, name, phone: phone.trim() || null, usual_days: n });
-                  }}
-                >
-                  Edit
-                </LinkButton>
-                <LinkButton disabled={busy} danger={v.active} onClick={() => save({ id: v.id, name: v.name, active: !v.active })}>
-                  {v.active ? 'Deactivate' : 'Activate'}
-                </LinkButton>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="w-full overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <tbody>
+            {vendors.map((v) => (
+              <tr key={v.id} className="border-t border-genie-border">
+                <td className={`py-2 pr-4 ${v.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{v.name}</td>
+                <td className="py-2 pr-4 text-genie-text-secondary">{[v.contact_name, v.phone].filter(Boolean).join(' · ') || '—'}</td>
+                <td className="py-2 pr-4 text-genie-text-secondary">{v.usual_days ? `${v.usual_days} days usually` : ''}</td>
+                <td className="whitespace-nowrap py-2 text-right">
+                  <LinkButton
+                    disabled={busy}
+                    onClick={() => {
+                      const name = window.prompt('Vendor name', v.name)?.trim();
+                      if (!name) return;
+                      const phone = window.prompt('Phone (empty for none)', v.phone ?? '');
+                      if (phone === null) return;
+                      const days = window.prompt('Usual days away (empty for unknown)', v.usual_days ? String(v.usual_days) : '');
+                      if (days === null) return;
+                      const n = days.trim() === '' ? null : Number(days);
+                      if (n !== null && !(Number.isInteger(n) && n > 0)) return onError('Usual days must be a whole number, more than 0.');
+                      save({ id: v.id, name, phone: phone.trim() || null, usual_days: n });
+                    }}
+                  >
+                    Edit
+                  </LinkButton>
+                  <LinkButton disabled={busy} danger={v.active} onClick={() => save({ id: v.id, name: v.name, active: !v.active })}>
+                    {v.active ? 'Deactivate' : 'Activate'}
+                  </LinkButton>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <div className="flex flex-wrap items-end gap-4">
         <Field label="New vendor" className="basis-56">
           <input className={field} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
@@ -1303,7 +1316,7 @@ function VendorsSection({ api, busy, run, onError }: { api: VehicleServiceApi; b
         <Field label="Usual days" className="basis-28">
           <input className={field} type="number" min={1} step={1} value={draft.days} onChange={(e) => setDraft({ ...draft, days: e.target.value })} />
         </Field>
-        <button type="button" className="genie-btn-primary" disabled={busy || !draft.name.trim()} onClick={add}>
+        <button type="button" className="genie-btn-secondary" disabled={busy || !draft.name.trim()} onClick={add}>
           Add vendor
         </button>
       </div>
@@ -1331,36 +1344,38 @@ function WaitingReasonsSection({ api, busy, run }: { api: VehicleServiceApi; bus
         Offered when an advisor records why a job card is waiting and the reason is not already clear from spares, the vendor or the customer&apos;s decision. Shown on
         the Priority board and counted in Customer measures.
       </p>
-      <table className="w-full text-left text-sm">
-        <tbody>
-          {reasons.map((r) => (
-            <tr key={r.id} className="border-t border-genie-border">
-              <td className={`py-2 pr-4 ${r.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{r.name}</td>
-              <td className="whitespace-nowrap py-2 text-right">
-                <LinkButton
-                  disabled={busy}
-                  onClick={() => {
-                    const next = window.prompt('Waiting reason', r.name)?.trim();
-                    if (next && next !== r.name) save({ id: r.id, name: next });
-                  }}
-                >
-                  Rename
-                </LinkButton>
-                <LinkButton disabled={busy} danger={r.active} onClick={() => save({ id: r.id, name: r.name, active: !r.active })}>
-                  {r.active ? 'Deactivate' : 'Activate'}
-                </LinkButton>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="w-full overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <tbody>
+            {reasons.map((r) => (
+              <tr key={r.id} className="border-t border-genie-border">
+                <td className={`py-2 pr-4 ${r.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{r.name}</td>
+                <td className="whitespace-nowrap py-2 text-right">
+                  <LinkButton
+                    disabled={busy}
+                    onClick={() => {
+                      const next = window.prompt('Waiting reason', r.name)?.trim();
+                      if (next && next !== r.name) save({ id: r.id, name: next });
+                    }}
+                  >
+                    Rename
+                  </LinkButton>
+                  <LinkButton disabled={busy} danger={r.active} onClick={() => save({ id: r.id, name: r.name, active: !r.active })}>
+                    {r.active ? 'Deactivate' : 'Activate'}
+                  </LinkButton>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <div className="flex flex-wrap items-end gap-4">
         <Field label="New waiting reason" className="basis-72">
           <input className={field} value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         <button
           type="button"
-          className="genie-btn-primary"
+          className="genie-btn-secondary"
           disabled={busy || !name.trim()}
           onClick={async () => {
             const sort = reasons.reduce((m, r) => Math.max(m, r.sort_order), 0) + 10;
