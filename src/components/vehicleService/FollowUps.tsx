@@ -3,6 +3,7 @@ import type { ContactChannel, FollowUpItem, FollowUpOutcome, ServiceType, Vehicl
 import { CHANNEL_LABEL, FOLLOW_UP_OUTCOME_LABEL, followUpStatus, sortFollowUps } from '../../lib/vehicleService/index.ts';
 import JobCardDetail from './JobCardDetail.tsx';
 import { ErrorBox, Field, LinkButton, errorText, field, formatDateTime } from './ui.tsx';
+import { useDetailHistory } from '../../hooks/useDetailHistory.ts';
 
 export interface FollowUpsProps {
   api: VehicleServiceApi;
@@ -26,7 +27,7 @@ export default function FollowUps({ api, access }: FollowUpsProps) {
   const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
   const [showUpcoming, setShowUpcoming] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useDetailHistory();
   const [draft, setDraft] = useState<{ channel: ContactChannel; reached: boolean; outcome: FollowUpOutcome; note: string }>({ channel: 'phone', reached: true, outcome: 'all_well', note: '' });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

@@ -16,6 +16,8 @@ export default {
                     primary: 'var(--genie-action-primary)',
                     'primary-pressed': 'var(--genie-action-primary-pressed)',
                     danger: 'var(--genie-action-danger)',
+                    'action-success': 'var(--genie-action-success)',
+                    selected: 'var(--genie-bg-selected)',
                     accent: 'var(--genie-brand-accent)',
                     text: 'var(--genie-text-primary)',
                     'text-secondary': 'var(--genie-text-secondary)',

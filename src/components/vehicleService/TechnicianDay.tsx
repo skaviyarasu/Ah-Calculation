@@ -18,6 +18,7 @@ import JobCardDetail from './JobCardDetail.tsx';
 import { PriorityPill } from './ReadinessPanels.tsx';
 import { SchedulePanel } from './SchedulePanels.tsx';
 import { ErrorBox, Field, errorText, field } from './ui.tsx';
+import { useDetailHistory } from '../../hooks/useDetailHistory.ts';
 
 export interface TechnicianDayProps {
   api: VehicleServiceApi;
@@ -43,7 +44,7 @@ export default function TechnicianDay({ api, access }: TechnicianDayProps) {
   const [date, setDate] = useState(() => new Date().toLocaleDateString('en-CA'));
   const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useDetailHistory();
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {

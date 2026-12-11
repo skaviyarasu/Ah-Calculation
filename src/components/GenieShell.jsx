@@ -183,7 +183,7 @@ export default function GenieShell({ groups, currentView, onSelect, user, onSign
         <GenieTopBar breadcrumb={group ? `${group.breadcrumb} / ${item?.label ?? ""}` : ""} title={item?.label ?? ""} onMenu={openDrawer}>
           {topBarRight}
         </GenieTopBar>
-        <main className="flex-1 p-8">{children}</main>
+        <main className="flex-1 p-4 md:p-8">{children}</main>
       </div>
     </div>
   );

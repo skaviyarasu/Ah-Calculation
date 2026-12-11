@@ -11,6 +11,8 @@
 export interface AppHistoryState {
   view?: string;
   drawer?: boolean;
+  /** An open detail inside the page, e.g. a job card (KAN-106): back closes it. */
+  detail?: string;
 }
 
 export type HistoryAction = 'push' | 'replace' | 'none';
@@ -44,6 +46,22 @@ export function recordDrawerOpen(): void {
 /** Closing the menu without picking a page: drop its entry. */
 export function closeDrawerEntry(): void {
   if (state().drawer) window.history.back();
+}
+
+/** How to record opening (id) or closing (null) a detail inside the page. */
+export function detailAction(current: AppHistoryState | null | undefined, id: string | null): HistoryAction | 'back' {
+  if (id === null) return current?.detail ? 'back' : 'none';
+  if (current?.detail === id) return 'none';
+  return current?.detail ? 'replace' : 'push';
+}
+
+/** Opening or closing a detail (job card) inside the current page, as a history entry. */
+export function recordDetail(id: string | null): void {
+  const s = state();
+  const action = detailAction(s, id);
+  if (action === 'push') window.history.pushState({ view: s.view, detail: id }, '');
+  else if (action === 'replace') window.history.replaceState({ view: s.view, detail: id }, '');
+  else if (action === 'back') window.history.back();
 }
 
 export const currentHistoryState = state;

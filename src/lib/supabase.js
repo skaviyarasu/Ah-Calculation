@@ -2428,13 +2428,14 @@ export const vehicleService = {
       }
       return Boolean(data)
     }
-    const [canView, canManageJobCards, canRecordCharges, canManageSetup] = await Promise.all([
+    const [canView, canManageJobCards, canRecordCharges, canManageSetup, canRecordOwnWork] = await Promise.all([
       check('view_job_cards'),
       check('manage_job_cards'),
       check('record_job_charges'),
-      check('manage_service_setup')
+      check('manage_service_setup'),
+      check('record_own_work')
     ])
-    return { canView, canManageJobCards, canRecordCharges, canManageSetup }
+    return { canView, canManageJobCards, canRecordCharges, canManageSetup, canRecordOwnWork }
   },
 
   async listJobCards({ status, serviceTypeId, search, from, to } = {}) {
@@ -3107,6 +3108,32 @@ export const vehicleService = {
       contacts: by(contacts, card.id),
       wait: by(waits, card.id)[0] ?? null
     }))
+  },
+
+  // My work (KAN-106): a technician records their own work; the database checks the problem is theirs.
+  async myTechnicianId() {
+    const { data, error } = await supabase.rpc('vs_my_technician_id')
+    if (error) throw error
+    return data || null
+  },
+
+  async startMyStage(problemId, stageId) {
+    vsCheck(await supabase.rpc('vs_start_my_stage', { p_problem: problemId, p_stage: stageId }))
+  },
+
+  async finishMyStage(logId) {
+    vsCheck(await supabase.rpc('vs_finish_my_stage', { p_log: logId }))
+  },
+
+  async setMyProblemStatus(problemId, status) {
+    vsCheck(await supabase.rpc('vs_set_my_problem_status', { p_problem: problemId, p_status: status }))
+  },
+
+  /** Logins to link to technicians (admins only; empty for others). */
+  async listLogins() {
+    const { data, error } = await supabase.rpc('admin_get_all_users')
+    if (error) throw error
+    return (data || []).map((u) => ({ id: u.user_id, email: u.email, full_name: u.full_name || null }))
   },
 
   async raiseAndon(jobCardId, problemId, reasonId, note) {

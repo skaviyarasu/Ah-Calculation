@@ -94,6 +94,7 @@ describe('charge totals', () => {
 describe('status rules', () => {
   const access = (over: Partial<VehicleServiceAccess> = {}): VehicleServiceAccess => ({
     canView: true,
+    canRecordOwnWork: false,
     canManageJobCards: false,
     canRecordCharges: false,
     canManageSetup: false,
