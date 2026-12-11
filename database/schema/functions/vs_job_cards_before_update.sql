@@ -17,6 +17,9 @@ BEGIN
        OR NEW.job_card_no IS DISTINCT FROM OLD.job_card_no OR NEW.created_by IS DISTINCT FROM OLD.created_by THEN
       RAISE EXCEPTION 'Use complete / close / reopen to change the status of a job card';
     END IF;
+    IF NEW.inspection_done_at IS DISTINCT FROM OLD.inspection_done_at THEN
+      RAISE EXCEPTION 'The inspection is finished by its technician on My work';
+    END IF;
     IF NEW.phase IS DISTINCT FROM OLD.phase THEN
       RAISE EXCEPTION 'Use the phase buttons to move a job card to another phase';
     END IF;

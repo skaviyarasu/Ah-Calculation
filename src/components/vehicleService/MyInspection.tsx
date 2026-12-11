@@ -1,0 +1,185 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import type { CheckResult, JobCardCheck, MyInspection, ServiceStage, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
+import { CHECK_RESULT_LABEL, formatMinutes, unitLabel } from '../../lib/vehicleService/index.ts';
+import { ErrorBox, KindNotice, errorText, field } from './ui.tsx';
+
+const time = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
+const RESULTS: CheckResult[] = ['ok', 'not_ok', 'na'];
+
+/**
+ * An inspection on My work (KAN-110): one next action (start, answer the checks, finish), the
+ * checklist on the phone while it runs. Time is logged on the service type's inspection stage.
+ */
+export function InspectionTile({
+  inspection,
+  stage,
+  main,
+  otherRunning,
+  now,
+  busy,
+  canAct,
+  api,
+  act,
+}: {
+  inspection: MyInspection;
+  stage: ServiceStage | null;
+  main: boolean;
+  /** Job card number of other running work, if any (one at a time). */
+  otherRunning: string | null;
+  now: number;
+  busy: boolean;
+  canAct: boolean;
+  api: VehicleServiceApi;
+  act: (action: () => Promise<unknown>, done?: string) => Promise<boolean>;
+}) {
+  const { card, running } = inspection;
+  const [checks, setChecks] = useState<JobCardCheck[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(() => {
+    api.listChecks(card.id).then(setChecks).catch((e) => setError(errorText(e)));
+  }, [api, card.id]);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const vehicle = card.vehicle?.reg_no ?? card.vehicle?.chassis_no ?? (card.unit ? unitLabel(card.unit) : null);
+  const answered = checks?.filter((c) => c.result !== null).length ?? 0;
+  const total = checks?.length ?? 0;
+  const button = main ? 'genie-btn-tap-primary' : 'genie-btn-tap-secondary';
+  const answer = async (check: JobCardCheck, result: CheckResult | null, notes: string | null) => {
+    setError(null);
+    try {
+      await api.answerMyCheck(check.id, result, notes);
+      setChecks((cs) => (cs ?? []).map((c) => (c.id === check.id ? { ...c, result, notes } : c)));
+      return true;
+    } catch (e) {
+      setError(errorText(e));
+      return false;
+    }
+  };
+
+  return (
+    <section className="flex flex-col gap-3 rounded-[16px] border border-genie-border bg-genie-surface p-4" aria-label={`Inspection ${card.job_card_no}`}>
+      <div className="flex flex-col gap-1 leading-[1.4]">
+        <p className="text-xs font-semibold text-genie-text-secondary">
+          {card.job_card_no}
+          {vehicle && ` · ${vehicle}`}
+          {card.vehicle?.make_model && ` · ${card.vehicle.make_model}`}
+        </p>
+        <p className="text-lg font-semibold text-genie-text">Inspection</p>
+        <p className="text-sm text-genie-text-secondary">
+          {card.inspection_planned_start_at && `Planned ${time(card.inspection_planned_start_at)}–${time(card.inspection_planned_end_at)}`}
+          {stage?.standard_minutes ? `${card.inspection_planned_start_at ? ' · ' : ''}usually ${formatMinutes(Number(stage.standard_minutes))}` : ''}
+          {checks !== null && ` · ${answered} of ${total} checks done`}
+        </p>
+        {inspection.carriedOver && (
+          <div className="pt-1">
+            <span className="genie-pill border-genie-warning-border bg-genie-warning-bg text-genie-warning-fg">From an earlier day</span>
+          </div>
+        )}
+      </div>
+
+      <ErrorBox message={error} />
+      {!stage && (
+        <KindNotice title="No inspection stage set up" next="Next: ask the admin to mark the inspection stage in Service set-up → Stages.">
+          The inspection stage records how long the inspection takes.
+        </KindNotice>
+      )}
+      {checks !== null && total === 0 && (
+        <KindNotice title="No checks on this job card yet" next="Next: ask your service advisor to load the checklist.">
+          The checklist comes from the service type and the problem types.
+        </KindNotice>
+      )}
+
+      {canAct && stage && !running && (
+        <>
+          {otherRunning && <p className="text-xs text-genie-text-secondary">Finish {otherRunning} first: one job at a time.</p>}
+          <button
+            type="button"
+            className={button}
+            disabled={busy || Boolean(otherRunning) || total === 0}
+            onClick={() => act(() => api.startMyInspection(card.id), `Inspection started · ${card.job_card_no}`)}
+          >
+            Start inspection
+          </button>
+        </>
+      )}
+
+      {canAct && running && checks && (
+        <>
+          <p className="text-sm text-genie-info-fg">
+            Inspection running since {time(running.started_at)} ({formatMinutes(Math.max(0, Math.round((now - Date.parse(running.started_at)) / 60000)))})
+          </p>
+          <ul className="flex flex-col gap-3" aria-label="Checks">
+            {checks.map((c) => (
+              <CheckRow key={c.id} check={c} disabled={busy} onAnswer={answer} />
+            ))}
+          </ul>
+          {answered < total && <p className="text-sm text-genie-text-secondary">Answer every check to finish: {total - answered} left.</p>}
+          <button
+            type="button"
+            className={button}
+            disabled={busy || answered < total}
+            onClick={() => act(() => api.finishMyInspection(card.id), `Inspection finished · ${card.job_card_no} · your advisor reviews the Not OK checks`)}
+          >
+            Finish inspection
+          </button>
+        </>
+      )}
+    </section>
+  );
+}
+
+function CheckRow({ check, disabled, onAnswer }: { check: JobCardCheck; disabled: boolean; onAnswer: (c: JobCardCheck, r: CheckResult | null, n: string | null) => Promise<boolean> }) {
+  // Not OK needs a note before it is saved ("Type what is wrong").
+  const [pendingNotOk, setPendingNotOk] = useState(false);
+  const [note, setNote] = useState(check.notes ?? '');
+  const showNote = pendingNotOk || check.result === 'not_ok';
+  const selected = pendingNotOk ? 'not_ok' : check.result;
+
+  return (
+    <li className="flex flex-col gap-2 rounded-genie-md border border-genie-border p-3">
+      <p className="text-base font-medium leading-[1.4] text-genie-text">{check.label}</p>
+      <div className="grid grid-cols-3 gap-2" role="group" aria-label={`Choose the result: ${check.label}`}>
+        {RESULTS.map((r) => (
+          <button
+            key={r}
+            type="button"
+            aria-pressed={selected === r}
+            className={selected === r ? 'genie-choice-selected' : 'genie-choice'}
+            disabled={disabled}
+            onClick={() => {
+              if (r === 'not_ok') {
+                if (check.result !== 'not_ok') setPendingNotOk(true);
+                return;
+              }
+              setPendingNotOk(false);
+              onAnswer(check, check.result === r ? null : r, note.trim() || null);
+            }}
+          >
+            {selected === r && <span aria-hidden>✓</span>}
+            {CHECK_RESULT_LABEL[r]}
+          </button>
+        ))}
+      </div>
+      {showNote && (
+        <label className="flex flex-col gap-1">
+          <span className="text-sm text-genie-text-secondary">Type what is wrong</span>
+          <input className={field} value={note} maxLength={500} disabled={disabled} onChange={(e) => setNote(e.target.value)} />
+        </label>
+      )}
+      {showNote && (note.trim() !== (check.notes ?? '') || pendingNotOk) && (
+        <button
+          type="button"
+          className="genie-btn-tap-secondary"
+          disabled={disabled || !note.trim()}
+          onClick={async () => {
+            if (await onAnswer(check, 'not_ok', note.trim())) setPendingNotOk(false);
+          }}
+        >
+          Save Not OK
+        </button>
+      )}
+    </li>
+  );
+}

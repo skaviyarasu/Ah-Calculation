@@ -1,6 +1,7 @@
 -- atlas:import vs_checklist_items.sql
 -- atlas:import vs_job_card_problems.sql
 -- atlas:import vs_job_cards.sql
+-- atlas:import vs_technicians.sql
 
 -- create "vs_job_card_checks" table
 CREATE TABLE "vs_job_card_checks" (
@@ -16,12 +17,14 @@ CREATE TABLE "vs_job_card_checks" (
   "checked_by" uuid NULL,
   "checked_at" timestamptz NULL,
   "created_at" timestamptz NOT NULL DEFAULT timezone('utc'::text, now()),
+  "technician_id" uuid NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_job_card_checks_checked_by_fkey" FOREIGN KEY ("checked_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_job_card_checks_checklist_item_id_fkey" FOREIGN KEY ("checklist_item_id") REFERENCES "vs_checklist_items" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "vs_job_card_checks_job_card_id_fkey" FOREIGN KEY ("job_card_id") REFERENCES "vs_job_cards" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
   CONSTRAINT "vs_job_card_checks_problem_id_fkey" FOREIGN KEY ("problem_id") REFERENCES "vs_job_card_problems" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
   CONSTRAINT "vs_job_card_checks_raised_problem_id_fkey" FOREIGN KEY ("raised_problem_id") REFERENCES "vs_job_card_problems" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
+  CONSTRAINT "vs_job_card_checks_technician_id_fkey" FOREIGN KEY ("technician_id") REFERENCES "vs_technicians" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "vs_job_card_checks_result_check" CHECK (result = ANY (ARRAY['ok'::text, 'not_ok'::text, 'na'::text]))
 );
 -- create index "vs_job_card_checks_card_idx" to table: "vs_job_card_checks"

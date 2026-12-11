@@ -438,6 +438,11 @@
 -- atlas:import functions/vs_set_my_problem_status.sql
 -- atlas:import functions/vs_set_waiting_reason.sql
 -- atlas:import functions/vs_start_my_stage.sql
+-- atlas:import functions/vs_inspection_stage_of.sql
+-- atlas:import functions/vs_assign_inspection.sql
+-- atlas:import functions/vs_start_my_inspection.sql
+-- atlas:import functions/vs_answer_my_check.sql
+-- atlas:import functions/vs_finish_my_inspection.sql
 -- atlas:import functions/vs_start_problem_analysis.sql
 -- atlas:import functions/vs_unschedule_problem.sql
 -- atlas:import views/battery_optimization_summary.sql

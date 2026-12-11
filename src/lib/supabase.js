@@ -2529,16 +2529,30 @@ export const vehicleService = {
   },
 
   async listTechnicianPlans(technicianId) {
-    const r = await supabase
-      .from('vs_job_card_problems')
-      .select('id, planned_start_at, planned_end_at')
-      .eq('technician_id', technicianId)
-      .eq('status', 'open')
-      .gte('planned_end_at', new Date().toISOString())
-      .order('planned_end_at')
-      .limit(200)
+    const now = new Date().toISOString()
+    const [r, i] = await Promise.all([
+      supabase
+        .from('vs_job_card_problems')
+        .select('id, planned_start_at, planned_end_at')
+        .eq('technician_id', technicianId)
+        .eq('status', 'open')
+        .gte('planned_end_at', now)
+        .order('planned_end_at')
+        .limit(200),
+      // KAN-110: planned inspections take the technician's time too.
+      supabase
+        .from('vs_job_cards')
+        .select('id, inspection_planned_start_at, inspection_planned_end_at')
+        .eq('inspection_technician_id', technicianId)
+        .eq('status', 'open')
+        .is('inspection_done_at', null)
+        .gte('inspection_planned_end_at', now)
+        .limit(200)
+    ])
     vsCheck(r)
-    return r.data || []
+    vsCheck(i)
+    const inspections = (i.data || []).map((c) => ({ id: c.id, planned_start_at: c.inspection_planned_start_at, planned_end_at: c.inspection_planned_end_at }))
+    return [...(r.data || []), ...inspections].sort((a, b) => a.planned_end_at.localeCompare(b.planned_end_at))
   },
 
   async decideComeback(problemId, confirm, note) {
@@ -2564,6 +2578,7 @@ export const vehicleService = {
     const cards = r.data || []
     const problems = []
     const stageLogs = []
+    const cardLogs = []
     const checkItems = []
     const ids = cards.map((c) => c.id)
     // In chunks, to keep request URLs short.
@@ -2571,14 +2586,15 @@ export const vehicleService = {
       const chunk = ids.slice(i, i + 150)
       const [pr, l, q] = await Promise.all([
         supabase.from('vs_job_card_problems').select('id, job_card_id, technician_id, problem_type_id, estimated_hours, approval, status').in('job_card_id', chunk),
-        supabase.from('vs_job_card_stage_logs').select('problem_id, technician_id, started_at, ended_at').in('job_card_id', chunk).not('problem_id', 'is', null),
+        supabase.from('vs_job_card_stage_logs').select('job_card_id, stage_id, problem_id, technician_id, started_at, ended_at').in('job_card_id', chunk),
         supabase.from('vs_job_card_quality_checks').select('checked_at, items:vs_job_card_quality_check_items(problem_id, passed)').in('job_card_id', chunk)
       ])
       vsCheck(pr)
       vsCheck(l)
       vsCheck(q)
       problems.push(...(pr.data || []))
-      stageLogs.push(...(l.data || []))
+      // Problem logs for the skill matrix; card-level logs for inspections (KAN-110).
+      for (const log of l.data || []) (log.problem_id ? stageLogs : cardLogs).push(log)
       for (const c of q.data || []) for (const item of c.items || []) checkItems.push({ problem_id: item.problem_id, passed: item.passed, checked_at: c.checked_at })
     }
     const cameBack = new Set()
@@ -2592,7 +2608,7 @@ export const vehicleService = {
       vsCheck(c)
       for (const row of c.data || []) cameBack.add(row.comeback_of_problem_id)
     }
-    return { cards, problems, stageLogs, checkItems, cameBack: [...cameBack] }
+    return { cards, problems, stageLogs, checkItems, cameBack: [...cameBack], cardLogs }
   },
 
   async listSkillLevels(technicianId) {
@@ -3183,6 +3199,29 @@ export const vehicleService = {
       contacts: by(contacts, card.id),
       wait: by(waits, card.id)[0] ?? null
     }))
+  },
+
+  // Inspection by a technician (KAN-110)
+  async assignInspection(jobCardId, technicianId, startIso, endIso) {
+    vsCheck(await supabase.rpc('vs_assign_inspection', { p_job_card: jobCardId, p_technician: technicianId, p_start: startIso, p_end: endIso }))
+  },
+
+  async startMyInspection(jobCardId) {
+    vsCheck(await supabase.rpc('vs_start_my_inspection', { p_job_card: jobCardId }))
+  },
+
+  async answerMyCheck(checkId, result, notes) {
+    vsCheck(await supabase.rpc('vs_answer_my_check', { p_check: checkId, p_result: result, p_notes: notes }))
+  },
+
+  async finishMyInspection(jobCardId) {
+    vsCheck(await supabase.rpc('vs_finish_my_inspection', { p_job_card: jobCardId }))
+  },
+
+  async listChecks(jobCardId) {
+    const r = await supabase.from('vs_job_card_checks').select('*').eq('job_card_id', jobCardId).order('sort_order').order('created_at')
+    vsCheck(r)
+    return r.data || []
   },
 
   // My work (KAN-106): a technician records their own work; the database checks the problem is theirs.

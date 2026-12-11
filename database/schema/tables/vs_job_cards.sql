@@ -1,6 +1,7 @@
 -- atlas:import branches.sql
 -- atlas:import contacts.sql
 -- atlas:import vs_service_types.sql
+-- atlas:import vs_technicians.sql
 -- atlas:import vs_units.sql
 -- atlas:import vs_vehicles.sql
 
@@ -34,6 +35,10 @@ CREATE TABLE "vs_job_cards" (
   "firm_delivery_at" timestamptz NULL,
   "firm_set_at" timestamptz NULL,
   "firm_set_by" uuid NULL,
+  "inspection_technician_id" uuid NULL,
+  "inspection_planned_start_at" timestamptz NULL,
+  "inspection_planned_end_at" timestamptz NULL,
+  "inspection_done_at" timestamptz NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_job_cards_job_card_no_key" UNIQUE ("job_card_no"),
   CONSTRAINT "vs_job_cards_branch_id_fkey" FOREIGN KEY ("branch_id") REFERENCES "branches" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
@@ -43,9 +48,11 @@ CREATE TABLE "vs_job_cards" (
   CONSTRAINT "vs_job_cards_customer_contact_id_fkey" FOREIGN KEY ("customer_contact_id") REFERENCES "contacts" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "vs_job_cards_delivered_by_fkey" FOREIGN KEY ("delivered_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_job_cards_firm_set_by_fkey" FOREIGN KEY ("firm_set_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "vs_job_cards_inspection_technician_id_fkey" FOREIGN KEY ("inspection_technician_id") REFERENCES "vs_technicians" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "vs_job_cards_service_type_id_fkey" FOREIGN KEY ("service_type_id") REFERENCES "vs_service_types" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_job_cards_unit_id_fkey" FOREIGN KEY ("unit_id") REFERENCES "vs_units" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_job_cards_vehicle_id_fkey" FOREIGN KEY ("vehicle_id") REFERENCES "vs_vehicles" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
+  CONSTRAINT "vs_job_cards_inspection_plan_check" CHECK (((inspection_planned_start_at IS NULL) = (inspection_planned_end_at IS NULL)) AND ((inspection_planned_end_at IS NULL) OR (inspection_planned_end_at >= inspection_planned_start_at))),
   CONSTRAINT "vs_job_cards_phase_check" CHECK (phase = ANY (ARRAY['inspection'::text, 'quotation'::text, 'planning'::text, 'scheduled'::text, 'in_service'::text])),
   CONSTRAINT "vs_job_cards_status_check" CHECK (status = ANY (ARRAY['open'::text, 'completed'::text, 'closed'::text]))
 );
@@ -65,5 +72,9 @@ COMMENT ON TABLE "vs_job_cards" IS 'Vehicle service job cards: open (advisor) ->
 COMMENT ON COLUMN "vs_job_cards"."expected_delivery_at" IS 'Provisional promise given at intake.';
 -- set comment to column: "firm_delivery_at" on table: "vs_job_cards"
 COMMENT ON COLUMN "vs_job_cards"."firm_delivery_at" IS 'Firm promise confirmed with the customer''s approval of the quotation; on-time is measured against it.';
+-- set comment to column: "inspection_technician_id" on table: "vs_job_cards"
+COMMENT ON COLUMN "vs_job_cards"."inspection_technician_id" IS 'Technician who does the inspection, on My work (KAN-110).';
+-- set comment to column: "inspection_done_at" on table: "vs_job_cards"
+COMMENT ON COLUMN "vs_job_cards"."inspection_done_at" IS 'When the inspection technician finished the inspection (vs_finish_my_inspection, KAN-110).';
 -- enable row-level security for "vs_job_cards" table
 ALTER TABLE "vs_job_cards" ENABLE ROW LEVEL SECURITY;
