@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   ProblemType,
   ServiceType,
+  InspectionJob,
   SkillJob,
   SkillLevel,
   SkillLevelRecord,
@@ -15,8 +16,10 @@ import {
   PLAN_STATE_LABEL,
   SKILL_LEVELS,
   SKILL_LEVEL_LABEL,
+  buildInspectionJobs,
   buildSkillJobs,
   currentLevels,
+  inspectionTotal,
   formatMinutes,
   levelHistory,
   measureSkills,
@@ -65,6 +68,7 @@ export default function TechnicianSkills({ api, access, initialSelection }: Tech
   const [records, setRecords] = useState<SkillLevelRecord[]>([]);
   const [plans, setPlans] = useState<SkillPlan[]>([]);
   const [jobs, setJobs] = useState<SkillJob[]>([]);
+  const [inspections, setInspections] = useState<InspectionJob[]>([]);
   const [typeId, setTypeId] = useState('');
   const [selected, setSelected] = useState<{ technicianId: string; problemTypeId: string } | null>(initialSelection ?? null);
   const [initialTypeId] = useState(initialSelection?.problemTypeId);
@@ -76,12 +80,13 @@ export default function TechnicianSkills({ api, access, initialSelection }: Tech
   const load = useCallback(async () => {
     setError(null);
     try {
-      const [st, pt, techs, lv, pl] = await Promise.all([
+      const [st, pt, techs, lv, pl, stg] = await Promise.all([
         api.listServiceTypes(false),
         api.listProblemTypes(false),
         api.listTechnicians(false),
         api.listSkillLevels(),
         api.listSkillPlans(),
+        api.listStages(true),
       ]);
       const days = Math.max(TREND_MONTHS * 31, ...PERIODS, ...st.map((t) => Number(t.skill_period_days) || 0));
       const work = await api.listSkillWork(new Date(Date.now() - days * DAY).toISOString());
@@ -91,6 +96,7 @@ export default function TechnicianSkills({ api, access, initialSelection }: Tech
       setRecords(lv);
       setPlans(pl);
       setJobs(buildSkillJobs(work, pt));
+      setInspections(buildInspectionJobs(work, stg));
       setTypeId((id) => id || pt.find((p) => p.id === initialTypeId)?.service_type_id || st[0]?.id || '');
     } catch (e) {
       setError(errorText(e));
@@ -284,7 +290,7 @@ export default function TechnicianSkills({ api, access, initialSelection }: Tech
         </div>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {technicians.map((t) => (
-            <PerformanceCard key={t.id} technician={t} jobs={jobs} serviceTypes={serviceTypes} since={new Date(Date.now() - period * DAY).toISOString()} />
+            <PerformanceCard key={t.id} technician={t} jobs={jobs} inspections={inspections} serviceTypes={serviceTypes} since={new Date(Date.now() - period * DAY).toISOString()} />
           ))}
         </div>
       </section>
@@ -577,13 +583,41 @@ function PlanEditor({
   );
 }
 
-function PerformanceCard({ technician, jobs, serviceTypes, since }: { technician: Technician; jobs: SkillJob[]; serviceTypes: ServiceType[]; since: string }) {
+function PerformanceCard({
+  technician,
+  jobs,
+  inspections,
+  serviceTypes,
+  since,
+}: {
+  technician: Technician;
+  jobs: SkillJob[];
+  inspections: InspectionJob[];
+  serviceTypes: ServiceType[];
+  since: string;
+}) {
   const total = useMemo(() => technicianTotal(jobs, technician.id, serviceTypes, since), [jobs, technician.id, serviceTypes, since]);
+  const insp = useMemo(() => inspectionTotal(inspections, technician.id, serviceTypes, since), [inspections, technician.id, serviceTypes, since]);
   const trend = useMemo(() => monthlyTrend(jobs, technician.id, serviceTypes).slice(-TREND_MONTHS), [jobs, technician.id, serviceTypes]);
   return (
     <article className="flex flex-col gap-3 rounded-genie-md border border-genie-border p-4">
       <h4 className="text-base font-semibold text-genie-text">{technician.name}</h4>
       {total.jobs === 0 ? <p className="text-sm text-genie-text-secondary">No finished jobs on delivered job cards in this period.</p> : <Evidence m={total} />}
+      {insp.jobs > 0 && (
+        // KAN-110: inspections on their own line, not mixed into the problem measures.
+        <p className="text-sm leading-[1.4] text-genie-text-secondary">
+          Inspections: <strong className="text-genie-text">{insp.jobs}</strong>
+          {insp.timed > 0 && (
+            <>
+              {' · within standard '}
+              <strong className="text-genie-text">
+                {insp.withinStandard} of {insp.timed} ({pct(insp.withinStandard, insp.timed)})
+              </strong>
+              {` · ${formatMinutes(insp.actualMinutes)} of ${formatMinutes(insp.standardMinutes)}`}
+            </>
+          )}
+        </p>
+      )}
       {trend.length > 0 && (
         <div className="w-full overflow-x-auto">
           <table className="w-full text-left text-sm">

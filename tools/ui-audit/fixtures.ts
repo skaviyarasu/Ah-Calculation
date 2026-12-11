@@ -23,10 +23,10 @@ const serviceTypes: ServiceType[] = [
 ];
 
 const stageNames: Array<[string, number, boolean, number | null]> = [
-  ['Received', 10, false, 15], ['Diagnosis', 20, true, 45], ['Estimate approval', 30, false, null], ['Repair', 40, true, 120], ['Testing/QC', 50, true, 30], ['Ready for delivery', 60, false, 10], ['Delivered', 70, false, 10],
+  ['Received', 10, false, 15], ['Inspection', 15, true, 30], ['Diagnosis', 20, true, 45], ['Estimate approval', 30, false, null], ['Repair', 40, true, 120], ['Testing/QC', 50, true, 30], ['Ready for delivery', 60, false, 10], ['Delivered', 70, false, 10],
 ];
 const stages: ServiceStage[] = serviceTypes.flatMap((t) =>
-  stageNames.map(([name, sort, tech, std]) => ({ id: `${t.id}-${sort}`, service_type_id: t.id, name, sort_order: sort, active: true, standard_minutes: std, technician_stage: tech })),
+  stageNames.map(([name, sort, tech, std]) => ({ id: `${t.id}-${sort}`, service_type_id: t.id, name, sort_order: sort, active: true, standard_minutes: std, technician_stage: tech, inspection_stage: name === 'Inspection' })),
 );
 
 const technicians: Technician[] = [
@@ -97,6 +97,11 @@ const cards: JobCard[] = customers.map((customer_name, i) => ({
   delivered_at: null,
   status: 'open',
   phase: phases[i],
+  // KAN-110: the card in Inspection is Ravi's (the My work technician), planned this morning.
+  inspection_technician_id: phases[i] === 'inspection' ? 't1' : null,
+  inspection_planned_start_at: phases[i] === 'inspection' ? at(0, 9) : null,
+  inspection_planned_end_at: phases[i] === 'inspection' ? at(0, 9, 30) : null,
+  inspection_done_at: null,
   notes: i === 0 ? 'Customer says the rear brake squeals at low speed and the charging sometimes stops at 80%. Wants it back before the weekend trip.' : null,
   completed_at: null,
   closed_at: null,
@@ -132,7 +137,9 @@ const stageLogsByCard: Record<string, StageLog[]> = Object.fromEntries(
           { id: `l${i}2`, job_card_id: c.id, stage_id: 'vs-20', problem_id: `p${i}a`, technician_id: 't1', started_at: at(0, 9, 30), ended_at: at(0, 10, 40), notes: 'Pads at 1.5 mm' },
           { id: `l${i}3`, job_card_id: c.id, stage_id: 'vs-40', problem_id: `p${i}a`, technician_id: 't1', started_at: at(0, 10, 45), ended_at: null, notes: null },
         ]
-      : [{ id: `l${i}1`, job_card_id: c.id, stage_id: 'vs-10', problem_id: null, technician_id: 't2', started_at: at(-1, 9), ended_at: at(-1, 9, 25), notes: null }],
+      : c.phase === 'inspection'
+        ? [{ id: `l${i}1`, job_card_id: c.id, stage_id: 'vs-15', problem_id: null, technician_id: 't1', started_at: at(0, 9, 5), ended_at: null, notes: null }]
+        : [{ id: `l${i}1`, job_card_id: c.id, stage_id: 'vs-10', problem_id: null, technician_id: 't2', started_at: at(-1, 9), ended_at: at(-1, 9, 25), notes: null }],
   ]),
 );
 
@@ -264,6 +271,7 @@ const reads: Partial<Record<keyof VehicleServiceApi, (...args: never[]) => unkno
   listTechnicianPlans: () => [],
   listFollowUps: () => followUps,
   listSkillWork: () => skillWork,
+  listChecks: (id: string) => bundle(id).checks,
   listSkillLevels: (technicianId?: string) => skillLevels.filter((l) => !technicianId || l.technician_id === technicianId),
   listSkillPlans: (technicianId?: string) => skillPlans.filter((p) => !technicianId || p.technician_id === technicianId),
 };

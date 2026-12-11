@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import type { BoardItem, ProblemType, ServiceType, ShopCalendar, Technician, VehicleServiceAccess, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
+import type { BoardItem, ProblemType, ServiceStage, ServiceType, ShopCalendar, Technician, VehicleServiceAccess, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
 import {
   PLAN_WARNING_LABEL,
   calendarFor,
   dayLoad,
   formatMinutes,
+  inspectionPlan,
+  inspectionStage,
+  inspectionToPlan,
   missingEstimate,
   onDay,
   planWarnings,
@@ -16,7 +19,7 @@ import {
 import type { PlannedItem } from '../../lib/vehicleService/index.ts';
 import JobCardDetail from './JobCardDetail.tsx';
 import { PriorityPill } from './ReadinessPanels.tsx';
-import { SchedulePanel } from './SchedulePanels.tsx';
+import { InspectionAssignPanel, SchedulePanel } from './SchedulePanels.tsx';
 import { ErrorBox, Field, errorText, field } from './ui.tsx';
 import { useDetailHistory } from '../../hooks/useDetailHistory.ts';
 
@@ -41,6 +44,7 @@ export default function TechnicianDay({ api, access }: TechnicianDayProps) {
   const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
   const [problemTypes, setProblemTypes] = useState<ProblemType[]>([]);
   const [calendars, setCalendars] = useState<ShopCalendar[]>([]);
+  const [stages, setStages] = useState<ServiceStage[]>([]);
   const [date, setDate] = useState(() => new Date().toLocaleDateString('en-CA'));
   const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
@@ -48,8 +52,9 @@ export default function TechnicianDay({ api, access }: TechnicianDayProps) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    Promise.all([api.listTechnicians(false), api.listServiceTypes(true), api.listProblemTypes(true), api.listShopCalendars()])
-      .then(([t, st, pt, sc]) => {
+    Promise.all([api.listTechnicians(false), api.listServiceTypes(true), api.listProblemTypes(true), api.listShopCalendars(), api.listStages(false)])
+      .then(([t, st, pt, sc, stg]) => {
+        setStages(stg);
         setTechnicians(t);
         setServiceTypes(st);
         setProblemTypes(pt);
@@ -98,9 +103,16 @@ export default function TechnicianDay({ api, access }: TechnicianDayProps) {
   const open = useMemo(() => items.filter((i) => i.card.status === 'open' && SCHEDULE_PHASES.includes(i.card.phase)), [items]);
 
   const planned: PlannedItem[] = useMemo(
-    () => open.flatMap((i) => i.problems.filter((p) => p.status === 'open' && p.approval === 'approved' && p.planned_start_at).map((problem) => ({ problem, card: i.card }))),
-    [open],
+    () => [
+      ...open.flatMap((i) => i.problems.filter((p) => p.status === 'open' && p.approval === 'approved' && p.planned_start_at).map((problem) => ({ problem, card: i.card }))),
+      // KAN-110: planned inspections book the technician's time too.
+      ...items
+        .filter((i) => i.card.status === 'open' && i.card.phase === 'inspection' && !i.card.inspection_done_at && i.card.inspection_planned_start_at)
+        .map((i) => inspectionPlan(i.card)),
+    ],
+    [open, items],
   );
+  const inspectionsToPlan = useMemo(() => items.filter((i) => inspectionToPlan(i.card)), [items]);
 
   const lanes = useMemo(
     () =>
@@ -204,9 +216,32 @@ export default function TechnicianDay({ api, access }: TechnicianDayProps) {
 
         <section className="genie-card h-fit">
           <h4 className="font-semibold text-genie-text">To schedule</h4>
-          <p className="text-xs text-genie-text-secondary">Approved problems with no plan yet, most urgent job card first.</p>
+          <p className="text-xs text-genie-text-secondary">Inspections without a planned time, then approved problems with no plan yet, most urgent job card first.</p>
+          {inspectionsToPlan.length > 0 && (
+            <ul className="flex flex-col divide-y divide-genie-border" aria-label="Inspections to plan">
+              {inspectionsToPlan.map(({ card }) => (
+                <li key={card.id} className="flex flex-col gap-1 py-2 text-sm">
+                  <button type="button" className="flex flex-wrap items-center gap-2 text-left hover:underline" onClick={() => setSelected(card.id)}>
+                    <span className="font-medium">{card.job_card_no}</span>
+                    <span className="text-genie-text-secondary">{card.customer_name}</span>
+                    <span className="text-xs">Inspection</span>
+                  </button>
+                  <InspectionAssignPanel
+                    card={card}
+                    stage={inspectionStage(stages, card.service_type_id)}
+                    technicians={technicians.filter((t) => t.service_type_ids.includes(card.service_type_id))}
+                    calendar={calendarFor(calendars, card.branch_id)}
+                    editable={access.canManageJobCards}
+                    busy={busy}
+                    run={run}
+                    api={api}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
           {toSchedule.length === 0 ? (
-            <p className="text-sm text-genie-text-secondary">Everything approved is scheduled.</p>
+            <p className="text-sm text-genie-text-secondary">{inspectionsToPlan.length ? 'Every approved problem is scheduled.' : 'Everything approved is scheduled.'}</p>
           ) : (
             <ul className="flex flex-col divide-y divide-genie-border">
               {toSchedule.map(({ item, projection, waiting }) => (

@@ -261,7 +261,10 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
                   <td className="whitespace-nowrap py-2 pr-4 text-genie-text-secondary">
                     {s.standard_minutes === null ? 'no standard time' : `standard ${formatMinutes(Number(s.standard_minutes))}`}
                   </td>
-                  <td className="whitespace-nowrap py-2 pr-4 text-genie-text-secondary">{s.technician_stage ? 'technician stage' : 'advisor stage'}</td>
+                  <td className="whitespace-nowrap py-2 pr-4 text-genie-text-secondary">
+                    {s.technician_stage ? 'technician stage' : 'advisor stage'}
+                    {s.inspection_stage && ' · inspection'}
+                  </td>
                   <td className="whitespace-nowrap py-2 text-right text-sm">
                     <LinkButton disabled={busy || i === 0} onClick={() => move(i, -1)}>
                       ↑
@@ -292,6 +295,21 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
                     </LinkButton>
                     <LinkButton disabled={busy} onClick={() => run(() => api.saveStage({ id: s.id, name: s.name, technician_stage: !s.technician_stage }))}>
                       {s.technician_stage ? 'Make advisor stage' : 'Make technician stage'}
+                    </LinkButton>
+                    {/* KAN-110: the stage that times the job card's inspection, one per service type. */}
+                    <LinkButton
+                      disabled={busy}
+                      onClick={() =>
+                        run(async () => {
+                          if (!s.inspection_stage) {
+                            const current = stages.find((x) => x.service_type_id === s.service_type_id && x.inspection_stage && x.id !== s.id);
+                            if (current) await api.saveStage({ id: current.id, name: current.name, inspection_stage: false });
+                          }
+                          await api.saveStage({ id: s.id, name: s.name, inspection_stage: !s.inspection_stage });
+                        })
+                      }
+                    >
+                      {s.inspection_stage ? 'Not the inspection stage' : 'Make inspection stage'}
                     </LinkButton>
                     <LinkButton disabled={busy} danger={s.active} onClick={() => run(() => api.saveStage({ id: s.id, name: s.name, active: !s.active }))}>
                       {s.active ? 'Deactivate' : 'Activate'}

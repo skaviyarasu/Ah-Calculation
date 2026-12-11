@@ -27,7 +27,7 @@ import type {
 import QuotationTab, { ApprovalPill } from './QuotationTab.tsx';
 import { FlowPanel, ReadinessPanel } from './ReadinessPanels.tsx';
 import { ComebackPanel } from './ComebackPanels.tsx';
-import { SchedulePanel } from './SchedulePanels.tsx';
+import { InspectionAssignPanel, SchedulePanel } from './SchedulePanels.tsx';
 import type { ComebackSource } from '../../lib/vehicleService/index.ts';
 import { HandoverFields, HandoverSummary, QualityCheckTab, emptyHandover, handoverError } from './QualityPanels.tsx';
 import type { Vendor, WaitingReason } from '../../lib/vehicleService/index.ts';
@@ -41,6 +41,7 @@ import {
   inspectionTabLabel,
   leaveInspectionWarning,
   checksFor,
+  inspectionStage,
   nextPhase,
   phaseBlocker,
   phasesOf,
@@ -347,7 +348,9 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
           branchName={branches.find((b) => b.id === card.branch_id)?.name ?? null}
         />
       )}
-      {tab === 'inspection' && <InspectionTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} problemTypes={typeProblemTypes} />}
+      {tab === 'inspection' && (
+        <InspectionTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} problemTypes={typeProblemTypes} technicians={typeTechnicians} stage={inspectionStage(stages, card.service_type_id)} calendar={calendar} />
+      )}
       {tab === 'stages' && (
         <StagesTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} stages={typeStages} technicians={typeTechnicians} now={now} lookups={lookups} />
       )}
@@ -1725,7 +1728,18 @@ function PhaseBar({ bundle, access, busy, run, api, phases }: Omit<TabProps, 'ed
 }
 
 /** Checklist of each problem (from its type) and the general checklist. */
-function InspectionTab({ bundle, editable, busy, run, api, problemTypes }: TabProps & { problemTypes: ProblemType[] }) {
+function InspectionTab({
+  bundle,
+  editable,
+  busy,
+  run,
+  api,
+  problemTypes,
+  technicians,
+  stage,
+  calendar,
+}: TabProps & { problemTypes: ProblemType[]; technicians: Technician[]; stage: ServiceStage | null; calendar: ShopCalendar | null }) {
+  const who = (id: string | null | undefined) => (id ? (technicians.find((t) => t.id === id)?.name ?? null) : null);
   const general = checksFor(bundle.checks, null);
   const typeName = (id: string | null) => problemTypes.find((t) => t.id === id)?.name;
   const problemLabel = (id: string | null) => {
@@ -1736,6 +1750,10 @@ function InspectionTab({ bundle, editable, busy, run, api, problemTypes }: TabPr
 
   return (
     <div className="flex flex-col gap-6">
+      <section className="genie-card" aria-label="Who inspects">
+        <h3 className="genie-card-title">Who inspects</h3>
+        <InspectionAssignPanel card={bundle.card} stage={stage} technicians={technicians} calendar={calendar} editable={editable} busy={busy} run={run} api={api} />
+      </section>
       {bundle.checks.length === 0 && (
         <KindNotice
           title="No inspection checks on this job card yet"
@@ -1763,7 +1781,7 @@ function InspectionTab({ bundle, editable, busy, run, api, problemTypes }: TabPr
               {checks.length === 0 ? (
                 <p className="mt-1 text-xs text-genie-text-secondary">{p.problem_type_id ? 'This problem type has no checklist.' : 'No checklist: pick a problem type for this problem.'}</p>
               ) : (
-                <CheckList checks={checks} editable={editable} busy={busy} run={run} api={api} />
+                <CheckList checks={checks} editable={editable} busy={busy} run={run} api={api} who={who} />
               )}
             </div>
           );
@@ -1785,6 +1803,7 @@ function InspectionTab({ bundle, editable, busy, run, api, problemTypes }: TabPr
         ) : (
           <CheckList
             checks={general}
+            who={who}
             editable={editable}
             busy={busy}
             run={run}
@@ -1818,18 +1837,19 @@ function CheckList({
   run,
   api,
   extra,
-}: Omit<TabProps, 'bundle'> & { checks: JobCardCheck[]; extra?: (check: JobCardCheck) => React.ReactNode }) {
+  who,
+}: Omit<TabProps, 'bundle'> & { checks: JobCardCheck[]; extra?: (check: JobCardCheck) => React.ReactNode; who?: (technicianId: string | null | undefined) => string | null }) {
   // One check per row on a laptop; stacked on phone and tablet (NFR-APP-008, KAN-107).
   return (
     <ul className="mt-2 text-sm">
       {checks.map((c) => (
-        <CheckRow key={c.id} check={c} editable={editable} busy={busy} run={run} api={api} extra={extra?.(c)} />
+        <CheckRow key={c.id} check={c} editable={editable} busy={busy} run={run} api={api} extra={extra?.(c)} by={who?.(c.technician_id) ?? null} />
       ))}
     </ul>
   );
 }
 
-function CheckRow({ check, editable, busy, run, api, extra }: Omit<TabProps, 'bundle'> & { check: JobCardCheck; extra?: React.ReactNode }) {
+function CheckRow({ check, editable, busy, run, api, extra, by }: Omit<TabProps, 'bundle'> & { check: JobCardCheck; extra?: React.ReactNode; by?: string | null }) {
   const [notes, setNotes] = useState(check.notes ?? '');
   useEffect(() => setNotes(check.notes ?? ''), [check.notes]);
   const saveNotes = () => {
@@ -1838,7 +1858,10 @@ function CheckRow({ check, editable, busy, run, api, extra }: Omit<TabProps, 'bu
   };
   return (
     <li className="flex flex-col gap-2 border-t border-genie-border py-3 lg:grid lg:grid-cols-[minmax(160px,1fr)_220px_minmax(200px,2fr)_minmax(0,200px)] lg:items-center lg:gap-4 lg:py-2">
-      <span className="text-genie-text">{check.label}</span>
+      <span className="text-genie-text">
+        {check.label}
+        {by && check.result && <span className="block text-xs text-genie-text-secondary">Checked by {by}</span>}
+      </span>
       <div className="flex flex-wrap gap-2" role="group" aria-label={`Result: ${check.label}`}>
         {(Object.keys(CHECK_RESULT_LABEL) as CheckResult[]).map((r) => (
           <button

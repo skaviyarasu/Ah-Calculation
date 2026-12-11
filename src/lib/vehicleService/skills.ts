@@ -2,7 +2,7 @@
 // Skills are problem types. Measures come from finished work on delivered job cards; the suggested
 // level follows thresholds kept on the service type. Nothing here ranks technicians: results are
 // keyed by technician and problem type, and screens list technicians by name.
-import type { ProblemType, ServiceType } from './types.ts';
+import type { ProblemType, ServiceStage, ServiceType } from './types.ts';
 
 export type SkillLevel = 0 | 1 | 2 | 3 | 4;
 
@@ -75,6 +75,59 @@ export interface SkillWorkData {
   checkItems: Array<{ problem_id: string; passed: boolean; checked_at: string }>;
   /** Problem ids a confirmed comeback points at. */
   cameBack: string[];
+  /** Stage logs without a problem (KAN-110: the inspection is one of them). */
+  cardLogs?: Array<{ job_card_id: string; stage_id: string; technician_id: string | null; started_at: string; ended_at: string | null }>;
+}
+
+/** One inspection a technician did on a delivered job card (KAN-110). */
+export interface InspectionJob {
+  technicianId: string;
+  serviceTypeId: string;
+  deliveredAt: string;
+  actualMinutes: number;
+  /** The inspection stage's standard time; null when it has none. */
+  standardMinutes: number | null;
+}
+
+/** Inspections from card-level logs on each service type's inspection stage, per technician and job card. */
+export function buildInspectionJobs(data: SkillWorkData, stages: Pick<ServiceStage, 'id' | 'inspection_stage' | 'standard_minutes'>[]): InspectionJob[] {
+  const inspection = new Map(stages.filter((s) => s.inspection_stage).map((s) => [s.id, s.standard_minutes]));
+  const cards = new Map(data.cards.map((c) => [c.id, c]));
+  const byKey = new Map<string, InspectionJob>();
+  for (const l of data.cardLogs ?? []) {
+    const card = cards.get(l.job_card_id);
+    if (!card || !l.technician_id || !l.ended_at || !inspection.has(l.stage_id)) continue;
+    const key = `${l.job_card_id}|${l.technician_id}`;
+    const std = inspection.get(l.stage_id);
+    const job = byKey.get(key) ?? {
+      technicianId: l.technician_id,
+      serviceTypeId: card.service_type_id,
+      deliveredAt: card.delivered_at,
+      actualMinutes: 0,
+      standardMinutes: std === null || std === undefined || !(Number(std) > 0) ? null : Number(std),
+    };
+    job.actualMinutes += minutesBetween(l.started_at, l.ended_at);
+    byKey.set(key, job);
+  }
+  return [...byKey.values()].map((j) => ({ ...j, actualMinutes: Math.round(j.actualMinutes) }));
+}
+
+/** A technician's inspections since a date: count, and how many were within standard plus tolerance. */
+export function inspectionTotal(jobs: InspectionJob[], technicianId: string, serviceTypes: Pick<ServiceType, 'id' | 'deviation_tolerance_pct'>[], since: string) {
+  const tol = new Map(serviceTypes.map((t) => [t.id, Number(t.deviation_tolerance_pct)]));
+  const from = Date.parse(since);
+  const out = { jobs: 0, timed: 0, withinStandard: 0, actualMinutes: 0, standardMinutes: 0 };
+  for (const j of jobs) {
+    if (j.technicianId !== technicianId || Date.parse(j.deliveredAt) < from) continue;
+    out.jobs += 1;
+    if (j.standardMinutes !== null && j.actualMinutes > 0) {
+      out.timed += 1;
+      out.actualMinutes += j.actualMinutes;
+      out.standardMinutes += j.standardMinutes;
+      if (j.actualMinutes <= j.standardMinutes * (1 + (tol.get(j.serviceTypeId) ?? 10) / 100)) out.withinStandard += 1;
+    }
+  }
+  return out;
 }
 
 const minutesBetween = (from: string, to: string) => Math.max(0, (Date.parse(to) - Date.parse(from)) / 60000);

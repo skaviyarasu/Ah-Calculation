@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { BoardItem, DeviationReason, MyJob, NextAction, ServiceStage, ShopCalendar, Technician, VehicleServiceAccess, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
-import { formatMinutes, myJobs, nextAction, remainingMinutes, technicianStages, unitLabel } from '../../lib/vehicleService/index.ts';
+import { formatMinutes, inspectionStage, myInspections, myJobs, nextAction, plannedStartOf, remainingMinutes, technicianStages, unitLabel } from '../../lib/vehicleService/index.ts';
+import { InspectionTile } from './MyInspection.tsx';
 import mascot from '../../assets/genie/mascot.png';
 import mascotMask from '../../assets/genie/mascot-bust-mask.svg';
 import { ErrorBox, KindNotice, KindNoticeButton, errorText } from './ui.tsx';
@@ -70,7 +71,19 @@ export default function MyWork({ api, access }: MyWorkProps) {
   }, [strip]);
 
   const jobs = useMemo(() => (me ? myJobs(items, me.id, calendars, now) : []), [items, me, calendars, now]);
+  const inspections = useMemo(() => (me ? myInspections(items, me.id, calendars, stages, now) : []), [items, me, calendars, stages, now]);
   const runningJob = jobs.find((j) => j.running) ?? null;
+  const runningInspection = inspections.find((i) => i.running) ?? null;
+  /** Jobs and inspections in one order (KAN-110): running first, then by planned start. */
+  const work = useMemo(
+    () =>
+      [...jobs.map((job) => ({ key: job.problem.id, job, inspection: null })), ...inspections.map((inspection) => ({ key: `insp-${inspection.card.id}`, job: null, inspection }))].sort(
+        (a, b) =>
+          Number(Boolean((b.job ?? b.inspection)?.running)) - Number(Boolean((a.job ?? a.inspection)?.running)) ||
+          plannedStartOf((a.job ?? a.inspection)!) - plannedStartOf((b.job ?? b.inspection)!),
+      ),
+    [jobs, inspections],
+  );
 
   const act = async (action: () => Promise<unknown>, done?: string) => {
     setBusy(true);
@@ -105,7 +118,7 @@ export default function MyWork({ api, access }: MyWorkProps) {
         <p className="text-xs font-semibold uppercase leading-[1.4] text-genie-text-secondary">My work · {new Date(now).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })}</p>
         <h3 className="text-[22px] font-semibold leading-[1.4] text-genie-text">Hello, {me.name}</h3>
         <p className="text-sm leading-[1.4] text-genie-text-secondary">
-          {jobs.length === 0 ? 'Nothing left for you today.' : `${jobs.length} job${jobs.length === 1 ? '' : 's'} to do, in this order.`}
+          {work.length === 0 ? 'Nothing left for you today.' : `${work.length} job${work.length === 1 ? '' : 's'} to do, in this order.`}
         </p>
       </div>
 
@@ -118,17 +131,31 @@ export default function MyWork({ api, access }: MyWorkProps) {
       )}
       <ErrorBox message={error} />
 
-      {jobs.length === 0 ? (
+      {work.length === 0 ? (
         <DoneMoment name={me.name} doneToday={doneToday} />
       ) : (
-        jobs.map((job, i) => (
+        work.map(({ key, job, inspection }, i) =>
+          inspection ? (
+            <InspectionTile
+              key={key}
+              inspection={inspection}
+              stage={inspectionStage(stages, inspection.card.service_type_id)}
+              main={i === 0}
+              otherRunning={runningJob ? runningJob.card.job_card_no : runningInspection && runningInspection !== inspection ? runningInspection.card.job_card_no : null}
+              now={now}
+              busy={busy}
+              canAct={access.canRecordOwnWork}
+              api={api}
+              act={act}
+            />
+          ) : job && (
           <JobTile
-            key={job.problem.id}
+            key={key}
             job={job}
             action={nextAction(job, stages)}
             stages={technicianStages(stages, job.card.service_type_id)}
             main={i === 0}
-            otherRunning={runningJob && runningJob !== job ? runningJob : null}
+            otherRunning={runningJob && runningJob !== job ? runningJob : runningInspection ? { card: runningInspection.card } : null}
             reasons={reasons.filter((r) => r.active)}
             item={items.find((x) => x.card.id === job.card.id) ?? null}
             now={now}
@@ -144,7 +171,8 @@ export default function MyWork({ api, access }: MyWorkProps) {
             }
             onHelp={(reasonId) => act(() => api.raiseAndon(job.card.id, job.problem.id, reasonId, null), `Help called for ${job.card.job_card_no} · your advisor sees it on the andon board`)}
           />
-        ))
+          ),
+        )
       )}
 
       <MySkills api={api} technicianId={me.id} />
@@ -172,7 +200,8 @@ function JobTile({
   action: NextAction;
   stages: ServiceStage[];
   main: boolean;
-  otherRunning: MyJob | null;
+  /** Other running work (a job or an inspection), by its job card. */
+  otherRunning: Pick<MyJob, 'card'> | null;
   reasons: DeviationReason[];
   item: BoardItem | null;
   now: number;

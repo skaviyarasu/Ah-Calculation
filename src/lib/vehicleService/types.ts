@@ -176,6 +176,8 @@ export interface JobCardCheck {
   /** The problem raised from this (Not OK, general) check. */
   raised_problem_id: string | null;
   checked_at: string | null;
+  /** Technician who answered it from My work (KAN-110); null when answered by an advisor. */
+  technician_id?: string | null;
 }
 
 export interface ServiceStage {
@@ -188,6 +190,8 @@ export interface ServiceStage {
   standard_minutes: number | null;
   /** A stage the technician runs on a problem, shown on My work (KAN-106). */
   technician_stage: boolean;
+  /** The stage that times the job card's inspection; one per service type (KAN-110). */
+  inspection_stage?: boolean;
 }
 
 /** Longest a job card should stay in a phase (clock hours). No row = no limit. */
@@ -490,6 +494,11 @@ export interface JobCard {
   completed_at: string | null;
   closed_at: string | null;
   created_at: string;
+  /** KAN-110: who does the inspection and when (set through assignInspection); done by them on My work. */
+  inspection_technician_id?: string | null;
+  inspection_planned_start_at?: string | null;
+  inspection_planned_end_at?: string | null;
+  inspection_done_at?: string | null;
 }
 
 /** Fields the service advisor fills in on a job card. */
@@ -782,6 +791,13 @@ export interface VehicleServiceApi {
   startMyStage(problemId: string, stageId: string): Promise<void>;
   finishMyStage(logId: string): Promise<void>;
   setMyProblemStatus(problemId: string, status: 'fixed' | 'not_fixed'): Promise<void>;
+  /** KAN-110: the inspection. An advisor assigns it (null technician clears it); the technician runs it on My work. */
+  assignInspection(jobCardId: string, technicianId: string | null, startIso: string | null, endIso: string | null): Promise<void>;
+  startMyInspection(jobCardId: string): Promise<void>;
+  answerMyCheck(checkId: string, result: CheckResult | null, notes: string | null): Promise<void>;
+  finishMyInspection(jobCardId: string): Promise<void>;
+  /** The inspection checks of one job card. */
+  listChecks(jobCardId: string): Promise<JobCardCheck[]>;
   /** Logins that can be linked to a technician (admins only). */
   listLogins(): Promise<Login[]>;
   acknowledgeAndon(id: string): Promise<void>;
@@ -814,6 +830,7 @@ export interface VehicleServiceApi {
   scheduleProblem(problemId: string, technicianId: string, startIso: string, endIso: string): Promise<void>;
   unscheduleProblem(problemId: string): Promise<void>;
   /** A technician's open scheduled problems that end from now on (for the next free slot). */
+  /** Includes the technician's planned inspections (id = the job card id, KAN-110). */
   listTechnicianPlans(technicianId: string): Promise<Array<Pick<Problem, 'id' | 'planned_start_at' | 'planned_end_at'>>>;
   /** Delivered job cards (last 120 days) with a follow-up set and not yet completed. */
   listFollowUps(): Promise<FollowUpItem[]>;

@@ -143,3 +143,31 @@ export function onDay(calendar: ShopCalendar | null, date: string, p: Pick<Probl
 
 /** No estimate: a scheduled slot would have no length, so the plan says nothing (KAN-104). */
 export const missingEstimate = (p: Pick<Problem, 'estimated_hours'>): boolean => !(Number(p.estimated_hours ?? 0) > 0);
+
+/**
+ * A planned inspection (KAN-110) as a plan item, so the day board books its time and checks overlaps
+ * like a problem. Its id is the job card id; it is never waiting for spares or a vendor.
+ */
+export function inspectionPlan(card: PlannedItem['card'] & Pick<JobCard, 'inspection_technician_id' | 'inspection_planned_start_at' | 'inspection_planned_end_at'>): PlannedItem {
+  const problem = {
+    id: card.id,
+    description: 'Inspection',
+    technician_id: card.inspection_technician_id ?? null,
+    planned_start_at: card.inspection_planned_start_at ?? null,
+    planned_end_at: card.inspection_planned_end_at ?? null,
+    approval: 'approved',
+    status: 'open',
+    spares_state: 'in_hand',
+    spares_eta: null,
+    outsourced: false,
+    outsource_sent_at: null,
+    outsource_due_at: null,
+    outsource_returned_at: null,
+    estimated_hours: null,
+  } as unknown as Problem;
+  return { problem, card };
+}
+
+/** Open job cards in Inspection whose inspection is not finished and not planned yet (KAN-110). */
+export const inspectionToPlan = (card: Pick<JobCard, 'status' | 'phase' | 'inspection_done_at' | 'inspection_planned_start_at'>): boolean =>
+  card.status === 'open' && card.phase === 'inspection' && !card.inspection_done_at && !card.inspection_planned_start_at;

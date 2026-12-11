@@ -46,9 +46,46 @@ export function myJobs(items: BoardItem[], technicianId: string, calendars: Shop
   return jobs.sort((a, b) => Number(Boolean(b.running)) - Number(Boolean(a.running)) || start(a) - start(b));
 }
 
-/** The technician stages of a service type, in order. */
+/** The technician stages run on a problem, in order (the inspection stage is run once per job card, KAN-110). */
 export const technicianStages = (stages: ServiceStage[], serviceTypeId: string): ServiceStage[] =>
-  stages.filter((s) => s.active && s.technician_stage && s.service_type_id === serviceTypeId).sort((a, b) => a.sort_order - b.sort_order);
+  stages.filter((s) => s.active && s.technician_stage && !s.inspection_stage && s.service_type_id === serviceTypeId).sort((a, b) => a.sort_order - b.sort_order);
+
+/** The stage that times the inspection of a service type (KAN-110), or null. */
+export const inspectionStage = (stages: ServiceStage[], serviceTypeId: string): ServiceStage | null =>
+  stages.find((s) => s.active && s.inspection_stage && s.service_type_id === serviceTypeId) ?? null;
+
+export interface MyInspection {
+  card: JobCard;
+  /** This technician's running inspection log, if any. */
+  running: StageLog | null;
+  /** Planned before today and not finished. */
+  carriedOver: boolean;
+}
+
+/**
+ * Inspections assigned to the technician (KAN-110): job cards in Inspection, not finished, planned
+ * up to today in the shop's time zone (or not planned), plus a running one.
+ */
+export function myInspections(items: BoardItem[], technicianId: string, calendars: ShopCalendar[], stages: ServiceStage[], now = Date.now()): MyInspection[] {
+  const out: MyInspection[] = [];
+  for (const { card, stageLogs } of items) {
+    if (card.inspection_technician_id !== technicianId || card.inspection_done_at || card.status !== 'open' || card.phase !== 'inspection') continue;
+    const stage = inspectionStage(stages, card.service_type_id);
+    const running = stageLogs.find((l) => !l.ended_at && !l.problem_id && l.technician_id === technicianId && (!stage || l.stage_id === stage.id)) ?? null;
+    const zone = calendarFor(calendars, card.branch_id)?.time_zone ?? localZone();
+    const today = zonedDate(now, zone);
+    const plannedDay = card.inspection_planned_start_at ? zonedDate(Date.parse(card.inspection_planned_start_at), zone) : null;
+    if (!running && plannedDay !== null && plannedDay > today) continue;
+    out.push({ card, running, carriedOver: plannedDay !== null && plannedDay < today });
+  }
+  return out;
+}
+
+/** Planned start of a job or an inspection, for one order on My work. */
+export const plannedStartOf = (x: MyJob | MyInspection): number => {
+  const iso = 'problem' in x ? x.problem.planned_start_at : x.card.inspection_planned_start_at;
+  return iso ? Date.parse(iso) : Number.POSITIVE_INFINITY;
+};
 
 export type NextAction =
   | { kind: 'finish'; stage: ServiceStage | null; log: StageLog }
