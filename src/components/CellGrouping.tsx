@@ -192,7 +192,7 @@ function IssueList({ title, issues, tone }: { title: string; issues: { path: str
   const color =
     tone === 'error'
       ? 'border-[rgba(211,47,47,0.4)] bg-[#fdecec] text-genie-danger-fg'
-      : 'border-genie-warning-border bg-[#fff6e5] text-genie-warning-fg';
+      : 'border-genie-warning-border bg-genie-warning-bg text-genie-warning-fg';
   return (
     <div className={`rounded-genie-md border px-4 py-3 text-sm leading-[1.4] ${color}`}>
       <p className="font-medium">{title}</p>
@@ -212,7 +212,7 @@ type PillTone = 'success' | 'info' | 'warning' | 'danger';
 const PILL_STYLE: Record<PillTone, string> = {
   success: 'border-genie-success-border bg-genie-success-bg text-genie-success-fg',
   info: 'border-genie-info-border bg-genie-info-bg text-genie-info-fg',
-  warning: 'border-genie-warning-border bg-[#fff6e5] text-genie-warning-fg',
+  warning: 'border-genie-warning-border bg-genie-warning-bg text-genie-warning-fg',
   danger: 'border-genie-danger bg-[#fdecec] text-genie-danger-fg',
 };
 const PILL_DOT: Record<PillTone, React.ReactNode> = {

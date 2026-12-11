@@ -10,8 +10,8 @@ export const PRIORITY_TONE: Record<PriorityStatus, string> = {
   action: 'border-[rgba(211,47,47,0.4)] bg-[#fdecec] text-genie-danger-fg',
   late: 'border-[rgba(211,47,47,0.4)] bg-[#fdecec] text-genie-danger-fg',
   will_be_late: 'border-[rgba(211,47,47,0.4)] bg-[#fdecec] text-genie-danger-fg',
-  at_risk: 'border-genie-warning-border bg-[#fff6e5] text-genie-warning-fg',
-  blocked: 'border-genie-warning-border bg-[#fff6e5] text-genie-warning-fg',
+  at_risk: 'border-genie-warning-border bg-genie-warning-bg text-genie-warning-fg',
+  blocked: 'border-genie-warning-border bg-genie-warning-bg text-genie-warning-fg',
   on_track: 'border-genie-success-border bg-genie-success-bg text-genie-success-fg',
   no_promise: 'border-genie-border bg-genie-muted text-genie-text-secondary',
 };
@@ -25,7 +25,7 @@ const READY_TONE = (s: ReadinessState) =>
     ? 'border-genie-success-border bg-genie-success-bg text-genie-success-fg'
     : s === 'spares_ordered' || s === 'at_vendor'
       ? 'border-genie-info-border bg-genie-info-bg text-genie-info-fg'
-      : 'border-genie-warning-border bg-[#fff6e5] text-genie-warning-fg';
+      : 'border-genie-warning-border bg-genie-warning-bg text-genie-warning-fg';
 
 export function ReadinessPill({ problem }: { problem: Problem }) {
   const s = problemReadiness(problem);

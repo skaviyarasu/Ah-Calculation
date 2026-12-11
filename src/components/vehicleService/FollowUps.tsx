@@ -11,8 +11,8 @@ export interface FollowUpsProps {
 
 const STATUS_TEXT = { due: 'Due', retry: 'Not reached yet', upcoming: 'Upcoming' } as const;
 const STATUS_TONE = {
-  due: 'border-genie-warning-border bg-[#fff6e5] text-genie-warning-fg',
-  retry: 'border-genie-warning-border bg-[#fff6e5] text-genie-warning-fg',
+  due: 'border-genie-warning-border bg-genie-warning-bg text-genie-warning-fg',
+  retry: 'border-genie-warning-border bg-genie-warning-bg text-genie-warning-fg',
   upcoming: 'border-genie-border bg-genie-muted text-genie-text-secondary',
 } as const;
 
