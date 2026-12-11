@@ -79,6 +79,8 @@ export interface ProblemType {
   /** Default for new problems: outsourced to a vendor, usual days away (KAN-92). */
   is_outsourced: boolean;
   outsource_days: number | null;
+  /** New problems of this type need no spares: spares start as in hand (KAN-104). */
+  no_spares_needed: boolean;
   active: boolean;
 }
 

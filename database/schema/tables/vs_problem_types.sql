@@ -13,6 +13,7 @@ CREATE TABLE "vs_problem_types" (
   "analysis_hours" numeric(6,2) NULL,
   "is_outsourced" boolean NOT NULL DEFAULT false,
   "outsource_days" integer NULL,
+  "no_spares_needed" boolean NOT NULL DEFAULT false,
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_problem_types_service_type_id_fkey" FOREIGN KEY ("service_type_id") REFERENCES "vs_service_types" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_problem_types_analysis_hours_check" CHECK ((analysis_hours IS NULL) OR (analysis_hours > (0)::numeric)),
@@ -31,3 +32,5 @@ COMMENT ON COLUMN "vs_problem_types"."analysis_hours" IS 'Default analysis time 
 COMMENT ON COLUMN "vs_problem_types"."is_outsourced" IS 'Default for new problems of this type: the work is done by an outside vendor (KAN-92).';
 -- enable row-level security for "vs_problem_types" table
 ALTER TABLE "vs_problem_types" ENABLE ROW LEVEL SECURITY;
+-- set comment to column: "no_spares_needed" on table: "vs_problem_types"
+COMMENT ON COLUMN "vs_problem_types"."no_spares_needed" IS 'Default for new problems of this type: no spares needed, so spares start as in hand (KAN-104).';

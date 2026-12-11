@@ -140,3 +140,6 @@ export function onDay(calendar: ShopCalendar | null, date: string, p: Pick<Probl
   const intervals = dayIntervals(calendar, date);
   return intervals.some(([x, y]) => a < y && b > x) || (a === b && intervals.some(([x, y]) => a >= x && a <= y));
 }
+
+/** No estimate: a scheduled slot would have no length, so the plan says nothing (KAN-104). */
+export const missingEstimate = (p: Pick<Problem, 'estimated_hours'>): boolean => !(Number(p.estimated_hours ?? 0) > 0);

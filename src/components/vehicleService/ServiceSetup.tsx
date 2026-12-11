@@ -314,7 +314,8 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
         <p className="text-xs text-genie-text-secondary">
           The service advisor picks a type for each problem on a job card; the problem then gets the type’s checklist. Standard hours are the usual time to fix it,
           and the problem’s estimate starts from them. “Analysis” makes new problems of the type need an analysis (with a time budget) before they can be quoted.
-          “Outsourced” makes new problems of the type go to a vendor by default (usual days away).
+          “Outsourced” makes new problems of the type go to a vendor by default (usual days away). “No spares” is for work that never needs parts
+          (an adjustment, a software update): new problems of the type start as “Spares in hand / none needed” and do not wait for a spares check.
         </p>
         {types.length === 0 && <p className="text-sm text-genie-text-secondary">No problem types yet.</p>}
         <div className="flex flex-col gap-2">
@@ -329,6 +330,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
                     {allSpares.filter((x) => x.problem_type_id === t.id).length} standard spares
                     {t.needs_analysis && ` · analysis first${t.analysis_hours ? ` (${t.analysis_hours} h)` : ''}`}
                     {t.is_outsourced && ` · outsourced${t.outsource_days ? ` (${t.outsource_days} days)` : ''}`}
+                    {t.no_spares_needed && ' · no spares needed'}
                   </span>
                   <span className="ml-auto whitespace-nowrap">
                     <LinkButton disabled={busy} onClick={() => setOpenSpares(openSpares === t.id ? null : t.id)}>
@@ -389,6 +391,12 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
                       }}
                     >
                       Outsourced
+                    </LinkButton>
+                    <LinkButton
+                      disabled={busy}
+                      onClick={() => run(() => api.saveProblemType({ id: t.id, name: t.name, no_spares_needed: !t.no_spares_needed }))}
+                    >
+                      {t.no_spares_needed ? 'Needs spares' : 'No spares'}
                     </LinkButton>
                     <LinkButton disabled={busy} danger={t.active} onClick={() => run(() => api.saveProblemType({ id: t.id, name: t.name, active: !t.active }))}>
                       {t.active ? 'Deactivate' : 'Activate'}

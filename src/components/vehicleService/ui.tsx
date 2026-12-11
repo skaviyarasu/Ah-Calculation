@@ -41,6 +41,40 @@ export function LinkButton({ children, onClick, disabled, danger }: { children: 
   );
 }
 
+/**
+ * Figma "Kind refusal" (Cell-Grouping-UI, node 164:66; NFR-APP-009 rule 9): what happened, why,
+ * and the next step, in amber; never blames. Red is only for a real stop (ErrorBox).
+ */
+export function KindNotice({ title, children, next, actions }: { title: string; children?: React.ReactNode; next?: React.ReactNode; actions?: React.ReactNode }) {
+  return (
+    <div role="status" className="flex items-start gap-2 rounded-[14px] border border-genie-warning-border bg-genie-warning-bg p-3 leading-[1.4] text-genie-warning-fg">
+      <span aria-hidden="true" className="flex h-7 shrink-0 items-center justify-center rounded-[14px] bg-genie-warning-fg px-0.5 text-base font-semibold text-white">
+        !
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <p className="text-sm font-semibold">{title}</p>
+        {children && <div className="text-xs">{children}</div>}
+        {next && <p className="text-xs font-semibold">{next}</p>}
+      </div>
+      {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+/** The action button of a KindNotice (the Figma "Undo" slot). */
+export function KindNoticeButton({ children, onClick, disabled }: { children: React.ReactNode; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="rounded-genie-md border border-genie-warning-border bg-genie-surface px-3 py-2 text-sm font-semibold leading-[1.4] text-genie-warning-fg hover:bg-genie-warning-bg disabled:cursor-not-allowed disabled:opacity-40"
+    >
+      {children}
+    </button>
+  );
+}
+
 export const formatDateTime = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString() : '—');
 
 /** ISO string -> value for <input type="datetime-local"> (local time). */

@@ -206,3 +206,27 @@ export function waitingByReason(waits: JobCardWait[], reasons: Pick<WaitingReaso
   }
   return [...out.values()].sort((a, b) => b.minutes - a.minutes);
 }
+
+/** What to do, and where, for a problem that needs someone to act (KAN-104). */
+export const READINESS_ACTION: Partial<Record<ReadinessState, string>> = {
+  decision: 'get the customer’s decision (Quotation tab)',
+  spares_not_checked: 'check the spares: in hand, none needed, or to order (Problems tab)',
+  spares_to_order: 'order the spares and enter the expected date (Problems tab)',
+  to_send: 'send the work to the vendor (Problems tab)',
+};
+
+export interface ActionItem {
+  problemId: string;
+  /** 1-based position of the problem on the job card. */
+  number: number;
+  description: string;
+  action: string;
+}
+
+/** The problems that make a job card "Blocked: action needed", each with the action to take. */
+export function actionItems(problems: (ReadyFields & Pick<Problem, 'id' | 'description'>)[]): ActionItem[] {
+  return problems.flatMap((p, i) => {
+    const state = problemReadiness(p);
+    return state !== null && needsAction(state) ? [{ problemId: p.id, number: i + 1, description: p.description, action: READINESS_ACTION[state] as string }] : [];
+  });
+}
