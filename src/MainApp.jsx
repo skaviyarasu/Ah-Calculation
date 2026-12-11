@@ -22,7 +22,8 @@ import { KindNotice, KindNoticeButton } from "./components/vehicleService/ui.tsx
 import ProblemSolving from "./components/vehicleService/ProblemSolving";
 import CustomerMeasures from "./components/vehicleService/CustomerMeasures";
 import { useRole } from "./hooks/useRole";
-import { recordView, syncView } from "./lib/appHistory";
+import { recordView, restoreState, startView, syncView } from "./lib/appHistory";
+import PullToRefresh from "./components/PullToRefresh";
 import { IOS_INSTALL_HELP, useInstallPrompt } from "./lib/installPrompt";
 import { useBranch } from "./hooks/useBranch";
 import { useCellGroupingAccess } from "./hooks/useCellGroupingAccess";
@@ -53,7 +54,11 @@ const naReruns = {
 };
 
 function MainApp() {
-  const [currentView, setCurrentView] = useState("ah-balancer");
+  // KAN-112: a refresh reopens the page that was open (the browser keeps the history entry).
+  const [currentView, setCurrentView] = useState(() => startView(restoreState(), "ah-balancer"));
+  // KAN-112: pull down to refresh reloads the open page's data by mounting it again.
+  const [refreshKey, setRefreshKey] = useState(0);
+  const refreshPage = useCallback(() => setRefreshKey((k) => k + 1), []);
   const { canInstall, needsIosHelp, install } = useInstallPrompt();
 
   // Pages are history entries, so the phone's back button steps back through them
@@ -136,7 +141,7 @@ function MainApp() {
     if (((currentView === "job-cards" || currentView === "service-deviations" || currentView === "service-andon" || currentView === "service-priority" || currentView === "service-follow-ups" || currentView === "service-technician-day" || currentView === "service-problem-solving" || currentView === "service-measures") && !canViewJobCards) || (currentView === "service-setup" && !canManageServiceSetup) || (currentView === "service-my-work" && !canRecordOwnWork) || (currentView === "service-skills" && !canManageJobCards && !isAdmin) || (currentView === "service-time" && !canManageJobCards && !canSeeCost && !isAdmin)) {
       setCurrentView("ah-balancer");
     }
-  }, [currentView, canViewJobCards, canManageServiceSetup, canRecordOwnWork, canManageJobCards, isAdmin, serviceLoading]);
+  }, [currentView, canViewJobCards, canManageServiceSetup, canRecordOwnWork, canManageJobCards, canSeeCost, isAdmin, serviceLoading]);
 
   // Redirect away from inventory/accounting views if user doesn't have permission
   useEffect(() => {
@@ -210,7 +215,13 @@ function MainApp() {
         items: isAdmin ? [{ id: "admin", label: "Admin Studio", description: "Roles & Access Governance" }] : [],
       },
     ].filter((group) => group.items.length > 0)
-  ), [canViewInventory, isAdmin, canUseCellGrouping, canViewJobCards, canManageJobCards, canManageServiceSetup, canRecordOwnWork]);
+  ), [canViewInventory, isAdmin, canUseCellGrouping, canViewJobCards, canManageJobCards, canManageServiceSetup, canRecordOwnWork, canSeeCost]);
+
+  // KAN-112: a page restored after a refresh that is not in the menu (any more) goes to the default page.
+  useEffect(() => {
+    if (loading || groupingLoading || serviceLoading) return;
+    if (!navigationGroups.some((g) => g.items.some((i) => i.id === currentView))) setCurrentView("ah-balancer");
+  }, [currentView, navigationGroups, loading, groupingLoading, serviceLoading]);
 
   const navigationItems = useMemo(() => navigationGroups.flatMap((group) => group.items), [navigationGroups]);
 
@@ -279,6 +290,7 @@ function MainApp() {
 
   return (
     <>
+      <PullToRefresh onRefresh={refreshPage} />
       <GenieShell
         groups={navigationGroups}
         currentView={currentView}
@@ -324,7 +336,7 @@ function MainApp() {
         )}
         <AnimatePresence mode="wait">
           <motion.div
-            key={currentView}
+            key={`${currentView}:${refreshKey}`}
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -16 }}

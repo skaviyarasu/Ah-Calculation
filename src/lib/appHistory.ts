@@ -65,3 +65,19 @@ export function recordDetail(id: string | null): void {
 }
 
 export const currentHistoryState = state;
+
+/**
+ * After a refresh (KAN-112): the browser keeps the history entry, so the page and the open detail
+ * come back. The menu is closed after a refresh, so its flag is dropped from the entry.
+ */
+export function restoreState(): AppHistoryState {
+  const s = state();
+  if (!s.drawer) return s;
+  const rest: AppHistoryState = { ...s };
+  delete rest.drawer;
+  window.history.replaceState(rest, '');
+  return rest;
+}
+
+/** The page to open on start: the restored one, or the default. */
+export const startView = (s: AppHistoryState | null | undefined, fallback: string): string => (typeof s?.view === 'string' && s.view ? s.view : fallback);
