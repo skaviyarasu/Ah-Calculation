@@ -1,4 +1,4 @@
-h1:liq6UAURwoEoTPsei79HojL1pZbSz9DENaA0YDvhWzU=
+h1:lEHNmL3vIg7OriVDoU0JpzkcuF5E3F1V4U21MHkKH2k=
 20261207113121_baseline.sql h1:4MPvfJVF34sxPbj3B5957a5EBvwDEpdtRRNfJRJCMS4=
 20261209082929_function_privileges.sql h1:t8c5i3m83bm+o3wn6BkXYhjtXIDoHkA8pLrNyyLjMF8=
 20261209092601_vehicle_service.sql h1:fKc/qzeBJIRWBGAk35bL1tE+qkIu2R8Wr6MXP7Mn3R0=
@@ -25,3 +25,4 @@ h1:liq6UAURwoEoTPsei79HojL1pZbSz9DENaA0YDvhWzU=
 20261212090000_skill_matrix.sql h1:HgUx3k1umH0oLgh2JojXWdqbOrZ7Bo7IaI4pZAlkqbg=
 20261212100000_inspection_technician.sql h1:wf1O4ElXwIGXG1XomltqOY59ke3q9v02591So9WYpYU=
 20261212110000_technician_time_cost.sql h1:xX6JtqRANci2R6R2TGL1WABwzZrMNz06lU744bkea5o=
+20261212120000_close_after_delivery.sql h1:goeUdJiPo2MNCABkJrTZPFPbMI6KitPRt3uj2ACo9Cc=

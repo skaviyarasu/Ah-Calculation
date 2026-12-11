@@ -42,8 +42,20 @@ export function closeBlocker(bundle: Pick<JobCardBundle, 'card'> & Partial<Pick<
   if (bundle.card.status !== 'completed') return 'The job card must be completed by the service advisor first.';
   const unexplained = (bundle.deviations ?? []).filter((d) => d.reason_id === null).length;
   if (unexplained > 0) return `Give a reason for every deviation first (${unexplained} without a reason).`;
+  // KAN-113: closed only after delivery (an administrator may close without one, with a reason).
+  if (!bundle.card.delivered_at) return 'Record the delivery before closing the job card.';
   return null;
 }
+
+/** KAN-113: an administrator may close a completed, undelivered job card with a reason (never collected, scrapped). */
+export function canCloseWithoutDelivery(bundle: Pick<JobCardBundle, 'card'> & Partial<Pick<JobCardBundle, 'deviations'>>, access: VehicleServiceAccess): boolean {
+  if (!access.isAdmin || bundle.card.status !== 'completed' || bundle.card.delivered_at) return false;
+  return !(bundle.deviations ?? []).some((d) => d.reason_id === null);
+}
+
+/** The delivery is recorded or corrected while the job card is completed; it is fixed once closed. */
+export const canRecordDelivery = (status: JobCardStatus, access: Pick<VehicleServiceAccess, 'canManageJobCards'>): boolean =>
+  access.canManageJobCards && status === 'completed';
 
 /** Deviations can be explained by the service advisor or Accounts until the job card is closed. */
 export const canExplainDeviations = (status: JobCardStatus, access: VehicleServiceAccess): boolean =>

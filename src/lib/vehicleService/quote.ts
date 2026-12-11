@@ -4,6 +4,7 @@
  * missing before the call. Money in rupees, rounded to paise like the database.
  */
 import { chargeTotals, formatMoney } from './totals.ts';
+import { untypedProblems } from './phase.ts';
 import type { ContactChannel, JobCardBundle, Problem, ProblemApproval, ProblemType, ProblemTypeSpare, Quotation, QuoteLine, QuoteLineKind, ServiceType, VehicleServiceAccess } from './types.ts';
 
 export const APPROVAL_LABEL: Record<ProblemApproval, string> = {
@@ -122,6 +123,8 @@ export const canEditQuote = (bundle: Pick<JobCardBundle, 'card'>, access: Vehicl
 export function issueBlocker(bundle: Pick<JobCardBundle, 'card' | 'quoteLines'> & Partial<Pick<JobCardBundle, 'problems'>>, access: VehicleServiceAccess, expectedAt: string | null): string | null {
   if (!access.canManageJobCards) return 'Only a service advisor can issue a quotation.';
   if (bundle.card.status !== 'open' || bundle.card.phase !== 'quotation') return 'Move the job card to the quotation phase first.';
+  const untyped = untypedProblems(bundle.problems ?? []);
+  if (untyped > 0) return `Give every problem a problem type first (${untyped} without a type).`;
   const waiting = (bundle.problems ?? []).filter(analysisPending).length;
   if (waiting > 0) return `Finish the analysis of every problem that needs one first (${waiting} waiting).`;
   if (bundle.quoteLines.length === 0) return 'Add at least one line first.';
@@ -150,6 +153,8 @@ export function confirmBlocker(bundle: Pick<JobCardBundle, 'card' | 'problems' |
   const q = latestQuotation(bundle.quotations);
   if (!q) return 'Issue a quotation first.';
   if (bundle.problems.some((p) => !q.problems.some((x) => x.id === p.id))) return 'Some problems are not on the latest quotation; issue a new version first.';
+  const untyped = untypedProblems(bundle.problems);
+  if (untyped > 0) return `Give every problem a problem type first (${untyped} without a type).`;
   const pending = bundle.problems.filter((p) => p.approval === 'pending').length;
   if (pending > 0) return `Record the customer’s decision on every problem first (${pending} awaiting).`;
   if (!bundle.problems.some((p) => p.approval === 'approved')) return 'The customer approved no problem; nothing to plan.';

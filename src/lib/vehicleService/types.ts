@@ -494,6 +494,8 @@ export interface JobCard {
   notes: string | null;
   completed_at: string | null;
   closed_at: string | null;
+  /** KAN-113: why an administrator closed it without a delivery. */
+  closed_without_delivery_reason?: string | null;
   created_at: string;
   /** KAN-110: who does the inspection and when (set through assignInspection); done by them on My work. */
   inspection_technician_id?: string | null;
@@ -690,7 +692,8 @@ export interface VehicleServiceApi {
   createJobCard(input: JobCardInput): Promise<JobCard>;
   updateJobCard(id: string, input: Partial<JobCardInput>): Promise<void>;
   completeJobCard(id: string): Promise<void>;
-  closeJobCard(id: string): Promise<void>;
+  /** KAN-113: reason only when an administrator closes without a delivery. */
+  closeJobCard(id: string, reasonWithoutDelivery?: string | null): Promise<void>;
   reopenJobCard(id: string): Promise<string>;
   reviseDelivery(id: string, revisedAt: string, reason: string): Promise<void>;
   /** null clears a delivery recorded by mistake. */

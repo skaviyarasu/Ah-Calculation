@@ -13,6 +13,10 @@ BEGIN
   SELECT * INTO card FROM vs_job_cards WHERE id = p_job_card FOR UPDATE;
   IF card.id IS NULL THEN RAISE EXCEPTION 'Job card not found'; END IF;
   IF card.status = 'open' THEN RAISE EXCEPTION 'Mark the job card completed before recording the delivery'; END IF;
+  -- KAN-113: the delivery is fixed once the job card is closed.
+  IF card.status = 'closed' THEN
+    RAISE EXCEPTION 'The job card is closed; an administrator must reopen it to change the delivery';
+  END IF;
   IF p_delivered_at IS NOT NULL AND p_delivered_at < card.received_at THEN
     RAISE EXCEPTION 'The delivery cannot be before the vehicle was received';
   END IF;

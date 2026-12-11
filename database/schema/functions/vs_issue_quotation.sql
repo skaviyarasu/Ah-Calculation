@@ -25,6 +25,11 @@ BEGIN
     RAISE EXCEPTION 'A quotation can be issued only while the job card is open and in the quotation phase';
   END IF;
   IF p_expected_delivery_at IS NULL THEN RAISE EXCEPTION 'Enter the expected delivery date and time for the quotation'; END IF;
+  -- KAN-113: every problem has a type (covers problems added after inspection and types without inspection).
+  SELECT count(*) INTO waiting FROM vs_job_card_problems WHERE job_card_id = card.id AND problem_type_id IS NULL;
+  IF waiting > 0 THEN
+    RAISE EXCEPTION 'Give every problem a problem type first (% without a type)', waiting;
+  END IF;
   SELECT count(*) INTO waiting FROM vs_job_card_problems WHERE job_card_id = card.id AND needs_analysis AND analysis_done_at IS NULL;
   IF waiting > 0 THEN
     RAISE EXCEPTION 'Finish the analysis of every problem that needs one first (% waiting)', waiting;

@@ -28,6 +28,9 @@ BEGIN
   SELECT count(*) INTO n FROM vs_job_card_problems p
    WHERE p.job_card_id = card.id AND NOT quote.problems @> jsonb_build_array(jsonb_build_object('id', p.id));
   IF n > 0 THEN RAISE EXCEPTION 'Some problems are not on the latest quotation; issue a new version first'; END IF;
+  -- KAN-113: every problem has a type.
+  SELECT count(*) INTO n FROM vs_job_card_problems WHERE job_card_id = card.id AND problem_type_id IS NULL;
+  IF n > 0 THEN RAISE EXCEPTION 'Give every problem a problem type first (% without a type)', n; END IF;
   SELECT count(*) INTO n FROM vs_job_card_problems WHERE job_card_id = card.id AND approval = 'pending';
   IF n > 0 THEN RAISE EXCEPTION 'Record the customer''s decision on every problem first (% pending)', n; END IF;
   IF NOT EXISTS (SELECT 1 FROM vs_job_card_problems WHERE job_card_id = card.id AND approval = 'approved') THEN

@@ -2707,8 +2707,9 @@ export const vehicleService = {
     vsCheck(await supabase.rpc('vs_complete_job_card', { p_job_card: id }))
   },
 
-  async closeJobCard(id) {
-    vsCheck(await supabase.rpc('vs_close_job_card', { p_job_card: id }))
+  // KAN-113: a reason is needed only when an administrator closes without a delivery.
+  async closeJobCard(id, reason = null) {
+    vsCheck(await supabase.rpc('vs_close_job_card', { p_job_card: id, p_reason: reason }))
   },
 
   async reopenJobCard(id) {

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   chargeTotals,
   closeBlocker,
+  canCloseWithoutDelivery,
+  canRecordDelivery,
   canEditCharges,
   canEditService,
   canReopen,
@@ -136,12 +138,29 @@ describe('status rules', () => {
   });
 
   it('closes only completed cards, by accounts', () => {
-    expect(closeBlocker({ card: card('completed') }, accounts)).toBeNull();
+    const delivered = (status: JobCard['status']) => ({ status, delivered_at: '2026-12-01T12:00:00Z' }) as JobCard;
+    expect(closeBlocker({ card: delivered('completed') }, accounts)).toBeNull();
     expect(closeBlocker({ card: card('open') }, accounts)).toMatch(/completed/);
-    expect(closeBlocker({ card: card('completed') }, advisor)).toMatch(/Accounts/);
+    expect(closeBlocker({ card: delivered('completed') }, advisor)).toMatch(/Accounts/);
     const dev = (reason_id: string | null) => ({ reason_id }) as Deviation;
-    expect(closeBlocker({ card: card('completed'), deviations: [dev('r'), dev(null), dev(null)] }, accounts)).toMatch(/2 without a reason/);
-    expect(closeBlocker({ card: card('completed'), deviations: [dev('r')] }, accounts)).toBeNull();
+    expect(closeBlocker({ card: delivered('completed'), deviations: [dev('r'), dev(null), dev(null)] }, accounts)).toMatch(/2 without a reason/);
+    expect(closeBlocker({ card: delivered('completed'), deviations: [dev('r')] }, accounts)).toBeNull();
+  });
+
+  it('closes only after delivery; an admin may close an undelivered card with a reason (KAN-113)', () => {
+    expect(closeBlocker({ card: card('completed') }, accounts)).toMatch(/Record the delivery before closing/);
+    expect(canCloseWithoutDelivery({ card: card('completed') }, admin)).toBe(true);
+    expect(canCloseWithoutDelivery({ card: card('completed') }, accounts)).toBe(false);
+    expect(canCloseWithoutDelivery({ card: { status: 'completed', delivered_at: '2026-12-01T12:00:00Z' } as JobCard }, admin)).toBe(false);
+    expect(canCloseWithoutDelivery({ card: card('completed'), deviations: [{ reason_id: null } as Deviation] }, admin)).toBe(false);
+    expect(canCloseWithoutDelivery({ card: card('open') }, admin)).toBe(false);
+  });
+
+  it('records the delivery only while completed, not after close (KAN-113)', () => {
+    expect(canRecordDelivery('completed', advisor)).toBe(true);
+    expect(canRecordDelivery('closed', advisor)).toBe(false);
+    expect(canRecordDelivery('open', advisor)).toBe(false);
+    expect(canRecordDelivery('completed', accounts)).toBe(false);
   });
 });
 

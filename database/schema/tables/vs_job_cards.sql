@@ -22,6 +22,7 @@ CREATE TABLE "vs_job_cards" (
   "completed_by" uuid NULL,
   "closed_at" timestamptz NULL,
   "closed_by" uuid NULL,
+  "closed_without_delivery_reason" text NULL,
   "created_by" uuid NOT NULL DEFAULT auth.uid(),
   "created_at" timestamptz NOT NULL DEFAULT timezone('utc'::text, now()),
   "updated_at" timestamptz NOT NULL DEFAULT timezone('utc'::text, now()),
@@ -78,3 +79,5 @@ COMMENT ON COLUMN "vs_job_cards"."inspection_technician_id" IS 'Technician who d
 COMMENT ON COLUMN "vs_job_cards"."inspection_done_at" IS 'When the inspection technician finished the inspection (vs_finish_my_inspection, KAN-110).';
 -- enable row-level security for "vs_job_cards" table
 ALTER TABLE "vs_job_cards" ENABLE ROW LEVEL SECURITY;
+-- set comment to column: "closed_without_delivery_reason" on table: "vs_job_cards"
+COMMENT ON COLUMN "vs_job_cards"."closed_without_delivery_reason" IS 'Why an administrator closed the job card without a delivery (customer never collected, unit scrapped; KAN-113).';
