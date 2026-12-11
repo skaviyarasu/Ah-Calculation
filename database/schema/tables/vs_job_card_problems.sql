@@ -42,6 +42,8 @@ CREATE TABLE "vs_job_card_problems" (
   "comeback_note" text NULL,
   "comeback_decided_at" timestamptz NULL,
   "comeback_decided_by" uuid NULL,
+  "planned_start_at" timestamptz NULL,
+  "planned_end_at" timestamptz NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_job_card_problems_analysis_technician_id_fkey" FOREIGN KEY ("analysis_technician_id") REFERENCES "vs_technicians" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "vs_job_card_problems_approval_by_fkey" FOREIGN KEY ("approval_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
@@ -60,6 +62,7 @@ CREATE TABLE "vs_job_card_problems" (
   CONSTRAINT "vs_job_card_problems_comeback_state_check" CHECK ((comeback_state IS NULL) OR (comeback_state = ANY (ARRAY['suggested'::text, 'confirmed'::text, 'dismissed'::text]))),
   CONSTRAINT "vs_job_card_problems_estimated_hours_check" CHECK ((estimated_hours IS NULL) OR (estimated_hours > (0)::numeric)),
   CONSTRAINT "vs_job_card_problems_outsource_check" CHECK ((outsourced OR ((outsource_sent_at IS NULL) AND (outsource_returned_at IS NULL))) AND ((outsource_sent_at IS NULL) OR ((outsource_vendor_id IS NOT NULL) AND (outsource_due_at IS NOT NULL) AND (outsource_due_at >= outsource_sent_at))) AND ((outsource_returned_at IS NULL) OR ((outsource_sent_at IS NOT NULL) AND (outsource_returned_at >= outsource_sent_at)))),
+  CONSTRAINT "vs_job_card_problems_planned_check" CHECK (((planned_start_at IS NULL) = (planned_end_at IS NULL)) AND ((planned_end_at IS NULL) OR (planned_end_at >= planned_start_at))),
   CONSTRAINT "vs_job_card_problems_source_check" CHECK (source = ANY (ARRAY['customer'::text, 'inspection'::text])),
   CONSTRAINT "vs_job_card_problems_spares_eta_check" CHECK ((spares_state <> 'ordered'::text) OR (spares_eta IS NOT NULL)),
   CONSTRAINT "vs_job_card_problems_spares_state_check" CHECK (spares_state = ANY (ARRAY['not_checked'::text, 'in_hand'::text, 'to_order'::text, 'ordered'::text])),
@@ -75,6 +78,8 @@ CREATE INDEX "vs_job_card_problems_comeback_decided_by_idx" ON "vs_job_card_prob
 CREATE INDEX "vs_job_card_problems_comeback_of_idx" ON "vs_job_card_problems" ("comeback_of_problem_id");
 -- create index "vs_job_card_problems_outsource_vendor_idx" to table: "vs_job_card_problems"
 CREATE INDEX "vs_job_card_problems_outsource_vendor_idx" ON "vs_job_card_problems" ("outsource_vendor_id");
+-- create index "vs_job_card_problems_schedule_idx" to table: "vs_job_card_problems"
+CREATE INDEX "vs_job_card_problems_schedule_idx" ON "vs_job_card_problems" ("technician_id", "planned_start_at") WHERE (planned_start_at IS NOT NULL);
 -- set comment to column: "approval" on table: "vs_job_card_problems"
 COMMENT ON COLUMN "vs_job_card_problems"."approval" IS 'Customer decision: pending / approved / declined (declined = advised work, kept on the card).';
 -- set comment to column: "needs_analysis" on table: "vs_job_card_problems"
@@ -89,5 +94,7 @@ COMMENT ON COLUMN "vs_job_card_problems"."spares_state" IS 'Readiness of spares,
 COMMENT ON COLUMN "vs_job_card_problems"."outsourced" IS 'Done by an outside vendor; ready when outsource_returned_at is set. Defaults from the problem type.';
 -- set comment to column: "comeback_state" on table: "vs_job_card_problems"
 COMMENT ON COLUMN "vs_job_card_problems"."comeback_state" IS 'KAN-102: suggested (matched, awaiting the advisor), confirmed (a comeback; counts against the earlier problem), dismissed (with a reason).';
+-- set comment to column: "planned_start_at" on table: "vs_job_card_problems"
+COMMENT ON COLUMN "vs_job_card_problems"."planned_start_at" IS 'KAN-93: scheduled start for technician_id; set only through vs_schedule_problem.';
 -- enable row-level security for "vs_job_card_problems" table
 ALTER TABLE "vs_job_card_problems" ENABLE ROW LEVEL SECURITY;

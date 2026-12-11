@@ -27,6 +27,7 @@ import type {
 import QuotationTab, { ApprovalPill } from './QuotationTab.tsx';
 import { FlowPanel, ReadinessPanel } from './ReadinessPanels.tsx';
 import { ComebackPanel } from './ComebackPanels.tsx';
+import { SchedulePanel } from './SchedulePanels.tsx';
 import type { ComebackSource } from '../../lib/vehicleService/index.ts';
 import { HandoverFields, HandoverSummary, QualityCheckTab, emptyHandover, handoverError } from './QualityPanels.tsx';
 import type { Vendor, WaitingReason } from '../../lib/vehicleService/index.ts';
@@ -331,7 +332,7 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
           <DetailsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} serviceType={serviceType} canEditRegister={access.canManageJobCards} onOpenUnit={onOpenUnit} />
         </>
       )}
-      {tab === 'problems' && <ProblemsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} technicians={typeTechnicians} problemTypes={typeProblemTypes} vendors={vendors} />}
+      {tab === 'problems' && <ProblemsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} technicians={typeTechnicians} problemTypes={typeProblemTypes} vendors={vendors} calendar={calendar} />}
       {tab === 'quotation' && (
         <QuotationTab
           bundle={bundle}
@@ -769,7 +770,7 @@ function ProblemTypeSelect({ types, value, onChange, disabled }: { types: Proble
   );
 }
 
-function ProblemsTab({ bundle, editable, busy, run, api, technicians, problemTypes, vendors }: TabProps & { technicians: Technician[]; problemTypes: ProblemType[]; vendors: Vendor[] }) {
+function ProblemsTab({ bundle, editable, busy, run, api, technicians, problemTypes, vendors, calendar }: TabProps & { technicians: Technician[]; problemTypes: ProblemType[]; vendors: Vendor[]; calendar: ShopCalendar | null }) {
   const [description, setDescription] = useState('');
   const [technician, setTechnician] = useState<string | null>(null);
   const [typeId, setTypeId] = useState<string | null>(null);
@@ -799,7 +800,7 @@ function ProblemsTab({ bundle, editable, busy, run, api, technicians, problemTyp
       {bundle.problems.length === 0 && <p className="text-sm text-genie-text-secondary">No problems recorded yet.</p>}
       <div className="flex flex-col gap-4">
         {bundle.problems.map((p, i) => (
-          <ProblemRow key={p.id} index={i} problem={p} editable={editable} busy={busy} run={run} api={api} technicians={technicians} problemTypes={problemTypes} vendors={vendors} source={bundle.comebackSources.find((c) => c.problem_id === p.comeback_of_problem_id) ?? null} />
+          <ProblemRow key={p.id} index={i} problem={p} editable={editable} busy={busy} run={run} api={api} technicians={technicians} problemTypes={problemTypes} vendors={vendors} source={bundle.comebackSources.find((c) => c.problem_id === p.comeback_of_problem_id) ?? null} card={bundle.card} stageLogs={bundle.stageLogs} calendar={calendar} />
         ))}
       </div>
       {editable && (
@@ -833,7 +834,20 @@ function ProblemRow({
   problemTypes,
   vendors,
   source,
-}: Omit<TabProps, 'bundle'> & { index: number; problem: Problem; technicians: Technician[]; problemTypes: ProblemType[]; vendors: Vendor[]; source: ComebackSource | null }) {
+  card,
+  stageLogs,
+  calendar,
+}: Omit<TabProps, 'bundle'> & {
+  index: number;
+  problem: Problem;
+  technicians: Technician[];
+  problemTypes: ProblemType[];
+  vendors: Vendor[];
+  source: ComebackSource | null;
+  card: JobCard;
+  stageLogs: StageLog[];
+  calendar: ShopCalendar | null;
+}) {
   const [description, setDescription] = useState(problem.description);
   const [diagnosis, setDiagnosis] = useState(problem.diagnosis ?? '');
   const [estimate, setEstimate] = useState(problem.estimated_hours === null ? '' : String(problem.estimated_hours));
@@ -919,6 +933,7 @@ function ProblemRow({
       {problem.approval === 'approved' && problem.status === 'open' && (
         <ReadinessPanel problem={problem} editable={editable} busy={busy} run={run} api={api} vendors={vendors} problemType={problemTypes.find((t) => t.id === problem.problem_type_id) ?? null} />
       )}
+      <SchedulePanel problem={problem} card={card} stageLogs={stageLogs} technicians={technicians} calendar={calendar} editable={editable} busy={busy} run={run} api={api} />
     </div>
   );
 }

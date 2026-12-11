@@ -2504,6 +2504,27 @@ export const vehicleService = {
     }
   },
 
+  async scheduleProblem(problemId, technicianId, startIso, endIso) {
+    vsCheck(await supabase.rpc('vs_schedule_problem', { p_problem: problemId, p_technician: technicianId, p_start: startIso, p_end: endIso }))
+  },
+
+  async unscheduleProblem(problemId) {
+    vsCheck(await supabase.rpc('vs_unschedule_problem', { p_problem: problemId }))
+  },
+
+  async listTechnicianPlans(technicianId) {
+    const r = await supabase
+      .from('vs_job_card_problems')
+      .select('id, planned_start_at, planned_end_at')
+      .eq('technician_id', technicianId)
+      .eq('status', 'open')
+      .gte('planned_end_at', new Date().toISOString())
+      .order('planned_end_at')
+      .limit(200)
+    vsCheck(r)
+    return r.data || []
+  },
+
   async decideComeback(problemId, confirm, note) {
     const { data, error } = await supabase.rpc('vs_decide_comeback', { p_problem: problemId, p_confirm: confirm, p_note: note })
     if (error) throw error

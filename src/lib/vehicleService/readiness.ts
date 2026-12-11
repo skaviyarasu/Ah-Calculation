@@ -94,6 +94,8 @@ export function projectProblem(
   // Spares ordered and work at a vendor: wait for the later of the two.
   if (availableAt !== null && p.spares_state === 'ordered' && p.spares_eta) availableAt = Math.max(availableAt, ms(p.spares_eta));
   if (availableAt !== null && p.outsourced && p.outsource_sent_at && !p.outsource_returned_at && p.outsource_due_at) availableAt = Math.max(availableAt, ms(p.outsource_due_at));
+  // KAN-93: a scheduled problem starts at its planned start (or later, if it can't be worked on yet).
+  if (availableAt !== null && p.status === 'open' && p.planned_start_at) availableAt = Math.max(availableAt, ms(p.planned_start_at));
   const finishAt = availableAt === null ? null : workingInstantAfter(calendar, availableAt, remainingMinutes);
   return { problemId: p.id, readiness, availableAt, remainingMinutes, finishAt };
 }
