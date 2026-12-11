@@ -210,24 +210,26 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
                       ['By problem type', ftr.byType, (id: string) => problemTypes.find((t) => t.id === id)?.name ?? 'No type'],
                     ] as const
                   ).map(([title, list, label]) => (
-                    <table key={title} className="w-full text-left text-sm">
-                      <thead>
-                        <tr className="text-genie-text-secondary">
-                          <th className="py-1 pr-4 font-medium">{title}</th>
-                          <th className="py-1 pr-4 text-right font-medium">Problems</th>
-                          <th className="py-1 pr-4 text-right font-medium">Right first time</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {list.map((r) => (
-                          <tr key={r.key} className="border-t border-genie-border">
-                            <td className="py-1 pr-4">{label(r.key)}</td>
-                            <td className="py-1 pr-4 text-right tabular-nums">{r.checked}</td>
-                            <td className="py-1 pr-4 text-right tabular-nums">{formatShare(r.right / r.checked)}</td>
+                    <div className="w-full overflow-x-auto">
+                      <table key={title} className="w-full text-left text-sm">
+                        <thead>
+                          <tr className="text-genie-text-secondary">
+                            <th className="py-1 pr-4 font-medium">{title}</th>
+                            <th className="py-1 pr-4 text-right font-medium">Problems</th>
+                            <th className="py-1 pr-4 text-right font-medium">Right first time</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          {list.map((r) => (
+                            <tr key={r.key} className="border-t border-genie-border">
+                              <td className="py-1 pr-4">{label(r.key)}</td>
+                              <td className="py-1 pr-4 text-right tabular-nums">{r.checked}</td>
+                              <td className="py-1 pr-4 text-right tabular-nums">{formatShare(r.right / r.checked)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   ))}
                 </div>
               </>
@@ -252,26 +254,28 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
                       ['By problem type', comebacks.byType, (id: string) => problemTypes.find((t) => t.id === id)?.name ?? 'No type'],
                     ] as const
                   ).map(([title, list, label]) => (
-                    <table key={title} className="w-full text-left text-sm">
-                      <thead>
-                        <tr className="text-genie-text-secondary">
-                          <th className="py-1 pr-4 font-medium">{title}</th>
-                          <th className="py-1 pr-4 text-right font-medium">Problems</th>
-                          <th className="py-1 pr-4 text-right font-medium">Came back</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {list.map((r) => (
-                          <tr key={r.key} className="border-t border-genie-border">
-                            <td className="py-1 pr-4">{label(r.key)}</td>
-                            <td className="py-1 pr-4 text-right tabular-nums">{r.delivered}</td>
-                            <td className={`py-1 pr-4 text-right tabular-nums ${r.comebacks ? 'text-genie-danger-fg' : ''}`}>
-                              {r.comebacks} ({formatShare(r.comebacks / r.delivered)})
-                            </td>
+                    <div className="w-full overflow-x-auto">
+                      <table key={title} className="w-full text-left text-sm">
+                        <thead>
+                          <tr className="text-genie-text-secondary">
+                            <th className="py-1 pr-4 font-medium">{title}</th>
+                            <th className="py-1 pr-4 text-right font-medium">Problems</th>
+                            <th className="py-1 pr-4 text-right font-medium">Came back</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          {list.map((r) => (
+                            <tr key={r.key} className="border-t border-genie-border">
+                              <td className="py-1 pr-4">{label(r.key)}</td>
+                              <td className="py-1 pr-4 text-right tabular-nums">{r.delivered}</td>
+                              <td className={`py-1 pr-4 text-right tabular-nums ${r.comebacks ? 'text-genie-danger-fg' : ''}`}>
+                                {r.comebacks} ({formatShare(r.comebacks / r.delivered)})
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   ))}
                 </div>
               </>
@@ -287,24 +291,26 @@ export default function CustomerMeasures({ api }: CustomerMeasuresProps) {
             {waitRows.length === 0 ? (
               <p className="text-sm text-genie-text-secondary">No waiting recorded on these job cards.</p>
             ) : (
-              <table className="w-full max-w-2xl text-left text-sm">
-                <thead>
-                  <tr className="text-genie-text-secondary">
-                    <th className="py-1 pr-4 font-medium">Reason</th>
-                    <th className="py-1 pr-4 text-right font-medium">Times</th>
-                    <th className="py-1 pr-4 text-right font-medium">Total (clock)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {waitRows.map((w) => (
-                    <tr key={w.name} className="border-t border-genie-border">
-                      <td className="py-1 pr-4">{w.name}</td>
-                      <td className="py-1 pr-4 text-right tabular-nums">{w.count}</td>
-                      <td className="py-1 pr-4 text-right tabular-nums">{formatMinutes(Math.round(w.minutes))}</td>
+              <div className="w-full overflow-x-auto">
+                <table className="w-full max-w-2xl text-left text-sm">
+                  <thead>
+                    <tr className="text-genie-text-secondary">
+                      <th className="py-1 pr-4 font-medium">Reason</th>
+                      <th className="py-1 pr-4 text-right font-medium">Times</th>
+                      <th className="py-1 pr-4 text-right font-medium">Total (clock)</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {waitRows.map((w) => (
+                      <tr key={w.name} className="border-t border-genie-border">
+                        <td className="py-1 pr-4">{w.name}</td>
+                        <td className="py-1 pr-4 text-right tabular-nums">{w.count}</td>
+                        <td className="py-1 pr-4 text-right tabular-nums">{formatMinutes(Math.round(w.minutes))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
             <p className="text-xs text-genie-text-secondary">
               Waiting the advisor recorded on the delivered job cards (from KAN-92). Waiting for spares, the vendor or the customer&apos;s decision shows on the Priority board.

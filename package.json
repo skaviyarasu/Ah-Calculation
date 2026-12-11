@@ -11,6 +11,7 @@
         "test": "vitest run tests/cellGrouping tests/vehicleService tests/pwa",
         "test:parity": "vitest run tests/parity",
         "test:all": "vitest run",
+        "audit:ui": "node tools/ui-audit/run.mjs",
         "fixtures": "python tests/fixtures/make_fixtures.py"
     },
     "dependencies": {

@@ -448,21 +448,23 @@ export function HistoryList({ cards, compact, onOpen, exclude }: { cards: JobCar
   const shown = cards.filter((c) => c.id !== exclude);
   if (shown.length === 0) return <p className="text-sm text-genie-text-secondary">No other job cards.</p>;
   return (
-    <table className="w-full text-left text-sm">
-      <tbody>
-        {shown.slice(0, compact ? 5 : 100).map((c) => (
-          <tr key={c.id} className={`border-t border-genie-border ${onOpen ? 'cursor-pointer hover:bg-genie-muted' : ''}`} onClick={onOpen ? () => onOpen(c.id) : undefined}>
-            <td className="whitespace-nowrap py-1.5 pr-4 font-medium">{c.job_card_no}</td>
-            <td className="whitespace-nowrap py-1.5 pr-4">{formatDateTime(c.received_at)}</td>
-            <td className="py-1.5 pr-4">{c.customer_name}</td>
-            <td className="py-1.5 pr-4 text-genie-text-secondary">{c.unit && c.vehicle ? `${c.unit.tag_no} · ${vehicleNumber(c.vehicle)}` : c.unit ? c.unit.tag_no : c.vehicle ? vehicleNumber(c.vehicle) : ''}</td>
-            <td className="py-1.5">
-              <StatusPill status={c.status} />
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div className="w-full overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <tbody>
+          {shown.slice(0, compact ? 5 : 100).map((c) => (
+            <tr key={c.id} className={`border-t border-genie-border ${onOpen ? 'cursor-pointer hover:bg-genie-muted' : ''}`} onClick={onOpen ? () => onOpen(c.id) : undefined}>
+              <td className="whitespace-nowrap py-1.5 pr-4 font-medium">{c.job_card_no}</td>
+              <td className="whitespace-nowrap py-1.5 pr-4">{formatDateTime(c.received_at)}</td>
+              <td className="py-1.5 pr-4">{c.customer_name}</td>
+              <td className="py-1.5 pr-4 text-genie-text-secondary">{c.unit && c.vehicle ? `${c.unit.tag_no} · ${vehicleNumber(c.vehicle)}` : c.unit ? c.unit.tag_no : c.vehicle ? vehicleNumber(c.vehicle) : ''}</td>
+              <td className="py-1.5">
+                <StatusPill status={c.status} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

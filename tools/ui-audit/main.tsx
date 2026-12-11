@@ -1,0 +1,50 @@
+/**
+ * UI audit page (KAN-107): one service screen inside the real app shell, over sample data.
+ * ?screen=<id> picks the screen (see SCREENS); run.mjs opens each at every NFR-APP-008 size.
+ */
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/500.css';
+import '@fontsource/inter/600.css';
+import '../../src/index.css';
+import GenieShell from '../../src/components/GenieShell.jsx';
+import JobCards from '../../src/components/vehicleService/JobCards.tsx';
+import JobCardDetail from '../../src/components/vehicleService/JobCardDetail.tsx';
+import AndonBoard from '../../src/components/vehicleService/AndonBoard.tsx';
+import PriorityBoard from '../../src/components/vehicleService/PriorityBoard.tsx';
+import TechnicianDay from '../../src/components/vehicleService/TechnicianDay.tsx';
+import FollowUps from '../../src/components/vehicleService/FollowUps.tsx';
+import DeviationsReport from '../../src/components/vehicleService/DeviationsReport.tsx';
+import CustomerMeasures from '../../src/components/vehicleService/CustomerMeasures.tsx';
+import ProblemSolving from '../../src/components/vehicleService/ProblemSolving.tsx';
+import ServiceSetup from '../../src/components/vehicleService/ServiceSetup.tsx';
+import MyWork from '../../src/components/vehicleService/MyWork.tsx';
+import LoginGate from '../../src/LoginGate.jsx';
+import { fakeApi, fullAccess, technicianAccess } from './fixtures.ts';
+
+const api = fakeApi;
+const a = fullAccess;
+export const SCREENS: Record<string, { label: string; render: () => React.ReactNode }> = {
+  'service-my-work': { label: 'My work', render: () => <MyWork api={api} access={technicianAccess} /> },
+  'job-cards': { label: 'Job cards', render: () => <JobCards api={api} access={a} branchId="b1" /> },
+  'job-card': { label: 'Job card', render: () => <JobCardDetail api={api} access={a} jobCardId="jc1" onBack={() => undefined} /> },
+  'service-andon': { label: 'Andon board', render: () => <AndonBoard api={api} access={a} /> },
+  'service-priority': { label: 'Priority', render: () => <PriorityBoard api={api} access={a} /> },
+  'service-technician-day': { label: 'Technician day', render: () => <TechnicianDay api={api} access={a} /> },
+  'service-follow-ups': { label: 'Follow-ups', render: () => <FollowUps api={api} access={a} /> },
+  'service-deviations': { label: 'Deviations', render: () => <DeviationsReport api={api} access={a} /> },
+  'service-measures': { label: 'Customer measures', render: () => <CustomerMeasures api={api} /> },
+  'service-problem-solving': { label: 'Problem solving', render: () => <ProblemSolving api={api} access={a} /> },
+  'service-setup': { label: 'Service set-up', render: () => <ServiceSetup api={api} branchId="b1" /> },
+};
+
+const screen = new URLSearchParams(location.search).get('screen') ?? 'job-cards';
+const groups = [{ id: 'service', label: 'Service', breadcrumb: 'Service', items: Object.entries(SCREENS).map(([id, s]) => ({ id, label: s.label, description: '' })) }];
+
+createRoot(document.getElementById('root')!).render(
+  // The sign-in screen (no database configured here, so it always asks to sign in).
+  screen === 'login' ? <LoginGate>{null}</LoginGate> : <GenieShell groups={groups} currentView={screen} onSelect={(id: string) => (location.search = `?screen=${id}`)} user={{ name: 'Kavi', roleLabel: 'Admin', place: 'Anna Nagar' }} onSignOut={() => undefined} topBarRight={null}>
+    {SCREENS[screen]?.render() ?? <p>Unknown screen {screen}</p>}
+  </GenieShell>,
+);

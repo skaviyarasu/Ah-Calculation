@@ -123,7 +123,7 @@ export default function FollowUps({ api, access }: FollowUpsProps) {
                   </span>
                   {canLog && open !== f.card.id && (
                     <span className="ml-auto">
-                      <button type="button" className="genie-btn-primary" onClick={() => setOpen(f.card.id)}>
+                      <button type="button" className="genie-btn-secondary" onClick={() => setOpen(f.card.id)}>
                         Log follow-up
                       </button>
                     </span>

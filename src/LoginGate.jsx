@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { auth, supabase, inventory } from './lib/supabase';
+import wordmark from './assets/genie/genie-wordmark-reversed.png';
+import { KindNotice } from './components/vehicleService/ui.tsx';
 
 export default function LoginGate({ children }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -10,6 +12,8 @@ export default function LoginGate({ children }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  // Sign-in problem shown on the page, not in a pop-up (NFR-APP-009 rules 9 and 11, KAN-107).
+  const [problem, setProblem] = useState(null);
 
   // Initialize Supabase authentication
 useEffect(() => {
@@ -76,112 +80,77 @@ useEffect(() => {
   async function handleLogin(e) {
     e.preventDefault();
     if (!email.trim() || !password) {
-      alert('Please enter both email and password');
+      setProblem({ title: 'Email and password are both needed', next: 'Next: type your email and your password, then tap Sign in.' });
       return;
     }
 
+    setProblem(null);
     setSubmitting(true);
     try {
       await auth.signIn(email, password);
       // Success handled by auth state change listener
     } catch (error) {
       console.error('Login error:', error);
-      alert(error.message || 'Login failed. Please check your credentials.');
+      setProblem({
+        title: 'Could not sign you in',
+        why: error.message || 'The email or password did not match.',
+        next: 'Next: check both and try again. If you forgot your password, ask your administrator.',
+      });
     }
     setSubmitting(false);
   }
 
+  // Genie look (Figma Cell-Grouping-UI); phone first: one column, 56 px main button (NFR-APP-008, 009).
+  const frame = (content) => (
+    <div className="flex min-h-screen items-center justify-center bg-genie-app p-4 font-body text-genie-text">
+      <div className="w-full max-w-md overflow-hidden rounded-genie-lg border border-genie-border bg-genie-surface">
+        <div className="bg-genie-primary px-6 py-5">
+          <img src={wordmark} alt="Genie" className="h-8 w-auto" />
+        </div>
+        <div className="flex flex-col gap-4 p-6">{content}</div>
+      </div>
+    </div>
+  );
+
   // Show loading spinner while checking authentication
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 to-gray-100 p-6">
-        <div className="bg-white rounded-2xl shadow-xl p-8 text-center border border-gray-200">
-          <div className="flex flex-col items-center gap-4">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
-            <div>
-              <p className="text-gray-700 font-medium mb-1">Verifying Authentication</p>
-              <p className="text-sm text-gray-500">Checking your session...</p>
-            </div>
-          </div>
-        </div>
-      </div>
+    return frame(
+      <div role="status" className="flex items-center gap-3 leading-[1.4]">
+        <span className="h-6 w-6 animate-spin rounded-full border-2 border-genie-border border-t-genie-primary" aria-hidden="true" />
+        <span className="text-base text-genie-text">Checking your sign-in…</span>
+      </div>,
     );
   }
 
   if (!isAuthenticated) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 to-gray-100 p-6">
-        <div className="bg-white max-w-md w-full rounded-2xl shadow-xl p-8 space-y-6 border border-gray-200">
-          <div className="text-center">
-            <div className="mb-4">
-              <div className="inline-flex items-center justify-center w-16 h-16 bg-blue-100 rounded-full mb-3">
-                <svg className="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                </svg>
-              </div>
-            </div>
-            <h1 className="text-3xl font-bold text-gray-900 mb-2">
-              AH Balancer
-            </h1>
-            <p className="text-gray-600 text-sm">Sign in to access your battery optimization tools</p>
-            <div className="mt-3 flex items-center justify-center gap-2 text-xs text-gray-500">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-              </svg>
-              <span>Protected Access</span>
-            </div>
-          </div>
-
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Email
-              </label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="Enter your email"
-                required
-                autoFocus
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Password
-              </label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="Enter your password"
-                required
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className={`w-full py-3 px-4 rounded-xl font-medium transition-colors ${
-                submitting
-                  ? 'bg-gray-400 text-gray-200 cursor-not-allowed'
-                  : 'bg-blue-600 hover:bg-blue-700 text-white'
-              }`}
-            >
-              {submitting ? 'Signing in...' : 'Sign In'}
-            </button>
-</form>
-
-          <p className="text-center text-xs text-gray-500">
-            Accounts are created by an administrator. Contact your administrator if you need access.
-          </p>
+    return frame(
+      <>
+        <div className="leading-[1.4]">
+          <h1 className="text-[22px] font-semibold text-genie-text">Sign in</h1>
+          <p className="text-sm text-genie-text-secondary">Use the email and password your administrator gave you.</p>
         </div>
-</div>
-);
-}
+        {problem && (
+          <KindNotice title={problem.title} next={problem.next}>
+            {problem.why}
+          </KindNotice>
+        )}
+        <form onSubmit={handleLogin} className="flex flex-col gap-4" noValidate>
+          <label className="flex flex-col gap-1">
+            <span className="genie-label">Type your email</span>
+            <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className="genie-field" required autoFocus />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="genie-label">Type your password</span>
+            <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="genie-field" required />
+          </label>
+          <button type="submit" disabled={submitting} className="genie-btn-primary h-14 w-full lg:h-12">
+            {submitting ? 'Signing in…' : 'Sign in'}
+          </button>
+        </form>
+        <p className="text-xs leading-[1.4] text-genie-text-secondary">Accounts are created by an administrator. Ask your administrator if you need access.</p>
+      </>,
+    );
+  }
 
   // Authenticated: the app shell (Genie sidebar) shows the user and Sign out.
   return <>{children}</>;

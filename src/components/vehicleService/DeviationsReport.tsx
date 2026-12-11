@@ -157,28 +157,30 @@ export default function DeviationsReport({ api, access }: DeviationsReportProps)
         {counts.length === 0 ? (
           <p className="text-sm text-genie-text-secondary">{loading ? 'Loading…' : 'No deviations in this period.'}</p>
         ) : (
-          <table className="w-full max-w-xl text-left text-sm">
-            <thead>
-              <tr className="text-genie-text-secondary">
-                <th className="py-1 pr-4 font-medium">Reason</th>
-                <th className="py-1 pr-4 text-right font-medium">Deviations</th>
-                <th className="py-1 pr-4 text-right font-medium">Time over plan</th>
-                <th className="py-1 text-right font-medium">In problem solving</th>
-              </tr>
-            </thead>
-            <tbody>
-              {counts.map((c) => (
-                <tr key={c.reasonId ?? 'none'} className="border-t border-genie-border">
-                  <td className={`py-1 pr-4 ${c.reasonId === null ? 'text-genie-warning-fg' : ''}`}>{c.name}</td>
-                  <td className="py-1 pr-4 text-right tabular-nums">{c.count}</td>
-                  <td className="py-1 pr-4 text-right tabular-nums">{formatMinutes(c.overMinutes)}</td>
-                  <td className="py-1 text-right tabular-nums">
-                    {analysed(c.reasonId)} of {c.count}
-                  </td>
+          <div className="w-full overflow-x-auto">
+            <table className="w-full max-w-xl text-left text-sm">
+              <thead>
+                <tr className="text-genie-text-secondary">
+                  <th className="py-1 pr-4 font-medium">Reason</th>
+                  <th className="py-1 pr-4 text-right font-medium">Deviations</th>
+                  <th className="py-1 pr-4 text-right font-medium">Time over plan</th>
+                  <th className="py-1 text-right font-medium">In problem solving</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {counts.map((c) => (
+                  <tr key={c.reasonId ?? 'none'} className="border-t border-genie-border">
+                    <td className={`py-1 pr-4 ${c.reasonId === null ? 'text-genie-warning-fg' : ''}`}>{c.name}</td>
+                    <td className="py-1 pr-4 text-right tabular-nums">{c.count}</td>
+                    <td className="py-1 pr-4 text-right tabular-nums">{formatMinutes(c.overMinutes)}</td>
+                    <td className="py-1 text-right tabular-nums">
+                      {analysed(c.reasonId)} of {c.count}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
 
@@ -190,28 +192,30 @@ export default function DeviationsReport({ api, access }: DeviationsReportProps)
         {andon.length === 0 ? (
           <p className="text-sm text-genie-text-secondary">{loading ? 'Loading…' : 'No andon calls in this period.'}</p>
         ) : (
-          <table className="w-full max-w-2xl text-left text-sm">
-            <thead>
-              <tr className="text-genie-text-secondary">
-                <th className="py-1 pr-4 font-medium">Reason</th>
-                <th className="py-1 pr-4 text-right font-medium">Calls</th>
-                <th className="py-1 pr-4 text-right font-medium">Still open</th>
-                <th className="py-1 pr-4 text-right font-medium">Time to respond</th>
-                <th className="py-1 text-right font-medium">Time to resolve</th>
-              </tr>
-            </thead>
-            <tbody>
-              {andon.map((a) => (
-                <tr key={a.reasonId} className="border-t border-genie-border">
-                  <td className="py-1 pr-4">{a.name}</td>
-                  <td className="py-1 pr-4 text-right tabular-nums">{a.calls}</td>
-                  <td className={`py-1 pr-4 text-right tabular-nums ${a.open ? 'text-genie-danger-fg' : ''}`}>{a.open}</td>
-                  <td className="py-1 pr-4 text-right tabular-nums">{optMinutes(a.avgToAcknowledge)}</td>
-                  <td className="py-1 text-right tabular-nums">{optMinutes(a.avgToResolve)}</td>
+          <div className="w-full overflow-x-auto">
+            <table className="w-full max-w-2xl text-left text-sm">
+              <thead>
+                <tr className="text-genie-text-secondary">
+                  <th className="py-1 pr-4 font-medium">Reason</th>
+                  <th className="py-1 pr-4 text-right font-medium">Calls</th>
+                  <th className="py-1 pr-4 text-right font-medium">Still open</th>
+                  <th className="py-1 pr-4 text-right font-medium">Time to respond</th>
+                  <th className="py-1 text-right font-medium">Time to resolve</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {andon.map((a) => (
+                  <tr key={a.reasonId} className="border-t border-genie-border">
+                    <td className="py-1 pr-4">{a.name}</td>
+                    <td className="py-1 pr-4 text-right tabular-nums">{a.calls}</td>
+                    <td className={`py-1 pr-4 text-right tabular-nums ${a.open ? 'text-genie-danger-fg' : ''}`}>{a.open}</td>
+                    <td className="py-1 pr-4 text-right tabular-nums">{optMinutes(a.avgToAcknowledge)}</td>
+                    <td className="py-1 text-right tabular-nums">{optMinutes(a.avgToResolve)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
 
@@ -266,7 +270,9 @@ export default function DeviationsReport({ api, access }: DeviationsReportProps)
                   <tr key={r.id} className="border-t border-genie-border align-top">
                     {canLink && (
                       <td className="py-1 pr-2">
-                        <input type="checkbox" aria-label="Select" checked={picked.has(r.id)} onChange={() => togglePick(r.id)} />
+                        <label className="flex items-center">
+                          <input type="checkbox" aria-label="Select" checked={picked.has(r.id)} onChange={() => togglePick(r.id)} />
+                        </label>
                       </td>
                     )}
                     <td className="whitespace-nowrap py-1 pr-4">{formatDateTime(r.detected_at)}</td>

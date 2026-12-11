@@ -242,12 +242,12 @@ function BoardCard({
     >
       <div className="flex items-baseline justify-between gap-2">
         <span className={`font-mono font-semibold text-genie-text ${tv ? 'text-xl' : 'text-sm'}`}>{card.job_card_no}</span>
-        <span className={`font-semibold uppercase ${LEVEL_TEXT[state.level]} ${tv ? 'text-sm' : 'text-[10px]'}`}>{LEVEL_LABEL[state.level]}</span>
+        <span className={`font-semibold uppercase ${LEVEL_TEXT[state.level]} ${tv ? 'text-sm' : 'text-xs'}`}>{LEVEL_LABEL[state.level]}</span>
       </div>
       <span className={`text-genie-text ${tv ? 'text-base' : 'text-xs'}`}>
         {[subject, card.customer_name].filter(Boolean).join(' · ')}
       </span>
-      {!tv && typeName && <span className="text-[11px] text-genie-text-secondary">{typeName}</span>}
+      {!tv && typeName && <span className="text-xs text-genie-text-secondary">{typeName}</span>}
       {running && <span className={`text-genie-info-fg ${tv ? 'text-base' : 'text-xs'}`}>▶ {running}</span>}
       {promise && (
         <span className={`tabular-nums ${tv ? 'text-base' : 'text-xs'} ${state.minutesToPromise! < 0 ? 'text-genie-danger-fg' : 'text-genie-text-secondary'}`}>{promise}</span>

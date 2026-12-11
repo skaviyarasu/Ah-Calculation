@@ -35,7 +35,7 @@ import {
   standardLines,
   vehicleNumber,
 } from '../../lib/vehicleService/index.ts';
-import { Field, LinkButton, field, formatDateTime, fromLocalInput, toLocalInput } from './ui.tsx';
+import { ConfirmButton, Field, LinkButton, field, formatDateTime, fromLocalInput, toLocalInput } from './ui.tsx';
 
 export interface QuotationTabProps {
   bundle: JobCardBundle;
@@ -108,33 +108,35 @@ export default function QuotationTab({ bundle, access, busy, run, api, serviceTy
       {quotations.length > 0 && (
         <section className="genie-card">
           <h3 className="genie-card-title">Issued quotations</h3>
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="text-genie-text-secondary">
-                {['Quotation', 'Issued', 'Expected delivery', 'Total', ''].map((h, i) => (
-                  <th key={h || i} className={`py-1 pr-4 font-medium ${i === 3 ? 'text-right' : ''}`}>
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {[...quotations].reverse().map((q) => (
-                <tr key={q.id} className="border-t border-genie-border">
-                  <td className="py-1 pr-4 font-mono">
-                    {q.quote_no}
-                    {q.id === latest?.id ? <span className="ml-2 genie-pill border-genie-info-border bg-genie-info-bg text-genie-info-fg">latest</span> : ''}
-                  </td>
-                  <td className="whitespace-nowrap py-1 pr-4">{formatDateTime(q.issued_at)}</td>
-                  <td className="whitespace-nowrap py-1 pr-4">{formatDateTime(q.expected_delivery_at)}</td>
-                  <td className="py-1 pr-4 text-right tabular-nums">{rupees(q.total)}</td>
-                  <td className="py-1 text-right">
-                    <LinkButton onClick={() => printQuotation(q, bundle, serviceType, branchName)}>Print</LinkButton>
-                  </td>
+          <div className="w-full overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="text-genie-text-secondary">
+                  {['Quotation', 'Issued', 'Expected delivery', 'Total', ''].map((h, i) => (
+                    <th key={h || i} className={`py-1 pr-4 font-medium ${i === 3 ? 'text-right' : ''}`}>
+                      {h}
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {[...quotations].reverse().map((q) => (
+                  <tr key={q.id} className="border-t border-genie-border">
+                    <td className="py-1 pr-4 font-mono">
+                      {q.quote_no}
+                      {q.id === latest?.id ? <span className="ml-2 genie-pill border-genie-info-border bg-genie-info-bg text-genie-info-fg">latest</span> : ''}
+                    </td>
+                    <td className="whitespace-nowrap py-1 pr-4">{formatDateTime(q.issued_at)}</td>
+                    <td className="whitespace-nowrap py-1 pr-4">{formatDateTime(q.expected_delivery_at)}</td>
+                    <td className="py-1 pr-4 text-right tabular-nums">{rupees(q.total)}</td>
+                    <td className="py-1 text-right">
+                      <LinkButton onClick={() => printQuotation(q, bundle, serviceType, branchName)}>Print</LinkButton>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       )}
 
@@ -420,18 +422,28 @@ function IssueSection({
         <Field label="Notes on the quotation" className="min-w-[16rem] flex-1">
           <input className={field} value={notes} placeholder="e.g. Valid for 7 days" onChange={(e) => setNotes(e.target.value)} />
         </Field>
-        <button
-          type="button"
-          className={latest && !changed ? 'genie-btn-secondary' : 'genie-btn-primary'}
-          disabled={busy || why !== null}
-          title={why ?? 'Number and save this version'}
-          onClick={() => {
-            if (latest && !window.confirm(`Issue a new version after ${latest.quote_no}? The customer's decisions are asked again.`)) return;
-            run(() => api.issueQuotation(bundle.card.id, expectedIso as string, notes));
-          }}
-        >
-          {latest ? 'Issue new version' : 'Issue quotation'}
-        </button>
+        {latest ? (
+          <ConfirmButton
+            className={changed ? 'genie-btn-primary' : 'genie-btn-secondary'}
+            disabled={busy || why !== null}
+            title={why ?? 'Number and save this version'}
+            question={`Issue a new version after ${latest.quote_no}? The customer's decisions are asked again.`}
+            confirmLabel="Issue new version"
+            onConfirm={() => run(() => api.issueQuotation(bundle.card.id, expectedIso as string, notes))}
+          >
+            Issue new version
+          </ConfirmButton>
+        ) : (
+          <button
+            type="button"
+            className="genie-btn-primary"
+            disabled={busy || why !== null}
+            title={why ?? 'Number and save this version'}
+            onClick={() => run(() => api.issueQuotation(bundle.card.id, expectedIso as string, notes))}
+          >
+            Issue quotation
+          </button>
+        )}
       </div>
       {why && <p className="text-xs text-genie-text-secondary">{why}</p>}
     </section>
@@ -609,13 +621,17 @@ export function printQuotation(q: Quotation, bundle: JobCardBundle, serviceType:
       <div><div class="muted">Customer</div><div><strong>${escapeHtml(card.customer_name)}</strong></div>${card.customer_phone ? `<div>${escapeHtml(card.customer_phone)}</div>` : ''}</div>
       <div style="text-align:right">${item ? `<div class="muted">Vehicle / unit</div><div>${escapeHtml(item)}</div>` : ''}<div class="muted" style="margin-top:2mm">Expected delivery</div><div><strong>${escapeHtml(formatDateTime(q.expected_delivery_at))}</strong></div></div>
     </div>
-    <table><thead><tr><th></th><th>Description</th><th class="r">Qty / h</th><th class="r">Rate</th><th class="r">GST</th><th class="r">Amount</th><th class="r">GST amt</th><th class="r">Total</th></tr></thead><tbody>${rows}</tbody></table>
-    <table class="totals"><tbody>
-      <tr><td>Spares</td><td class="r">${rupees(totals.spares)}</td></tr>
-      <tr><td>Labour</td><td class="r">${rupees(totals.labour)}</td></tr>
-      ${gstRows}
-      <tr class="grand"><td>Total</td><td class="r">${rupees(totals.total)}</td></tr>
-    </tbody></table>
+    <div className="w-full overflow-x-auto">
+      <table><thead><tr><th></th><th>Description</th><th class="r">Qty / h</th><th class="r">Rate</th><th class="r">GST</th><th class="r">Amount</th><th class="r">GST amt</th><th class="r">Total</th></tr></thead><tbody>${rows}</tbody></table>
+    </div>
+    <div className="w-full overflow-x-auto">
+      <table class="totals"><tbody>
+        <tr><td>Spares</td><td class="r">${rupees(totals.spares)}</td></tr>
+        <tr><td>Labour</td><td class="r">${rupees(totals.labour)}</td></tr>
+        ${gstRows}
+        <tr class="grand"><td>Total</td><td class="r">${rupees(totals.total)}</td></tr>
+      </tbody></table>
+    </div>
     ${q.notes ? `<p>${escapeHtml(q.notes)}</p>` : ''}
     <p class="muted">Please approve or decline each problem. Work starts only on approved problems; declined problems are noted as advised work.</p>
     <div class="sign"><div>Customer signature &amp; date</div><div>For ${escapeHtml(branchName ?? 'the service centre')}</div></div>

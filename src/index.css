@@ -103,6 +103,38 @@
   }
 }
 
+/*
+ * Phone and tablet (below 1024 px, NFR-APP-008): every touch target at least 48 × 48 px
+ * (NFR-APP-008; NFR-APP-009 rule 15). Laptop and desktop keep their sizes. KAN-107.
+ */
+@media (max-width: 1023.98px) {
+  button,
+  summary,
+  select,
+  [role='button'],
+  [role='tab'] {
+    min-height: 48px;
+    min-width: 48px;
+  }
+  input[type='checkbox'],
+  input[type='radio'] {
+    width: 24px;
+    height: 24px;
+  }
+  /* A checkbox counts with its label: the label is the target. */
+  label:has(> input[type='checkbox']),
+  label:has(> input[type='radio']) {
+    min-height: 48px;
+    min-width: 48px;
+    align-items: center;
+  }
+  label:not([class*='flex']):has(> input[type='checkbox']),
+  label:not([class*='flex']):has(> input[type='radio']) {
+    display: inline-flex;
+    gap: 8px;
+  }
+}
+
 @layer components {
   /* Genie building blocks (Figma: Cell-Grouping-UI) */
   .genie-card {
@@ -138,6 +170,10 @@
   }
   .genie-choice {
     @apply inline-flex h-12 items-center justify-center gap-2 rounded-genie-md border border-genie-border-strong bg-genie-surface px-4 text-base leading-[1.4] text-genie-text disabled:opacity-40;
+  }
+  /* Figma Choice 331:68, selected: light fill, navy border and tick; never solid navy (NFR-APP-009 rule 1). */
+  .genie-choice-selected {
+    @apply genie-choice border-2 border-genie-primary bg-genie-selected font-semibold text-genie-primary;
   }
   .genie-pill {
     @apply inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-medium leading-[1.4];
