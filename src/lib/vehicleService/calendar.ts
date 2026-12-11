@@ -117,6 +117,24 @@ export function workingInstantBefore(calendar: ShopCalendar | null, at: string |
   return null;
 }
 
+/** The instant `minutes` of shop working time after `from` (clock time without a calendar). */
+export function workingInstantAfter(calendar: ShopCalendar | null, from: string | number | Date, minutes: number): number | null {
+  const start = new Date(from).getTime();
+  if (!calendar) return start + minutes * 60000;
+  let remaining = minutes * 60000;
+  if (remaining <= 0) return start;
+  let day = zonedDate(start, calendar.time_zone);
+  for (let i = 0; i < MAX_DAYS; i += 1, day = addDays(day, 1)) {
+    for (const [s0, e] of dayIntervals(calendar, day)) {
+      const s = Math.max(s0, start);
+      if (e <= s) continue;
+      if (remaining <= e - s) return s + remaining;
+      remaining -= e - s;
+    }
+  }
+  return null;
+}
+
 /** Weekly working minutes, for the set-up screen. */
 export function weeklyMinutes(hours: ShopHours[]): number {
   const t = (time: string) => {

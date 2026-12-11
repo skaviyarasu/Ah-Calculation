@@ -13,3 +13,4 @@ export * from './measures.ts';
 export * from './customerContact.ts';
 export * from './calendar.ts';
 export * from './quote.ts';
+export * from './readiness.ts';

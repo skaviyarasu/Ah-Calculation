@@ -3,6 +3,7 @@
  * They change only through vs_set_job_card_phase,
  * whose checks are mirrored here so the screens explain what is missing before the call.
  */
+import { startBlocker } from './readiness.ts';
 import type { JobCardBundle, JobCardPhase, VehicleServiceAccess } from './types.ts';
 import { unansweredChecks } from './inspection.ts';
 
@@ -21,7 +22,7 @@ export const PHASE_HINT: Record<JobCardPhase, string> = {
   inspection: 'Pick a problem type for each problem and answer its checklist and the general checklist.',
   quotation: 'Quote spares and labour per problem, record what the customer approves and agree a firm delivery promise.',
   planning: 'Plan the approved problems: risks, hours, technician and time slot.',
-  scheduled: 'The work is scheduled; start the first stage when work begins.',
+  scheduled: 'The work is scheduled; get every problem ready (spares in hand, outsourced work back) before moving into service.',
   in_service: 'Work is in progress; log stages until the job card can be completed.',
 };
 
@@ -56,6 +57,8 @@ export function phaseBlocker(
   }
   // KAN-91: the quotation phase ends only by confirming the customer's approval with a firm promise.
   if (card.phase === 'quotation') return 'Confirm the customer’s approval and the firm promise on the Quotation tab.';
+  // KAN-92: ready to start — every approved problem has its spares and outsourced work in hand.
+  if (next === 'in_service') return startBlocker(bundle.problems);
   return null;
 }
 

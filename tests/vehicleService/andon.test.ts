@@ -22,7 +22,7 @@ const card = (over: Partial<JobCard> = {}): JobCard =>
 const stage: ServiceStage = { id: 'wash', service_type_id: 't', name: 'Washing', sort_order: 10, active: true, standard_minutes: 30 };
 const running = (startedMinsAgo: number, problemId: string | null = null): StageLog =>
   ({ id: `l${startedMinsAgo}`, job_card_id: 'jc', stage_id: 'wash', problem_id: problemId, technician_id: null, started_at: minsAgo(startedMinsAgo), ended_at: null, notes: null }) as StageLog;
-const item = (over: Partial<BoardItem> = {}): BoardItem => ({ card: card(), stageLogs: [], problems: [], phaseEntry: null, unexplainedDeviations: 0, openCalls: [], lastRevisionAt: null, lastAndonAt: null, contacts: [], ...over });
+const item = (over: Partial<BoardItem> = {}): BoardItem => ({ card: card(), stageLogs: [], problems: [], phaseEntry: null, unexplainedDeviations: 0, openCalls: [], lastRevisionAt: null, lastAndonAt: null, contacts: [], wait: null, ...over });
 const ctx = (limits: PhaseLimit[] = []) => ({ stages: [stage], limits, tolerancePct: 10, stageName: () => 'Washing', reasonName: () => 'Spares not available', now });
 
 describe('target level', () => {

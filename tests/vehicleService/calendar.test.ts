@@ -80,7 +80,7 @@ describe('calendar for a branch', () => {
 describe('timings in working hours', () => {
   const now = new Date(ist('2026-12-08T10:00'));
   const card = { id: 'jc', service_type_id: 't', branch_id: null, status: 'open', phase: 'quotation', received_at: ist('2026-12-07T10:00'), expected_delivery_at: null, revised_delivery_at: null, delivered_at: null } as unknown as JobCard;
-  const item = (over: Partial<BoardItem> = {}): BoardItem => ({ card, stageLogs: [], problems: [], phaseEntry: null, unexplainedDeviations: 0, openCalls: [], lastRevisionAt: null, lastAndonAt: null, contacts: [], ...over });
+  const item = (over: Partial<BoardItem> = {}): BoardItem => ({ card, stageLogs: [], problems: [], phaseEntry: null, unexplainedDeviations: 0, openCalls: [], lastRevisionAt: null, lastAndonAt: null, contacts: [], wait: null, ...over });
   const ctx = { stages: [], limits: [{ service_type_id: 't', phase: 'quotation' as const, limit_hours: 2 }], tolerancePct: 10, stageName: () => '', reasonName: () => '', now };
 
   it('does not count the night against a phase limit', () => {

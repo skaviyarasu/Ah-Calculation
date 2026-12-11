@@ -1,4 +1,5 @@
 -- atlas:import vehicle_service_can.sql
+-- atlas:import vs_job_card_not_ready.sql
 -- atlas:import ../tables/vs_job_card_problems.sql
 -- atlas:import ../tables/vs_job_card_quotations.sql
 -- atlas:import ../tables/vs_job_cards.sql
@@ -35,6 +36,12 @@ BEGIN
 
   SELECT t.phases INTO phases FROM vs_service_types t WHERE t.id = card.service_type_id;
   nxt := phases[array_position(phases, 'quotation') + 1];
+  IF nxt = 'in_service' THEN
+    n := vs_job_card_not_ready(card.id);
+    IF n > 0 THEN
+      RAISE EXCEPTION 'Not ready to start: % problem(s) still wait for spares or outsourced work; mark them ready first', n;
+    END IF;
+  END IF;
   PERFORM set_config('vehicle_service.status_change', 'on', TRUE);
   UPDATE vs_job_cards
      SET firm_delivery_at = p_firm_delivery_at, firm_set_at = timezone('utc', now()), firm_set_by = auth.uid(),
