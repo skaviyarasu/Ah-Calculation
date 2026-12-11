@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { BranchSummary, ChecklistItem, DeviationReason, JobCardPhase, Login, PhaseLimit, ProblemType, ProblemTypeSpare, ServiceStage, ServiceType, ShopCalendar, ShopHours, Technician, Vendor, VehicleServiceApi, WaitingReason } from '../../lib/vehicleService/index.ts';
+import type { BranchSummary, ChecklistItem, DeviationReason, JobCardPhase, Login, PhaseLimit, ProblemType, ProblemTypeSpare, ServiceStage, ServiceType, ShopCalendar, ShopHours, NonProductiveReason, Technician, Vendor, VehicleServiceApi, WaitingReason } from '../../lib/vehicleService/index.ts';
 import { DEFAULT_GST_PCT, PHASES, PHASE_LABEL, WEEKDAY_LABEL, formatMinutes, rupees, shortTime, weeklyMinutes } from '../../lib/vehicleService/index.ts';
 import { ConfirmButton, ErrorBox, Field, LinkButton, errorText, field } from './ui.tsx';
 
@@ -580,6 +580,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
 
       <VendorsSection api={api} busy={busy} run={run} onError={setError} />
       <WaitingReasonsSection api={api} busy={busy} run={run} />
+      <NonProductiveReasonsSection api={api} busy={busy} run={run} />
 
       <section className="genie-card">
         <h3 className="genie-card-title">Deviation reasons</h3>
@@ -1420,6 +1421,85 @@ function WaitingReasonsSection({ api, busy, run }: { api: VehicleServiceApi; bus
       </div>
       <div className="flex flex-wrap items-end gap-4">
         <Field label="New waiting reason" className="basis-72">
+          <input className={field} value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <button
+          type="button"
+          className="genie-btn-secondary"
+          disabled={busy || !name.trim()}
+          onClick={async () => {
+            const sort = reasons.reduce((m, r) => Math.max(m, r.sort_order), 0) + 10;
+            if (await save({ name: name.trim(), sort_order: sort })) setName('');
+          }}
+        >
+          Add reason
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function NonProductiveReasonsSection({ api, busy, run }: { api: VehicleServiceApi; busy: boolean; run: Run }) {
+  const [reasons, setReasons] = useState<NonProductiveReason[]>([]);
+  const [name, setName] = useState('');
+  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
+  const reload = useCallback(() => api.listNonProductiveReasons(true).then(setReasons).catch(() => setReasons([])), [api]);
+  useEffect(() => {
+    reload();
+  }, [reload]);
+  const save = async (reason: Partial<NonProductiveReason> & { name: string }) => {
+    const ok = await run(() => api.saveNonProductiveReason(reason));
+    if (ok) await reload();
+    return ok;
+  };
+  return (
+    <section className="genie-card">
+      <h3 className="genie-card-title">Non-productive reasons</h3>
+      <p className="text-xs text-genie-text-secondary">
+        Offered on My work when a technician is not on a job, e.g. waiting for a job, training or cleaning. Counted as non-productive time on Technician time; the
+        biggest reasons are the waste to remove first.
+      </p>
+      <div className="w-full overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <tbody>
+            {reasons.map((r) => (
+              <tr key={r.id} className="border-t border-genie-border">
+                <td className={`py-2 pr-4 ${r.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>
+                  {editing?.id === r.id ? (
+                    <input className={field} aria-label="Reason name" value={editing.name} onChange={(e) => setEditing({ id: r.id, name: e.target.value })} />
+                  ) : (
+                    r.name
+                  )}
+                </td>
+                <td className="whitespace-nowrap py-2 text-right">
+                  {editing?.id === r.id ? (
+                    <>
+                      <LinkButton
+                        disabled={busy || !editing.name.trim()}
+                        onClick={async () => {
+                          if (editing.name.trim() === r.name || (await save({ id: r.id, name: editing.name.trim() }))) setEditing(null);
+                        }}
+                      >
+                        Save
+                      </LinkButton>
+                      <LinkButton onClick={() => setEditing(null)}>Cancel</LinkButton>
+                    </>
+                  ) : (
+                    <LinkButton disabled={busy} onClick={() => setEditing({ id: r.id, name: r.name })}>
+                      Rename
+                    </LinkButton>
+                  )}
+                  <LinkButton disabled={busy} danger={r.active} onClick={() => save({ id: r.id, name: r.name, active: !r.active })}>
+                    {r.active ? 'Deactivate' : 'Activate'}
+                  </LinkButton>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex flex-wrap items-end gap-4">
+        <Field label="New non-productive reason" className="basis-72">
           <input className={field} value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         <button

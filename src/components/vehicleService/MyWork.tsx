@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { BoardItem, DeviationReason, MyJob, NextAction, ServiceStage, ShopCalendar, Technician, VehicleServiceAccess, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
-import { formatMinutes, inspectionStage, myInspections, myJobs, nextAction, plannedStartOf, remainingMinutes, technicianStages, unitLabel } from '../../lib/vehicleService/index.ts';
+import { calendarFor, formatMinutes, inspectionStage, myInspections, myJobs, nextAction, plannedStartOf, remainingMinutes, technicianStages, unitLabel } from '../../lib/vehicleService/index.ts';
 import { InspectionTile } from './MyInspection.tsx';
 import mascot from '../../assets/genie/mascot.png';
 import mascotMask from '../../assets/genie/mascot-bust-mask.svg';
 import { ErrorBox, KindNotice, KindNoticeButton, errorText } from './ui.tsx';
 import { MySkills } from './TechnicianSkills.tsx';
+import { MyTime } from './MyTime.tsx';
 
 export interface MyWorkProps {
   api: VehicleServiceApi;
@@ -175,6 +176,16 @@ export default function MyWork({ api, access }: MyWorkProps) {
         )
       )}
 
+      <MyTime
+        api={api}
+        technicianId={me.id}
+        calendar={calendarFor(calendars, me.branch_id)}
+        runningJob={runningJob?.card.job_card_no ?? runningInspection?.card.job_card_no ?? null}
+        now={now}
+        busy={busy}
+        canAct={access.canRecordOwnWork}
+        act={act}
+      />
       <MySkills api={api} technicianId={me.id} />
     </div>
   );

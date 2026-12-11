@@ -202,6 +202,10 @@
 -- atlas:import policies/stage_logs_edited_while_open.sql
 -- atlas:import policies/stage_logs_readable.sql
 -- atlas:import tables/vs_waiting_reasons.sql
+-- atlas:import tables/vs_non_productive_reasons.sql
+-- atlas:import tables/vs_technician_costs.sql
+-- atlas:import tables/vs_technician_leave.sql
+-- atlas:import tables/vs_technician_activities.sql
 -- atlas:import tables/vs_job_card_waits.sql
 -- atlas:import policies/waits_readable.sql
 -- atlas:import policies/job_cards_created_by_advisors.sql
@@ -257,6 +261,14 @@
 -- atlas:import policies/vendors_readable.sql
 -- atlas:import policies/waiting_reasons_managed.sql
 -- atlas:import policies/waiting_reasons_readable.sql
+-- atlas:import policies/technician_costs_readable_by_accounts.sql
+-- atlas:import policies/technician_costs_entered_by_accounts.sql
+-- atlas:import policies/technician_leave_readable.sql
+-- atlas:import policies/technician_leave_recorded.sql
+-- atlas:import policies/technician_leave_removed.sql
+-- atlas:import policies/non_productive_reasons_managed.sql
+-- atlas:import policies/non_productive_reasons_readable.sql
+-- atlas:import policies/technician_activities_readable.sql
 -- atlas:import functions/update_bank_account_balance.sql
 -- atlas:import triggers/bank_transactions_trigger_update_bank_account_balance.sql
 -- atlas:import functions/update_updated_at_column.sql
@@ -340,6 +352,8 @@
 -- atlas:import triggers/vs_job_card_stage_logs_vs_job_card_stage_logs_service_type_check.sql
 -- atlas:import functions/vs_job_card_stage_logs_wip_limit.sql
 -- atlas:import triggers/vs_job_card_stage_logs_vs_job_card_stage_logs_wip_limit.sql
+-- atlas:import functions/vs_job_card_stage_logs_end_activity.sql
+-- atlas:import triggers/vs_job_card_stage_logs_vs_job_card_stage_logs_end_activity.sql
 -- atlas:import functions/vs_job_cards_add_general_checks.sql
 -- atlas:import triggers/vs_job_cards_vs_job_cards_add_general_checks.sql
 -- atlas:import functions/vs_job_cards_track_phase.sql
@@ -441,6 +455,9 @@
 -- atlas:import functions/vs_inspection_stage_of.sql
 -- atlas:import functions/vs_assign_inspection.sql
 -- atlas:import functions/vs_start_my_inspection.sql
+-- atlas:import functions/vs_start_my_activity.sql
+-- atlas:import functions/vs_stop_activity.sql
+-- atlas:import functions/vs_technician_labour.sql
 -- atlas:import functions/vs_answer_my_check.sql
 -- atlas:import functions/vs_finish_my_inspection.sql
 -- atlas:import functions/vs_start_problem_analysis.sql

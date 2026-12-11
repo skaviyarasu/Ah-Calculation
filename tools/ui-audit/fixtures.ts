@@ -3,7 +3,7 @@
  * long text is present. In-memory only; writes are accepted and ignored.
  */
 import type {
-  SkillLevelRecord, SkillPlan, SkillWorkData,
+  SkillLevelRecord, SkillPlan, SkillWorkData, NonProductiveReason, TechnicianCost, TechnicianTimeData,
   BoardItem, ChecklistItem, Deviation, DeviationReason, DeviationRow, FollowUpItem, JobCard, JobCardBundle, Kaizen,
   PhaseLimit, Problem, ProblemType, ProblemTypeSpare, ServiceStage, ServiceType, ShopCalendar, StageLog, Technician,
   Vendor, VehicleServiceApi, WaitingReason, AndonCall, AndonCallRow, QuoteLine, Quotation,
@@ -271,6 +271,9 @@ const reads: Partial<Record<keyof VehicleServiceApi, (...args: never[]) => unkno
   listTechnicianPlans: () => [],
   listFollowUps: () => followUps,
   listSkillWork: () => skillWork,
+  listNonProductiveReasons: () => nonProductiveReasons,
+  listTechnicianTime: () => timeData,
+  listTechnicianCosts: () => technicianCosts,
   listChecks: (id: string) => bundle(id).checks,
   listSkillLevels: (technicianId?: string) => skillLevels.filter((l) => !technicianId || l.technician_id === technicianId),
   listSkillPlans: (technicianId?: string) => skillPlans.filter((p) => !technicianId || p.technician_id === technicianId),
@@ -304,6 +307,45 @@ const skillPlans: SkillPlan[] = [
 ];
 
 /** The service API over the sample data: reads return it, writes resolve and change nothing. */
+// KAN-111: technician time and cost, the last few days.
+const nonProductiveReasons: NonProductiveReason[] = [
+  { id: 'np1', name: 'Waiting for a job', sort_order: 10, active: true },
+  { id: 'np2', name: 'Waiting for spares or tools', sort_order: 20, active: true },
+  { id: 'np3', name: 'Training', sort_order: 30, active: true },
+  { id: 'np4', name: 'Cleaning and 5S', sort_order: 40, active: true },
+];
+const monthStart = (() => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+})();
+const timeData: TechnicianTimeData = {
+  logs: [0, -1, -2, -3].flatMap((d) => [
+    { technician_id: 't1', started_at: at(d, 9, 15), ended_at: d === 0 ? null : at(d, 12, 40) },
+    { technician_id: 't1', started_at: at(d, 14, 10), ended_at: at(d, 17, 30) },
+    { technician_id: 't2', started_at: at(d, 9, 30), ended_at: at(d, 11, 0) },
+    { technician_id: 't2', started_at: at(d, 15, 0), ended_at: at(d, 19, 45) },
+    { technician_id: 't3', started_at: at(d, 10, 0), ended_at: at(d, 16, 0) },
+  ]),
+  activities: [
+    { id: 'ta1', technician_id: 't2', reason_id: 'np1', note: null, started_at: at(-1, 11, 0), ended_at: at(-1, 12, 30) },
+    { id: 'ta2', technician_id: 't2', reason_id: 'np3', note: 'BMS diagnostics course', started_at: at(-2, 11, 0), ended_at: at(-2, 13, 0) },
+    { id: 'ta3', technician_id: 't1', reason_id: 'np4', note: null, started_at: at(-1, 17, 30), ended_at: at(-1, 18, 15) },
+    { id: 'ta4', technician_id: 't2', reason_id: 'np2', note: null, started_at: at(0, 11, 0), ended_at: null },
+  ],
+  leave: [{ id: 'lv1', technician_id: 't3', day: at(-4, 12).slice(0, 10), portion: 'full', note: 'Family function' }],
+  labour: [
+    { technician_id: 't1', worked_at: at(-1, 10), hours: 3.5, amount: 2275 },
+    { technician_id: 't1', worked_at: at(-2, 15), hours: 2, amount: 1300 },
+    { technician_id: 't2', worked_at: at(-1, 16), hours: 4, amount: 2600 },
+    { technician_id: 't3', worked_at: at(-2, 11), hours: 5, amount: 2750 },
+    { technician_id: null, worked_at: at(-3, 12), hours: 1, amount: 650 },
+  ],
+};
+const technicianCosts: TechnicianCost[] = [
+  { id: 'tc1', technician_id: 't1', monthly_cost: 32000, effective_from: monthStart, note: 'Salary + ESI + PF', set_at: at(-10, 9) },
+  { id: 'tc2', technician_id: 't2', monthly_cost: 26000, effective_from: '2026-04-01', note: null, set_at: at(-200, 9) },
+];
+
 export const fakeApi = new Proxy({} as VehicleServiceApi, {
   get: (_t, name: string) => async (...args: never[]) => {
     const read = reads[name as keyof VehicleServiceApi];
@@ -311,5 +353,5 @@ export const fakeApi = new Proxy({} as VehicleServiceApi, {
   },
 });
 
-export const fullAccess = { canView: true, canManageJobCards: true, canRecordCharges: true, canManageSetup: true, canRecordOwnWork: true, isAdmin: true };
+export const fullAccess = { canView: true, canManageJobCards: true, canRecordCharges: true, canManageSetup: true, canRecordOwnWork: true, canSeeCost: true, isAdmin: true };
 export const technicianAccess = { canView: true, canManageJobCards: false, canRecordCharges: false, canManageSetup: false, canRecordOwnWork: true, isAdmin: false };
