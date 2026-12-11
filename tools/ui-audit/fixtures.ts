@@ -3,6 +3,7 @@
  * long text is present. In-memory only; writes are accepted and ignored.
  */
 import type {
+  SkillLevelRecord, SkillPlan, SkillWorkData,
   BoardItem, ChecklistItem, Deviation, DeviationReason, DeviationRow, FollowUpItem, JobCard, JobCardBundle, Kaizen,
   PhaseLimit, Problem, ProblemType, ProblemTypeSpare, ServiceStage, ServiceType, ShopCalendar, StageLog, Technician,
   Vendor, VehicleServiceApi, WaitingReason, AndonCall, AndonCallRow, QuoteLine, Quotation,
@@ -16,9 +17,9 @@ const at = (dayOffset: number, h: number, m = 0) => {
 };
 
 const serviceTypes: ServiceType[] = [
-  { id: 'vs', name: 'Vehicle service', code: 'VS', phases: ['inspection', 'quotation', 'planning', 'scheduled', 'in_service'], needs_vehicle: true, needs_serial: false, deviation_tolerance_pct: 10, labour_rate: 650, labour_gst_pct: 18, at_risk_buffer_hours: 4, comeback_days: 30, follow_up_days: 3, sort_order: 10, active: true },
-  { id: 'es', name: 'Electronics service', code: 'ES', phases: ['inspection', 'quotation', 'planning', 'scheduled', 'in_service'], needs_vehicle: false, needs_serial: true, deviation_tolerance_pct: 10, labour_rate: 500, labour_gst_pct: 18, at_risk_buffer_hours: 4, comeback_days: 30, follow_up_days: 3, sort_order: 20, active: true },
-  { id: 'bs', name: 'Battery service', code: 'BS', phases: ['inspection', 'quotation', 'planning', 'scheduled', 'in_service'], needs_vehicle: false, needs_serial: true, deviation_tolerance_pct: 15, labour_rate: 550, labour_gst_pct: 18, at_risk_buffer_hours: 6, comeback_days: 60, follow_up_days: 7, sort_order: 30, active: true },
+  { id: 'vs', name: 'Vehicle service', code: 'VS', phases: ['inspection', 'quotation', 'planning', 'scheduled', 'in_service'], needs_vehicle: true, needs_serial: false, deviation_tolerance_pct: 10, labour_rate: 650, labour_gst_pct: 18, at_risk_buffer_hours: 4, comeback_days: 30, follow_up_days: 3, skill_min_jobs: 3, skill_on_standard_pct: 70, skill_first_time_pct: 90, skill_period_days: 90, sort_order: 10, active: true },
+  { id: 'es', name: 'Electronics service', code: 'ES', phases: ['inspection', 'quotation', 'planning', 'scheduled', 'in_service'], needs_vehicle: false, needs_serial: true, deviation_tolerance_pct: 10, labour_rate: 500, labour_gst_pct: 18, at_risk_buffer_hours: 4, comeback_days: 30, follow_up_days: 3, skill_min_jobs: 3, skill_on_standard_pct: 70, skill_first_time_pct: 90, skill_period_days: 90, sort_order: 20, active: true },
+  { id: 'bs', name: 'Battery service', code: 'BS', phases: ['inspection', 'quotation', 'planning', 'scheduled', 'in_service'], needs_vehicle: false, needs_serial: true, deviation_tolerance_pct: 15, labour_rate: 550, labour_gst_pct: 18, at_risk_buffer_hours: 6, comeback_days: 60, follow_up_days: 7, skill_min_jobs: 3, skill_on_standard_pct: 70, skill_first_time_pct: 90, skill_period_days: 90, sort_order: 30, active: true },
 ];
 
 const stageNames: Array<[string, number, boolean, number | null]> = [
@@ -262,7 +263,37 @@ const reads: Partial<Record<keyof VehicleServiceApi, (...args: never[]) => unkno
   listDelivered: () => cards.slice(0, 6).map((c, i) => ({ card: { ...c, status: 'closed', delivered_at: at(-i, 17), firm_delivery_at: at(-i, 18) }, stageLogs: stageLogsByCard[c.id], phaseLog: [], contacts: [] })),
   listTechnicianPlans: () => [],
   listFollowUps: () => followUps,
+  listSkillWork: () => skillWork,
+  listSkillLevels: (technicianId?: string) => skillLevels.filter((l) => !technicianId || l.technician_id === technicianId),
+  listSkillPlans: (technicianId?: string) => skillPlans.filter((p) => !technicianId || p.technician_id === technicianId),
 };
+
+// KAN-109 skill matrix: Ravi does charger ports and brake pads, Mani is learning charger ports.
+const skillJobsOf = (tech: string, type: string, n: number, minutes: number, passed: boolean[]) =>
+  Array.from({ length: n }, (_, i) => ({ id: `sk-${tech}-${type}-${i}`, card: `skc-${tech}-${type}-${i}`, tech, type, minutes, passed: passed[i % passed.length], day: -(i * 9 + 2) }));
+const skillRows = [
+  ...skillJobsOf('t1', 'pt2', 5, 110, [true]),
+  ...skillJobsOf('t1', 'pt1', 4, 80, [true, true, false]),
+  ...skillJobsOf('t2', 'pt2', 2, 170, [false, true]),
+  ...skillJobsOf('t2', 'pt1', 6, 85, [true]),
+  ...skillJobsOf('t3', 'pt5', 3, 230, [true]),
+];
+const skillWork: SkillWorkData = {
+  cards: skillRows.map((r) => ({ id: r.card, service_type_id: r.type === 'pt5' ? 'bs' : 'vs', delivered_at: at(r.day, 17) })),
+  problems: skillRows.map((r) => ({ id: r.id, job_card_id: r.card, technician_id: r.tech, problem_type_id: r.type, estimated_hours: null, approval: 'approved', status: 'fixed' })),
+  stageLogs: skillRows.map((r) => ({ problem_id: r.id, technician_id: r.tech, started_at: at(r.day, 10), ended_at: new Date(Date.parse(at(r.day, 10)) + r.minutes * 60000).toISOString() })),
+  checkItems: skillRows.map((r) => ({ problem_id: r.id, passed: r.passed, checked_at: at(r.day, 15) })),
+  cameBack: [],
+};
+const skillLevels: SkillLevelRecord[] = [
+  { id: 'sl1', technician_id: 't1', problem_type_id: 'pt2', level: 3, suggested_level: 3, note: 'Five charger ports alone, all passed the quality check', set_by: 'u0', set_at: at(-20, 11) },
+  { id: 'sl2', technician_id: 't1', problem_type_id: 'pt1', level: 4, suggested_level: 2, note: 'Trains new joiners on brakes', set_by: 'u0', set_at: at(-15, 11) },
+  { id: 'sl3', technician_id: 't2', problem_type_id: 'pt2', level: 1, suggested_level: 1, note: 'Started on charger ports with Ravi', set_by: 'u0', set_at: at(-40, 11) },
+  { id: 'sl4', technician_id: 't2', problem_type_id: 'pt2', level: 2, suggested_level: 1, note: 'Second job done with little help', set_by: 'u0', set_at: at(-10, 11) },
+];
+const skillPlans: SkillPlan[] = [
+  { id: 'sp1', technician_id: 't2', problem_type_id: 'pt2', target_level: 3, action: 'Work with Ravi on the next 3 charger ports, then do 2 alone', due_date: at(30, 12).slice(0, 10), next_review_on: at(-1, 12).slice(0, 10), review_note: null, created_at: at(-40, 12), closed_at: null, close_note: null },
+];
 
 /** The service API over the sample data: reads return it, writes resolve and change nothing. */
 export const fakeApi = new Proxy({} as VehicleServiceApi, {

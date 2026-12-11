@@ -1,3 +1,5 @@
+import type { SkillLevel, SkillLevelRecord, SkillPlan, SkillPlanInput, SkillWorkData } from './skills.ts';
+
 /** Rows of the vehicle service tables (database/schema/tables). */
 
 export type JobCardStatus = 'open' | 'completed' | 'closed';
@@ -62,6 +64,11 @@ export interface ServiceType {
   /** KAN-102: comeback window after delivery, and follow-up delay (null = no follow-up), in days. */
   comeback_days: number;
   follow_up_days: number | null;
+  /** KAN-109 skill matrix: minimum jobs, % within standard and % first-time-right for a suggested level 3, over this many days. */
+  skill_min_jobs: number;
+  skill_on_standard_pct: number;
+  skill_first_time_pct: number;
+  skill_period_days: number;
   sort_order: number;
   active: boolean;
 }
@@ -810,6 +817,16 @@ export interface VehicleServiceApi {
   listTechnicianPlans(technicianId: string): Promise<Array<Pick<Problem, 'id' | 'planned_start_at' | 'planned_end_at'>>>;
   /** Delivered job cards (last 120 days) with a follow-up set and not yet completed. */
   listFollowUps(): Promise<FollowUpItem[]>;
+
+  /** KAN-109: finished work on job cards delivered since the date, for the skill matrix. */
+  listSkillWork(since: string): Promise<SkillWorkData>;
+  /** Every confirmed skill level (history kept forever); optionally one technician's. */
+  listSkillLevels(technicianId?: string): Promise<SkillLevelRecord[]>;
+  confirmSkillLevel(input: { technician_id: string; problem_type_id: string; level: SkillLevel; suggested_level: 1 | 2 | 3 | null; note: string }): Promise<void>;
+  /** Improvement plans, open first; optionally one technician's. */
+  listSkillPlans(technicianId?: string): Promise<SkillPlan[]>;
+  saveSkillPlan(input: SkillPlanInput): Promise<void>;
+  closeSkillPlan(id: string, note: string): Promise<void>;
 }
 
 /** A login (auth user), for linking a technician (KAN-106). */

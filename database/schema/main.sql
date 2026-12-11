@@ -153,6 +153,8 @@
 -- atlas:import tables/vs_technicians.sql
 -- atlas:import tables/vs_job_card_quotations.sql
 -- atlas:import tables/vs_vendors.sql
+-- atlas:import tables/vs_skill_levels.sql
+-- atlas:import tables/vs_skill_plans.sql
 -- atlas:import tables/vs_problem_types.sql
 -- atlas:import tables/vs_job_card_problems.sql
 -- atlas:import tables/vs_deviation_reasons.sql
@@ -246,6 +248,11 @@
 -- atlas:import policies/vehicles_added.sql
 -- atlas:import policies/vehicles_edited.sql
 -- atlas:import policies/vehicles_readable.sql
+-- atlas:import policies/skill_levels_confirmed.sql
+-- atlas:import policies/skill_levels_readable.sql
+-- atlas:import policies/skill_plans_added.sql
+-- atlas:import policies/skill_plans_readable.sql
+-- atlas:import policies/skill_plans_updated.sql
 -- atlas:import policies/vendors_managed.sql
 -- atlas:import policies/vendors_readable.sql
 -- atlas:import policies/waiting_reasons_managed.sql

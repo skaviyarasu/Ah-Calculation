@@ -903,6 +903,14 @@ function TimelineTargets({
     const current = serviceType[key] === null ? null : Number(serviceType[key]);
     if (days !== current) run(() => api.saveServiceType({ id: serviceType.id, name: serviceType.name, [key]: days }));
   };
+  /** KAN-109: thresholds for the suggested skill level. */
+  const saveSkill = (key: 'skill_min_jobs' | 'skill_period_days' | 'skill_on_standard_pct' | 'skill_first_time_pct', value: string) => {
+    const n = Number(value);
+    const isPct = key === 'skill_on_standard_pct' || key === 'skill_first_time_pct';
+    if (value.trim() === '' || (isPct ? !(n >= 0 && n <= 100) : !(Number.isInteger(n) && n > 0)))
+      return onError(isPct ? 'A skill threshold must be between 0 and 100 %.' : 'Jobs and days must be a whole number, more than 0.');
+    if (n !== Number(serviceType[key])) run(() => api.saveServiceType({ id: serviceType.id, name: serviceType.name, [key]: n }));
+  };
   const saveLimit = (phase: JobCardPhase, value: string) => {
     const hours = value.trim() === '' ? null : Number(value);
     if (hours !== null && !(hours > 0)) return onError('A phase limit must be more than 0 hours (empty = no limit).');
@@ -972,6 +980,29 @@ function TimelineTargets({
             onBlur={(e) => saveDays('follow_up_days', e.target.value)}
           />
         </Field>
+        {(
+          [
+            ['skill_min_jobs', 'Skill: min jobs', 1, 'Jobs of a problem type in the period before level 3 can be suggested; fewer = level 1'],
+            ['skill_period_days', 'Skill: period (days)', 1, 'Days of finished work looked at for the suggested skill level'],
+            ['skill_on_standard_pct', 'Skill: within standard (%)', 1, 'Share of timed jobs within standard time plus tolerance for a suggested level 3'],
+            ['skill_first_time_pct', 'Skill: first-time-right (%)', 1, 'Share of jobs passing the final quality check the first time for a suggested level 3'],
+          ] as const
+        ).map(([key, label, step, title]) => (
+          <Field key={key} label={label} className="basis-48">
+            <input
+              key={`${key}-${serviceType.id}-${serviceType[key]}`}
+              className={field}
+              type="number"
+              min={key.endsWith('_pct') ? 0 : 1}
+              max={key.endsWith('_pct') ? 100 : undefined}
+              step={step}
+              defaultValue={serviceType[key]}
+              disabled={busy}
+              title={title}
+              onBlur={(e) => saveSkill(key, e.target.value)}
+            />
+          </Field>
+        ))}
         {serviceType.phases.map((phase) => {
           const current = limits.find((l) => l.phase === phase)?.limit_hours ?? null;
           return (

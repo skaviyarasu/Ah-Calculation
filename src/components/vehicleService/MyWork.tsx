@@ -4,6 +4,7 @@ import { formatMinutes, myJobs, nextAction, remainingMinutes, technicianStages, 
 import mascot from '../../assets/genie/mascot.png';
 import mascotMask from '../../assets/genie/mascot-bust-mask.svg';
 import { ErrorBox, KindNotice, KindNoticeButton, errorText } from './ui.tsx';
+import { MySkills } from './TechnicianSkills.tsx';
 
 export interface MyWorkProps {
   api: VehicleServiceApi;
@@ -145,6 +146,8 @@ export default function MyWork({ api, access }: MyWorkProps) {
           />
         ))
       )}
+
+      <MySkills api={api} technicianId={me.id} />
     </div>
   );
 }

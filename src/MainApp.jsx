@@ -15,6 +15,7 @@ import AndonBoard from "./components/vehicleService/AndonBoard";
 import PriorityBoard from "./components/vehicleService/PriorityBoard";
 import FollowUps from "./components/vehicleService/FollowUps";
 import TechnicianDay from "./components/vehicleService/TechnicianDay";
+import TechnicianSkills from "./components/vehicleService/TechnicianSkills";
 import MyWork from "./components/vehicleService/MyWork";
 import { KindNotice, KindNoticeButton } from "./components/vehicleService/ui.tsx";
 import ProblemSolving from "./components/vehicleService/ProblemSolving";
@@ -130,10 +131,10 @@ function MainApp() {
   // Redirect away from vehicle service views without access (vehicle_service permissions)
   useEffect(() => {
     if (serviceLoading) return;
-    if (((currentView === "job-cards" || currentView === "service-deviations" || currentView === "service-andon" || currentView === "service-priority" || currentView === "service-follow-ups" || currentView === "service-technician-day" || currentView === "service-problem-solving" || currentView === "service-measures") && !canViewJobCards) || (currentView === "service-setup" && !canManageServiceSetup) || (currentView === "service-my-work" && !canRecordOwnWork)) {
+    if (((currentView === "job-cards" || currentView === "service-deviations" || currentView === "service-andon" || currentView === "service-priority" || currentView === "service-follow-ups" || currentView === "service-technician-day" || currentView === "service-problem-solving" || currentView === "service-measures") && !canViewJobCards) || (currentView === "service-setup" && !canManageServiceSetup) || (currentView === "service-my-work" && !canRecordOwnWork) || (currentView === "service-skills" && !canManageJobCards && !isAdmin)) {
       setCurrentView("ah-balancer");
     }
-  }, [currentView, canViewJobCards, canManageServiceSetup, canRecordOwnWork, serviceLoading]);
+  }, [currentView, canViewJobCards, canManageServiceSetup, canRecordOwnWork, canManageJobCards, isAdmin, serviceLoading]);
 
   // Redirect away from inventory/accounting views if user doesn't have permission
   useEffect(() => {
@@ -184,6 +185,7 @@ function MainApp() {
                 { id: "service-problem-solving", label: "Problem solving", description: "Five whys, root cause and countermeasures for deviations and andon calls" },
               ]
             : []),
+          ...(canManageJobCards || isAdmin ? [{ id: "service-skills", label: "Technician skills", description: "Skill matrix per problem type, time vs standard, first-time-right and improvement plans" }] : []),
           ...(canManageServiceSetup ? [{ id: "service-setup", label: "Service set-up", description: "Service types, stages, problem types, technicians and shop calendar" }] : []),
         ],
       },
@@ -205,7 +207,7 @@ function MainApp() {
         items: isAdmin ? [{ id: "admin", label: "Admin Studio", description: "Roles & Access Governance" }] : [],
       },
     ].filter((group) => group.items.length > 0)
-  ), [canViewInventory, isAdmin, canUseCellGrouping, canViewJobCards, canManageServiceSetup, canRecordOwnWork]);
+  ), [canViewInventory, isAdmin, canUseCellGrouping, canViewJobCards, canManageJobCards, canManageServiceSetup, canRecordOwnWork]);
 
   const navigationItems = useMemo(() => navigationGroups.flatMap((group) => group.items), [navigationGroups]);
 
@@ -360,6 +362,7 @@ function MainApp() {
             {currentView === "service-deviations" && canViewJobCards && <DeviationsReport api={vehicleService} access={serviceAccess} />}
             {currentView === "service-problem-solving" && canViewJobCards && <ProblemSolving api={vehicleService} access={serviceAccess} />}
             {currentView === "service-measures" && canViewJobCards && <CustomerMeasures api={vehicleService} />}
+            {currentView === "service-skills" && (canManageJobCards || isAdmin) && <TechnicianSkills api={vehicleService} access={serviceAccess} />}
             {currentView === "service-setup" && canManageServiceSetup && (
               <ServiceSetup api={vehicleService} branchId={currentBranch?.id ?? null} />
             )}
