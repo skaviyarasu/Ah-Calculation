@@ -15,6 +15,8 @@ export interface Chemistry {
 export const CHEMISTRIES: readonly Chemistry[] = [
   { id: 'LFP', label: 'LFP', description: 'Lithium iron phosphate', perCellReports: true },
   { id: 'NMC', label: 'NMC', description: 'Nickel manganese cobalt' },
+  // Runs like NMC (one grading-machine export) with its own rules file, separate from the LFP rules.
+  { id: 'LFP_6AH', label: 'LFP 6Ah', description: 'Lithium iron phosphate, 6Ah cell' },
 ];
 
 /** A published version of one chemistry's rules (row of the cell_grouping_rules table). */
