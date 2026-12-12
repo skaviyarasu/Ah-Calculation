@@ -117,14 +117,14 @@ export const PERMISSION_MATRIX = [
   },
   {
     module: 'Cell Grouping',
-    description: 'Grading report processing with the LFP / NMC grouping rules.',
+    description: 'Grading report processing with the LFP / NMC / LFP 6Ah grouping rules.',
     rows: [
       {
         key: 'cell_grouping_rules',
         label: 'Grouping Rules (YAML)',
         actions: {
           others: [
-            makeEntry('manage_grouping_rules', 'cell_grouping', 'Manage grouping rules', 'Upload and publish the LFP / NMC grouping rules used for grading reports.')
+            makeEntry('manage_grouping_rules', 'cell_grouping', 'Manage grouping rules', 'Upload and publish the LFP / NMC / LFP 6Ah grouping rules used for grading reports.')
           ]
         }
       },

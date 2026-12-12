@@ -54,7 +54,7 @@ const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.s
 type PublishedMap = Record<string, PublishedRules | undefined>;
 
 export interface CellGroupingProps {
-  /** Admin: may upload and publish the LFP/NMC YAML rules. */
+  /** Admin: may upload and publish the YAML rules of each chemistry (CHEMISTRIES). */
   canManageRules: boolean;
   /** Operator (and admin): may process grading reports with the published rules. */
   canProcessReports: boolean;
@@ -817,7 +817,7 @@ function ReportProcessor({
           {reloadButton}
         </div>
         <p className="text-sm leading-[1.4] text-genie-text-secondary">
-          No grouping rules have been published yet. Ask an administrator to publish the LFP / NMC rules, then click Reload rules.
+          No grouping rules have been published yet. Ask an administrator to publish the {CHEMISTRIES.map((c) => c.label).join(' / ')} rules, then click Reload rules.
         </p>
         {error && <IssueList title="Error" issues={[{ path: '', message: error }]} tone="error" />}
       </section>
@@ -1002,9 +1002,9 @@ function ReportProcessor({
           <p className="text-xs leading-[1.4] text-genie-text-secondary">
             {!canRun && !busy
               ? !chemistry && !workbook && !perCell
-                ? 'Select LFP or NMC and upload the grading file.'
+                ? 'Select the cell chemistry and upload the grading file.'
                 : !chemistry
-                  ? 'Select LFP or NMC.'
+                  ? 'Select the cell chemistry.'
                   : !workbook && !perCell
                     ? 'Upload the grading file.'
                     : ''

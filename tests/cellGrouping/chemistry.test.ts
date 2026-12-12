@@ -3,8 +3,13 @@ import { CHEMISTRIES, missingRuleColumns } from '../../src/lib/cellGrouping/chem
 import { parseRules } from '../../src/lib/cellGrouping/loadRules.ts';
 
 describe('chemistries', () => {
-  it('offers LFP and NMC with unique ids', () => {
-    expect(CHEMISTRIES.map((c) => c.id)).toEqual(['LFP', 'NMC']);
+  it('offers LFP, NMC and LFP 6Ah with unique ids', () => {
+    expect(CHEMISTRIES.map((c) => c.id)).toEqual(['LFP', 'NMC', 'LFP_6AH']);
+  });
+  it('runs LFP 6Ah like NMC: one machine export, not per-cell reports', () => {
+    const lfp6 = CHEMISTRIES.find((c) => c.id === 'LFP_6AH')!;
+    expect(lfp6.label).toBe('LFP 6Ah');
+    expect(lfp6.perCellReports).toBeFalsy();
   });
 });
 
