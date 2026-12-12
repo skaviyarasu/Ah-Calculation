@@ -2,6 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import MainApp from './MainApp.jsx';
 import LoginGate from './LoginGate.jsx';
+import { captureInstallPrompt } from './lib/installPrompt.ts';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';
@@ -50,6 +51,9 @@ function Root() {
     return <ErrorFallback error={error} />;
   }
 }
+
+// Chrome offers the install once, early: keep it before sign-in or the app shell mounts (KAN-119).
+captureInstallPrompt();
 
 // Installable web app (PWA): the service worker lets phones install the app and open it
 // offline. Production builds only, so `npm run dev` is never served from a cache.

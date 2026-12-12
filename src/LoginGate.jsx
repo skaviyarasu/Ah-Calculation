@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { auth, supabase, inventory } from './lib/supabase';
 import wordmark from './assets/genie/genie-wordmark-reversed.png';
 import { KindNotice } from './components/vehicleService/ui.tsx';
+import { installHelpNotice, useInstallPrompt } from './lib/installPrompt.ts';
 
 export default function LoginGate({ children }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -14,6 +15,9 @@ export default function LoginGate({ children }) {
   const [submitting, setSubmitting] = useState(false);
   // Sign-in problem shown on the page, not in a pop-up (NFR-APP-009 rules 9 and 11, KAN-107).
   const [problem, setProblem] = useState(null);
+  // KAN-119: install from the sign-in screen too (Android Chrome offers it before anyone signs in).
+  const { canInstall, help: installHelp, install } = useInstallPrompt();
+  const [installSteps, setInstallSteps] = useState(null);
 
   // Initialize Supabase authentication
 useEffect(() => {
@@ -148,6 +152,16 @@ useEffect(() => {
           </button>
         </form>
         <p className="text-xs leading-[1.4] text-genie-text-secondary">Accounts are created by an administrator. Ask your administrator if you need access.</p>
+        {canInstall && (
+          <button
+            type="button"
+            className="genie-btn-secondary h-14 w-full lg:h-12"
+            onClick={() => (installHelp ? setInstallSteps(installHelpNotice(installHelp)) : install())}
+          >
+            Install app
+          </button>
+        )}
+        {installSteps && <KindNotice title={installSteps.title} next={installSteps.next} />}
       </>,
     );
   }
