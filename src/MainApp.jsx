@@ -25,6 +25,7 @@ import { useRole } from "./hooks/useRole";
 import { recordView, restoreState, startView, syncView } from "./lib/appHistory";
 import PullToRefresh from "./components/PullToRefresh";
 import { IOS_INSTALL_HELP, useInstallPrompt } from "./lib/installPrompt";
+import { LAPTOP_ONLY_NOTICE, forDevice, useTouchOnlyDevice, viewAllowedOnDevice } from "./lib/deviceKind";
 import { useBranch } from "./hooks/useBranch";
 import { useCellGroupingAccess } from "./hooks/useCellGroupingAccess";
 import { useVehicleServiceAccess } from "./hooks/useVehicleServiceAccess";
@@ -60,6 +61,8 @@ function MainApp() {
   const [refreshKey, setRefreshKey] = useState(0);
   const refreshPage = useCallback(() => setRefreshKey((k) => k + 1), []);
   const { canInstall, needsIosHelp, install } = useInstallPrompt();
+  // KAN-114: Pack manufacturing and Cell grading are laptop-only; a phone or tablet does not see them.
+  const touchOnly = useTouchOnlyDevice();
 
   // Pages are history entries, so the phone's back button steps back through them
   // (src/lib/appHistory.ts). Redirects below only replace the entry.
@@ -152,7 +155,7 @@ function MainApp() {
   }, [currentView, canViewInventory, loading]);
 
   // Genie sidebar groups (value stream). Each group only appears when it has an item the user may open.
-  const navigationGroups = useMemo(() => (
+  const navigationGroups = useMemo(() => forDevice(
     [
       {
         id: "pack",
@@ -214,14 +217,19 @@ function MainApp() {
         breadcrumb: "Set-up",
         items: isAdmin ? [{ id: "admin", label: "Admin Studio", description: "Roles & Access Governance" }] : [],
       },
-    ].filter((group) => group.items.length > 0)
-  ), [canViewInventory, isAdmin, canUseCellGrouping, canViewJobCards, canManageJobCards, canManageServiceSetup, canRecordOwnWork, canSeeCost]);
+    ].filter((group) => group.items.length > 0),
+    touchOnly
+  ), [canViewInventory, isAdmin, canUseCellGrouping, canViewJobCards, canManageJobCards, canManageServiceSetup, canRecordOwnWork, canSeeCost, touchOnly]);
 
-  // KAN-112: a page restored after a refresh that is not in the menu (any more) goes to the default page.
+  // KAN-112: a page restored after a refresh that is not in the menu (any more) goes to the default page:
+  // Job Optimizer on a laptop; on a phone or tablet (KAN-114) the first page the person may use there.
   useEffect(() => {
     if (loading || groupingLoading || serviceLoading) return;
-    if (!navigationGroups.some((g) => g.items.some((i) => i.id === currentView))) setCurrentView("ah-balancer");
-  }, [currentView, navigationGroups, loading, groupingLoading, serviceLoading]);
+    if (navigationGroups.some((g) => g.items.some((i) => i.id === currentView))) return;
+    const fallback = touchOnly ? navigationGroups[0]?.items[0]?.id : "ah-balancer";
+    if (fallback && fallback !== currentView) setCurrentView(fallback);
+  }, [currentView, navigationGroups, loading, groupingLoading, serviceLoading, touchOnly]);
+  const allowedHere = viewAllowedOnDevice(currentView, touchOnly);
 
   const navigationItems = useMemo(() => navigationGroups.flatMap((group) => group.items), [navigationGroups]);
 
@@ -343,8 +351,9 @@ function MainApp() {
             transition={{ duration: 0.28, ease: "easeOut" }}
             className="w-full"
           >
-            {currentView === "ah-balancer" && <App />}
-            {currentView === "cell-grouping" && canUseCellGrouping && (
+            {!allowedHere && !(loading || groupingLoading || serviceLoading) && <KindNotice title={LAPTOP_ONLY_NOTICE.title} next={LAPTOP_ONLY_NOTICE.next} />}
+            {currentView === "ah-balancer" && allowedHere && <App />}
+            {currentView === "cell-grouping" && allowedHere && canUseCellGrouping && (
               <CellGrouping
                 canManageRules={canManageRules}
                 canProcessReports={canProcessReports}
@@ -355,10 +364,10 @@ function MainApp() {
                 reruns={naReruns}
               />
             )}
-            {currentView === "grading-history" && isAdmin && (
+            {currentView === "grading-history" && allowedHere && isAdmin && (
               <GradingHistory listRuns={cellGrouping.listRuns} fileUrl={cellGrouping.runFileUrl} />
             )}
-            {currentView === "unassigned-cells" && isAdmin && (
+            {currentView === "unassigned-cells" && allowedHere && isAdmin && (
               <UnassignedCells
                 listRuns={cellGrouping.listRuns}
                 runFileText={cellGrouping.runFileText}
