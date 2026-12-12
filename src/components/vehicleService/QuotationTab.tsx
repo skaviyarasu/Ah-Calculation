@@ -37,6 +37,7 @@ import {
   vehicleNumber,
 } from '../../lib/vehicleService/index.ts';
 import { ConfirmButton, Field, LinkButton, field, formatDateTime, fromLocalInput, toLocalInput } from './ui.tsx';
+import { SparesLimit } from './SparesLimit.tsx';
 
 export interface QuotationTabProps {
   bundle: JobCardBundle;
@@ -84,6 +85,7 @@ export default function QuotationTab({ bundle, access, busy, run, api, serviceTy
               ? 'Lines can be prepared now; the quotation is issued in the quotation phase.'
               : 'Spares are quantity × unit price; labour is hours × rate. GST is per line.'
             : 'Read-only: lines are prepared by a service advisor while the job card is in inspection or quotation.'}
+          {serviceType?.spares_at_repair && ' Spares are not quoted: the technician picks them from the price list during the repair and they are billed after, up to the spares limit agreed below.'}
         </p>
         {problems.length === 0 && <p className="text-sm text-genie-text-secondary">Add problems first.</p>}
         {problems.map((p, i) => (
@@ -141,6 +143,9 @@ export default function QuotationTab({ bundle, access, busy, run, api, serviceTy
         </section>
       )}
 
+      {serviceType?.spares_at_repair && card.phase !== 'inspection' && (
+        <SparesLimit card={card} spares={bundle.spares} editable={access.canManageJobCards} busy={busy} run={run} api={api} />
+      )}
       {showDecisions && (
         <section className="genie-card">
           <h3 className="genie-card-title">Customer decision</h3>

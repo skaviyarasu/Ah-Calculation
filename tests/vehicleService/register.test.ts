@@ -31,6 +31,7 @@ const type = (over: Partial<ServiceType>): ServiceType => ({
   skill_on_standard_pct: 70,
   skill_first_time_pct: 90,
   skill_period_days: 90,
+  spares_at_repair: false,
   sort_order: 1,
   active: true,
   ...over,

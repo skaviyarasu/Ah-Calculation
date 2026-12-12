@@ -1,4 +1,6 @@
+-- atlas:import ../tables/vs_job_cards.sql
 -- atlas:import ../tables/vs_problem_types.sql
+-- atlas:import ../tables/vs_service_types.sql
 
 -- create "vs_job_card_problems_default_analysis" function
 CREATE FUNCTION "vs_job_card_problems_default_analysis" () RETURNS trigger LANGUAGE plpgsql SET "search_path" = public AS $$
@@ -21,6 +23,12 @@ BEGIN
         NEW.spares_state := 'in_hand';
       END IF;
     END IF;
+  END IF;
+  -- KAN-123: spares are picked during the repair, so there is nothing to check or order first.
+  IF TG_OP = 'INSERT' AND NEW.spares_state = 'not_checked'
+     AND EXISTS (SELECT 1 FROM vs_job_cards c JOIN vs_service_types st ON st.id = c.service_type_id
+                  WHERE c.id = NEW.job_card_id AND st.spares_at_repair) THEN
+    NEW.spares_state := 'in_hand';
   END IF;
   RETURN NEW;
 END;

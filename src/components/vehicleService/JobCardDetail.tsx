@@ -84,6 +84,7 @@ import {
   problemTypesFor,
 } from '../../lib/vehicleService/index.ts';
 import { HistoryList, StickerButton, UnitEditor, VehicleEditor } from './register.tsx';
+import { SparesLimit } from './SparesLimit.tsx';
 import { DeliveryBadge, JobCardForm, jobCardInputError } from './JobCards.tsx';
 import { ErrorBox, Field, KindNotice, ConfirmButton, KindNoticeButton, LinkButton, StatusPill, errorText, field, formatDateTime, fromLocalInput, toLocalInput } from './ui.tsx';
 
@@ -1297,6 +1298,9 @@ function ChargesTab({ bundle, editable, busy, run, api, access, serviceType }: T
         </div>
         {note && <p className="text-xs text-genie-text-secondary">{note}</p>}
       </section>
+      {serviceType?.spares_at_repair && (
+        <SparesLimit card={card} spares={bundle.spares} editable={access.canManageJobCards} busy={busy} run={run} api={api} />
+      )}
       {quotedRows.length > 0 && (
         <section className="genie-card">
           <h3 className="genie-card-title">Quote vs actual</h3>
@@ -1489,6 +1493,7 @@ function ProblemCharges({
                   <td className="py-1 pr-4">
                     {s.description}
                     {s.part_no && <span className="ml-2 text-xs text-genie-text-secondary">{s.part_no}</span>}
+                    {s.price_list_id && <span className="ml-2 text-xs text-genie-text-secondary">· fitted by the technician</span>}
                   </td>
                   <td className="py-1 pr-4 text-right tabular-nums">{s.quantity}</td>
                   <td className="py-1 pr-4 text-right tabular-nums">{formatMoney(Number(s.unit_price))}</td>

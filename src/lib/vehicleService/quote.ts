@@ -88,10 +88,11 @@ export function standardLines(
   problem: Pick<Problem, 'id' | 'job_card_id' | 'estimated_hours' | 'problem_type_id'>,
   problemType: Pick<ProblemType, 'id' | 'name' | 'standard_hours' | 'labour_charge'> | null,
   spares: ProblemTypeSpare[],
-  serviceType: Pick<ServiceType, 'labour_rate' | 'labour_gst_pct'> | null,
+  serviceType: (Pick<ServiceType, 'labour_rate' | 'labour_gst_pct'> & { spares_at_repair?: boolean }) | null,
 ): Array<Pick<QuoteLine, 'job_card_id' | 'problem_id' | 'kind' | 'description' | 'part_no' | 'quantity' | 'unit_price' | 'gst_pct' | 'sort_order'>> {
   const out: ReturnType<typeof standardLines> = [];
-  if (problemType) {
+  // KAN-123: with spares at repair the customer approves labour; spares are fitted from the price list and billed after.
+  if (problemType && !serviceType?.spares_at_repair) {
     spares
       .filter((s) => s.problem_type_id === problemType.id)
       .sort((a, b) => a.sort_order - b.sort_order)
@@ -220,7 +221,8 @@ export function quoteVsActual(
   bundle: Pick<JobCardBundle, 'problems' | 'quotations' | 'spares' | 'labour'>,
   tolerancePct = 0,
 ): { rows: QuoteVsActualRow[]; quoted: number; actual: number; difference: number } {
-  const charges = chargeTotals(bundle.spares, bundle.labour);
+  // KAN-123: spares fitted from the price list at repair are covered by the spares limit, not the quote.
+  const charges = chargeTotals(bundle.spares.filter((s) => !s.price_list_id), bundle.labour);
   const factor = 1 + tolerancePct / 100;
   const rows: QuoteVsActualRow[] = [];
   for (const p of bundle.problems) {

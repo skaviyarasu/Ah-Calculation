@@ -20,3 +20,4 @@ export * from './comebacks.ts';
 export * from './schedule.ts';
 export * from './skills.ts';
 export * from './technicianTime.ts';
+export * from './sparesAtRepair.ts';

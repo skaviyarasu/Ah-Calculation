@@ -1,4 +1,4 @@
-h1:69wIoZkjVSFyUHsGlYI41I7V+av3EEnQeAnG5t3o0JU=
+h1:JxS5Z6/59A5Mu33lJQdU6DQOBJhq97UuXkaGcEHVJ8A=
 20261207113121_baseline.sql h1:4MPvfJVF34sxPbj3B5957a5EBvwDEpdtRRNfJRJCMS4=
 20261209082929_function_privileges.sql h1:t8c5i3m83bm+o3wn6BkXYhjtXIDoHkA8pLrNyyLjMF8=
 20261209092601_vehicle_service.sql h1:fKc/qzeBJIRWBGAk35bL1tE+qkIu2R8Wr6MXP7Mn3R0=
@@ -29,3 +29,4 @@ h1:69wIoZkjVSFyUHsGlYI41I7V+av3EEnQeAnG5t3o0JU=
 20261212130000_link_rework.sql h1:MWkSox2o+DB5nAFSE7WHC7UKiPW0UMircKFxU38mdng=
 20261212140000_technician_own_work_only.sql h1:pvB68t1gTh55uBhH59bb+ldFbOfwKnViRkUPxWFazT4=
 20261212150000_electronics_components.sql h1:obCaSGdpJbTpN93XU1aaaQi5JnUJIbeSZhUU8/Hk/AE=
+20261212160000_technician_spares_at_repair.sql h1:YHcrDaZKwxQd6RZX37hUhgUArl0rFyV+LncBiFet/Zw=
