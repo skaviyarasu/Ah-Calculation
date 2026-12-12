@@ -812,6 +812,8 @@ export interface VehicleServiceApi {
 
   /** Open job cards and completed ones not delivered yet, for the andon board. */
   listBoard(): Promise<BoardItem[]>;
+  /** My work (KAN-121): only the signed-in technician's job cards, without customer name or phone. */
+  listMyBoard(): Promise<BoardItem[]>;
   raiseAndon(jobCardId: string, problemId: string | null, reasonId: string, note: string | null): Promise<void>;
   /** My work (KAN-106): the technician linked to the signed-in login, and their own work. */
   myTechnicianId(): Promise<string | null>;

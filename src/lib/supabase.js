@@ -3216,6 +3216,13 @@ export const vehicleService = {
     }))
   },
 
+  /** My work (KAN-121): only the signed-in technician's job cards, same shape as listBoard(), without customer details. */
+  async listMyBoard() {
+    const { data, error } = await supabase.rpc('vs_my_board')
+    if (error) throw error
+    return data || []
+  },
+
   // Inspection by a technician (KAN-110)
   async assignInspection(jobCardId, technicianId, startIso, endIso) {
     vsCheck(await supabase.rpc('vs_assign_inspection', { p_job_card: jobCardId, p_technician: technicianId, p_start: startIso, p_end: endIso }))
