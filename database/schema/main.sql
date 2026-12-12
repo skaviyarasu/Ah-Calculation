@@ -431,6 +431,8 @@
 -- atlas:import functions/vs_complete_job_card.sql
 -- atlas:import functions/vs_confirm_quotation.sql
 -- atlas:import functions/vs_decide_comeback.sql
+-- atlas:import functions/vs_link_rework.sql
+-- atlas:import functions/vs_rework_candidates.sql
 -- atlas:import functions/vs_decide_problem.sql
 -- atlas:import functions/vs_explain_deviation.sql
 -- atlas:import functions/vs_finish_my_stage.sql

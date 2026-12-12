@@ -2562,6 +2562,19 @@ export const vehicleService = {
     return data ?? null
   },
 
+  // KAN-115: link a rework the automatic comeback match missed
+  async listReworkCandidates(jobCardId) {
+    const { data, error } = await supabase.rpc('vs_rework_candidates', { p_job_card: jobCardId })
+    if (error) throw error
+    return data || []
+  },
+
+  async linkRework(problemId, earlierProblemId, note) {
+    const { data, error } = await supabase.rpc('vs_link_rework', { p_problem: problemId, p_earlier: earlierProblemId, p_note: note })
+    if (error) throw error
+    return data ?? null
+  },
+
   async logFollowUp(jobCardId, channel, reached, outcome, note) {
     vsCheck(await supabase.rpc('vs_log_follow_up', { p_job_card: jobCardId, p_channel: channel, p_reached: reached, p_outcome: outcome, p_note: note }))
   },

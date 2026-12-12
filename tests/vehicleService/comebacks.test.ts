@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { comebackRate, followUpStatus, sortFollowUps } from '../../src/lib/vehicleService/index.ts';
+import { canLinkRework, comebackRate, followUpStatus, reworkLinkError, sortFollowUps } from '../../src/lib/vehicleService/index.ts';
 import type { CustomerContact, Problem } from '../../src/lib/vehicleService/index.ts';
 
 const p = (id: string, technician: string | null, type: string | null, approval: Problem['approval'] = 'approved') =>
@@ -33,5 +33,21 @@ describe('follow-ups', () => {
   });
   it('lists due first, then retries, then upcoming', () => {
     expect(sortFollowUps([upcoming, retry, due], now)).toEqual([due, retry, upcoming]);
+  });
+});
+
+describe('link a rework by hand (KAN-115)', () => {
+  it('is offered while editable for a problem with no comeback or a dismissed one', () => {
+    expect(canLinkRework({ comeback_state: null }, true)).toBe(true);
+    expect(canLinkRework({ comeback_state: 'dismissed' }, true)).toBe(true);
+    expect(canLinkRework({ comeback_state: 'suggested' }, true)).toBe(false);
+    expect(canLinkRework({ comeback_state: 'confirmed' }, true)).toBe(false);
+    expect(canLinkRework({ comeback_state: null }, false)).toBe(false);
+  });
+
+  it('needs the earlier job and a reason', () => {
+    expect(reworkLinkError('', 'x')).toMatch(/Pick the earlier/);
+    expect(reworkLinkError('p1', '  ')).toMatch(/Say why/);
+    expect(reworkLinkError('p1', 'Same fault')).toBeNull();
   });
 });

@@ -26,7 +26,7 @@ import type {
 } from '../../lib/vehicleService/index.ts';
 import QuotationTab, { ApprovalPill } from './QuotationTab.tsx';
 import { FlowPanel, ReadinessPanel } from './ReadinessPanels.tsx';
-import { ComebackPanel } from './ComebackPanels.tsx';
+import { ComebackPanel, ReworkLinkPanel } from './ComebackPanels.tsx';
 import { InspectionAssignPanel, SchedulePanel } from './SchedulePanels.tsx';
 import type { ComebackSource } from '../../lib/vehicleService/index.ts';
 import { HandoverFields, HandoverSummary, QualityCheckTab, emptyHandover, handoverError } from './QualityPanels.tsx';
@@ -980,6 +980,7 @@ function ProblemRow({
       )}
       <AnalysisPanel problem={problem} editable={editable} busy={busy} run={run} api={api} technicians={technicians} />
       <ComebackPanel problem={problem} source={source} editable={editable} busy={busy} run={run} api={api} />
+      <ReworkLinkPanel problem={problem} jobCardId={card.id} editable={editable} busy={busy} run={run} api={api} />
       {problem.approval === 'approved' && problem.status === 'open' && (
         <ReadinessPanel problem={problem} editable={editable} busy={busy} run={run} api={api} vendors={vendors} problemType={problemTypes.find((t) => t.id === problem.problem_type_id) ?? null} />
       )}
