@@ -311,7 +311,7 @@ function MainApp() {
               <button
                 type="button"
                 className="genie-btn-secondary whitespace-nowrap"
-                title="Install Ah-Calculation on this device as an app"
+                title="Install Genie on this device as an app"
                 onClick={() => (installHelp ? setShellNotice(installHelpNotice(installHelp)) : install())}
               >
                 Install app

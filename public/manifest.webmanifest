@@ -1,6 +1,6 @@
 {
-  "name": "Ah-Calculation",
-  "short_name": "Ah-Calc",
+  "name": "Genie",
+  "short_name": "Genie",
   "description": "Battery pack balancing, cell grading, inventory and accounts.",
   "id": "/",
   "start_url": "/",
