@@ -27,6 +27,7 @@ import {
   currentExpected,
   decideBlocker,
   issueBlocker,
+  labourPricing,
   latestQuotation,
   lineMoney,
   quoteChangedSinceIssue,
@@ -220,12 +221,14 @@ function ProblemLines({
   spares: ProblemTypeSpare[];
 }) {
   const labourGst = Number(serviceType?.labour_gst_pct ?? DEFAULT_GST_PCT);
+  // KAN-122: labour from the problem type's fixed charge, else hours × the service type's rate.
+  const labour = labourPricing(problem, problemType, serviceType);
   const blank = (kind: QuoteLineKind) => ({
     kind,
     description: kind === 'labour' ? (problemType ? `Labour – ${problemType.name}` : 'Labour') : '',
     part_no: '',
-    quantity: kind === 'labour' ? String(problem.estimated_hours ?? problemType?.standard_hours ?? 1) : '1',
-    unit_price: kind === 'labour' && serviceType?.labour_rate != null ? String(serviceType.labour_rate) : '',
+    quantity: kind === 'labour' ? String(labour?.quantity ?? 1) : '1',
+    unit_price: kind === 'labour' && labour?.unit_price != null ? String(labour.unit_price) : '',
     gst_pct: String(kind === 'labour' ? labourGst : DEFAULT_GST_PCT),
   });
   const [draft, setDraft] = useState(() => blank('spare'));

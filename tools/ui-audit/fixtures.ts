@@ -37,11 +37,13 @@ const technicians: Technician[] = [
 ];
 
 const problemTypes: ProblemType[] = [
-  { id: 'pt1', service_type_id: 'vs', name: 'Brake pads', description: 'Front or rear pads worn below 2 mm', standard_hours: 1.5, needs_analysis: false, analysis_hours: null, is_outsourced: false, outsource_days: null, no_spares_needed: false, active: true },
-  { id: 'pt2', service_type_id: 'vs', name: 'Charger port', description: null, standard_hours: 2, needs_analysis: true, analysis_hours: 0.5, is_outsourced: false, outsource_days: null, no_spares_needed: false, active: true },
-  { id: 'pt3', service_type_id: 'vs', name: 'Motor rewinding', description: 'Sent to the motor vendor', standard_hours: 1, needs_analysis: false, analysis_hours: null, is_outsourced: true, outsource_days: 5, no_spares_needed: false, active: true },
-  { id: 'pt4', service_type_id: 'vs', name: 'Software update', description: null, standard_hours: 0.5, needs_analysis: false, analysis_hours: null, is_outsourced: false, outsource_days: null, no_spares_needed: true, active: true },
-  { id: 'pt5', service_type_id: 'bs', name: 'Cell imbalance', description: 'Pack voltage spread above 50 mV', standard_hours: 4, needs_analysis: true, analysis_hours: 1, is_outsourced: false, outsource_days: null, no_spares_needed: false, active: true },
+  { id: 'pt1', service_type_id: 'vs', name: 'Brake pads', description: 'Front or rear pads worn below 2 mm', standard_hours: 1.5, needs_analysis: false, analysis_hours: null, is_outsourced: false, outsource_days: null, no_spares_needed: false, unit_kind: null, labour_charge: null, active: true },
+  { id: 'pt2', service_type_id: 'vs', name: 'Charger port', description: null, standard_hours: 2, needs_analysis: true, analysis_hours: 0.5, is_outsourced: false, outsource_days: null, no_spares_needed: false, unit_kind: null, labour_charge: null, active: true },
+  { id: 'pt3', service_type_id: 'vs', name: 'Motor rewinding', description: 'Sent to the motor vendor', standard_hours: 1, needs_analysis: false, analysis_hours: null, is_outsourced: true, outsource_days: 5, no_spares_needed: false, unit_kind: null, labour_charge: null, active: true },
+  { id: 'pt4', service_type_id: 'vs', name: 'Software update', description: null, standard_hours: 0.5, needs_analysis: false, analysis_hours: null, is_outsourced: false, outsource_days: null, no_spares_needed: true, unit_kind: null, labour_charge: null, active: true },
+  { id: 'pt6', service_type_id: 'es', name: 'Charger - no output', description: null, standard_hours: 1, needs_analysis: false, analysis_hours: null, is_outsourced: false, outsource_days: null, no_spares_needed: false, unit_kind: 'charger', labour_charge: 450, active: true },
+  { id: 'pt7', service_type_id: 'es', name: 'Controller - no start', description: null, standard_hours: 1.5, needs_analysis: true, analysis_hours: 0.5, is_outsourced: false, outsource_days: null, no_spares_needed: false, unit_kind: 'controller', labour_charge: null, active: true },
+  { id: 'pt5', service_type_id: 'bs', name: 'Cell imbalance', description: 'Pack voltage spread above 50 mV', standard_hours: 4, needs_analysis: true, analysis_hours: 1, is_outsourced: false, outsource_days: null, no_spares_needed: false, unit_kind: null, labour_charge: null, active: true },
 ];
 
 const problemTypeSpares: ProblemTypeSpare[] = [
@@ -50,9 +52,9 @@ const problemTypeSpares: ProblemTypeSpare[] = [
 ];
 
 const checklist: ChecklistItem[] = [
-  ...['Tyre pressure', 'Lights and indicators', 'Horn', 'Brake play', 'Battery state of charge', 'Body damage noted with photos'].map((label, i) => ({ id: `cg${i}`, problem_type_id: null, service_type_id: 'vs', label, sort_order: i * 10, active: true })),
-  { id: 'cp1', problem_type_id: 'pt1', service_type_id: null, label: 'Measure pad thickness (mm)', sort_order: 10, active: true },
-  { id: 'cp2', problem_type_id: 'pt1', service_type_id: null, label: 'Check disc for scoring', sort_order: 20, active: true },
+  ...['Tyre pressure', 'Lights and indicators', 'Horn', 'Brake play', 'Battery state of charge', 'Body damage noted with photos'].map((label, i) => ({ id: `cg${i}`, problem_type_id: null, service_type_id: 'vs', unit_kind: null, label, sort_order: i * 10, active: true })),
+  { id: 'cp1', problem_type_id: 'pt1', service_type_id: null, unit_kind: null, label: 'Measure pad thickness (mm)', sort_order: 10, active: true },
+  { id: 'cp2', problem_type_id: 'pt1', service_type_id: null, unit_kind: null, label: 'Check disc for scoring', sort_order: 20, active: true },
 ];
 
 const reasons: DeviationReason[] = ['Spares late', 'Extra fault found', 'Waiting for customer approval', 'Technician absent', 'Tool or equipment not available', 'Rework after quality check'].map((name, i) => ({ id: `r${i}`, name, sort_order: i * 10, active: true }));

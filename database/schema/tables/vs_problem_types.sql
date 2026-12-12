@@ -14,11 +14,15 @@ CREATE TABLE "vs_problem_types" (
   "is_outsourced" boolean NOT NULL DEFAULT false,
   "outsource_days" integer NULL,
   "no_spares_needed" boolean NOT NULL DEFAULT false,
+  "unit_kind" text NULL,
+  "labour_charge" numeric(12,2) NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_problem_types_service_type_id_fkey" FOREIGN KEY ("service_type_id") REFERENCES "vs_service_types" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_problem_types_analysis_hours_check" CHECK ((analysis_hours IS NULL) OR (analysis_hours > (0)::numeric)),
+  CONSTRAINT "vs_problem_types_labour_charge_check" CHECK ((labour_charge IS NULL) OR (labour_charge >= (0)::numeric)),
   CONSTRAINT "vs_problem_types_outsource_days_check" CHECK ((outsource_days IS NULL) OR (outsource_days > 0)),
-  CONSTRAINT "vs_problem_types_standard_hours_check" CHECK ((standard_hours IS NULL) OR (standard_hours >= (0)::numeric))
+  CONSTRAINT "vs_problem_types_standard_hours_check" CHECK ((standard_hours IS NULL) OR (standard_hours >= (0)::numeric)),
+  CONSTRAINT "vs_problem_types_unit_kind_check" CHECK ((unit_kind IS NULL) OR (unit_kind = ANY (ARRAY['battery_pack'::text, 'controller'::text, 'charger'::text, 'motor'::text, 'other'::text])))
 );
 -- create index "vs_problem_types_name_idx" to table: "vs_problem_types"
 CREATE UNIQUE INDEX "vs_problem_types_name_idx" ON "vs_problem_types" ("service_type_id", (lower(name)));
@@ -30,7 +34,11 @@ COMMENT ON COLUMN "vs_problem_types"."needs_analysis" IS 'Default for new proble
 COMMENT ON COLUMN "vs_problem_types"."analysis_hours" IS 'Default analysis time budget in hours (shop working time).';
 -- set comment to column: "is_outsourced" on table: "vs_problem_types"
 COMMENT ON COLUMN "vs_problem_types"."is_outsourced" IS 'Default for new problems of this type: the work is done by an outside vendor (KAN-92).';
--- enable row-level security for "vs_problem_types" table
-ALTER TABLE "vs_problem_types" ENABLE ROW LEVEL SECURITY;
 -- set comment to column: "no_spares_needed" on table: "vs_problem_types"
 COMMENT ON COLUMN "vs_problem_types"."no_spares_needed" IS 'Default for new problems of this type: no spares needed, so spares start as in hand (KAN-104).';
+-- set comment to column: "unit_kind" on table: "vs_problem_types"
+COMMENT ON COLUMN "vs_problem_types"."unit_kind" IS 'The kind of unit this problem type is for (charger, controller, ...); null = every kind (KAN-122).';
+-- set comment to column: "labour_charge" on table: "vs_problem_types"
+COMMENT ON COLUMN "vs_problem_types"."labour_charge" IS 'Fixed labour charge for the problem; null = estimated hours x the service type labour rate (KAN-122).';
+-- enable row-level security for "vs_problem_types" table
+ALTER TABLE "vs_problem_types" ENABLE ROW LEVEL SECURITY;

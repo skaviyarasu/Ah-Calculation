@@ -89,6 +89,10 @@ export interface ProblemType {
   outsource_days: number | null;
   /** New problems of this type need no spares: spares start as in hand (KAN-104). */
   no_spares_needed: boolean;
+  /** The kind of unit this problem type is for (charger, controller, ...); null = every kind (KAN-122). */
+  unit_kind: UnitKind | null;
+  /** Fixed labour charge; null = estimated hours × the service type's labour rate (KAN-122). */
+  labour_charge: number | null;
   active: boolean;
 }
 
@@ -159,6 +163,8 @@ export interface ChecklistItem {
   problem_type_id: string | null;
   /** Set only on general checklist items. */
   service_type_id: string | null;
+  /** General checklist only: the kind of unit the check is for; null = every kind (KAN-122). */
+  unit_kind: UnitKind | null;
   label: string;
   sort_order: number;
   active: boolean;

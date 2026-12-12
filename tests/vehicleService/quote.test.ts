@@ -13,6 +13,10 @@ import {
   quoteTotals,
   rupees,
   standardLines,
+  labourPricing,
+  problemTypesFor,
+  fitsUnitKind,
+  componentLabel,
 } from '../../src/lib/vehicleService/index.ts';
 import type { JobCard, JobCardBundle, Problem, ProblemApproval, Quotation, QuoteLine, VehicleServiceAccess } from '../../src/lib/vehicleService/index.ts';
 
@@ -73,7 +77,7 @@ describe('standard lines from the catalog', () => {
     { id: 'sx', problem_type_id: 'other', description: 'Other', part_no: null, quantity: 1, unit_price: 1, gst_pct: 18, sort_order: 10 },
   ];
   it('copies the type’s spares in order and adds labour = hours × rate', () => {
-    const lines = standardLines({ id: 'p1', job_card_id: 'jc', estimated_hours: 1.5, problem_type_id: 'pt' }, { id: 'pt', name: 'Brakes', standard_hours: 2 }, spares, { labour_rate: 400, labour_gst_pct: 18 });
+    const lines = standardLines({ id: 'p1', job_card_id: 'jc', estimated_hours: 1.5, problem_type_id: 'pt' }, { id: 'pt', name: 'Brakes', standard_hours: 2, labour_charge: null }, spares, { labour_rate: 400, labour_gst_pct: 18 });
     expect(lines.map((l) => [l.kind, l.description, l.quantity, l.unit_price, l.gst_pct])).toEqual([
       ['spare', 'Brake pads', 2, 450, 28],
       ['spare', 'Brake fluid', 1, 300, 18],
@@ -81,10 +85,36 @@ describe('standard lines from the catalog', () => {
     ]);
   });
   it('uses standard hours when the problem has no estimate, and no labour without hours', () => {
-    expect(standardLines({ id: 'p1', job_card_id: 'jc', estimated_hours: null, problem_type_id: 'pt' }, { id: 'pt', name: 'Brakes', standard_hours: 2 }, [], null)).toEqual([
+    expect(standardLines({ id: 'p1', job_card_id: 'jc', estimated_hours: null, problem_type_id: 'pt' }, { id: 'pt', name: 'Brakes', standard_hours: 2, labour_charge: null }, [], null)).toEqual([
       expect.objectContaining({ kind: 'labour', quantity: 2, unit_price: 0, gst_pct: 18 }),
     ]);
     expect(standardLines({ id: 'p1', job_card_id: 'jc', estimated_hours: null, problem_type_id: null }, null, spares, null)).toEqual([]);
+  });
+});
+
+describe('electronics components (KAN-122)', () => {
+  it('prices labour from the problem type\u2019s fixed charge when it has one', () => {
+    expect(labourPricing({ estimated_hours: 3 }, { standard_hours: 2, labour_charge: 450 }, { labour_rate: 400 })).toEqual({ quantity: 1, unit_price: 450 });
+    const lines = standardLines({ id: 'p1', job_card_id: 'jc', estimated_hours: 3, problem_type_id: 'pt' }, { id: 'pt', name: 'Charger - no output', standard_hours: 2, labour_charge: 450 }, [], { labour_rate: 400, labour_gst_pct: 18 });
+    expect(lines).toEqual([expect.objectContaining({ kind: 'labour', quantity: 1, unit_price: 450, gst_pct: 18 })]);
+  });
+  it('falls back to hours \u00d7 rate, and to no labour without hours or charge', () => {
+    expect(labourPricing({ estimated_hours: null }, { standard_hours: 2, labour_charge: null }, { labour_rate: 400 })).toEqual({ quantity: 2, unit_price: 400 });
+    expect(labourPricing({ estimated_hours: null }, { standard_hours: 2, labour_charge: null }, { labour_rate: null })).toEqual({ quantity: 2, unit_price: null });
+    expect(labourPricing({ estimated_hours: null }, null, { labour_rate: 400 })).toBeNull();
+  });
+  it('offers a job card only its service type\u2019s problem types for its unit\u2019s kind or for every kind', () => {
+    const types = [
+      { id: 'c', service_type_id: 'es', unit_kind: 'charger' as const },
+      { id: 'm', service_type_id: 'es', unit_kind: 'motor' as const },
+      { id: 'a', service_type_id: 'es', unit_kind: null },
+      { id: 'v', service_type_id: 'vs', unit_kind: null },
+    ];
+    expect(problemTypesFor(types, 'es', 'charger').map((t) => t.id)).toEqual(['c', 'a']);
+    expect(problemTypesFor(types, 'es', null).map((t) => t.id)).toEqual(['a']);
+    expect(fitsUnitKind({ unit_kind: null }, 'motor')).toBe(true);
+    expect(componentLabel('charger')).toBe('Charger');
+    expect(componentLabel(null)).toBe('All components');
   });
 });
 

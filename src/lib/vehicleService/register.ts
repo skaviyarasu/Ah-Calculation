@@ -67,6 +67,20 @@ export const UNIT_KIND_LABEL: Record<UnitKind, string> = {
   other: 'Other',
 };
 
+/** KAN-122: a problem type or general check fits a unit when it is for every kind (null) or for that kind. */
+export const fitsUnitKind = (item: { unit_kind: UnitKind | null }, kind: UnitKind | null | undefined): boolean =>
+  item.unit_kind === null || item.unit_kind === (kind ?? null);
+
+/** KAN-122: the problem types a job card may use: its service type's, for every kind or for its unit's kind. */
+export const problemTypesFor = <T extends { service_type_id: string; unit_kind: UnitKind | null }>(
+  types: T[],
+  serviceTypeId: string,
+  unitKind: UnitKind | null | undefined,
+): T[] => types.filter((t) => t.service_type_id === serviceTypeId && fitsUnitKind(t, unitKind));
+
+/** KAN-122: "Charger" for a component, "All components" for null. */
+export const componentLabel = (kind: UnitKind | null): string => (kind ? UNIT_KIND_LABEL[kind] : 'All components');
+
 /** The usual kind of unit for a service type (by its prefix). */
 export const defaultUnitKind = (serviceTypeCode: string | null | undefined): UnitKind =>
   serviceTypeCode === 'BS' ? 'battery_pack' : serviceTypeCode === 'ES' ? 'controller' : 'other';
