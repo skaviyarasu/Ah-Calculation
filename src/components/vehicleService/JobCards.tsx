@@ -287,16 +287,19 @@ export default function JobCards({ api, access, branchId, initialUnitTag }: JobC
         </section>
       ) : (
         <section className="genie-card">
-          <div className="flex flex-wrap items-center gap-3">
+          {/* Phone: title on its own row, then the two actions side by side at equal width; wider screens: one row, actions on the right. */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <h3 className="genie-card-title">Job cards</h3>
-            <button type="button" className="genie-btn-secondary ml-auto" onClick={() => setScanning(true)}>
-              Scan sticker
-            </button>
-            {access.canManageJobCards && (
-              <button type="button" className="genie-btn-primary" onClick={() => newCardFor(null)}>
-                New job card
+            <div className={`grid gap-3 sm:ml-auto sm:flex ${access.canManageJobCards ? 'grid-cols-2' : 'grid-cols-1'}`}>
+              <button type="button" className="genie-btn-secondary w-full px-3 sm:w-auto sm:px-6" onClick={() => setScanning(true)}>
+                Scan sticker
               </button>
-            )}
+              {access.canManageJobCards && (
+                <button type="button" className="genie-btn-primary w-full px-3 sm:w-auto sm:px-6" onClick={() => newCardFor(null)}>
+                  New job card
+                </button>
+              )}
+            </div>
             {scanning && (
               <ScanDialog
                 onTag={(tag) => {
