@@ -2956,7 +2956,7 @@ export const vehicleService = {
     if (!includeInactive) query = query.eq('active', true)
     const { data, error } = await query
     if (error) throw error
-    return (data || []).map((t) => ({ ...t, standard_hours: t.standard_hours === null ? null : Number(t.standard_hours) }))
+    return (data || []).map((t) => ({ ...t, standard_hours: t.standard_hours === null ? null : Number(t.standard_hours), labour_charge: t.labour_charge == null ? null : Number(t.labour_charge) }))
   },
 
   async saveProblemType({ id, ...type }) {

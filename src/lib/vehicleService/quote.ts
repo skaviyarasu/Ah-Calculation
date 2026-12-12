@@ -68,10 +68,25 @@ export function quoteTotals(lines: Array<Pick<QuoteLine, 'problem_id' | 'kind' |
   };
 }
 
-/** Lines to add for a problem from the catalog: the problem type's standard spares and labour (hours × rate). */
+/**
+ * The labour line's quantity and unit price for a problem: the problem type's fixed labour charge
+ * (1 × charge, KAN-122) when it has one, otherwise estimated (or standard) hours × the service type's rate.
+ */
+export function labourPricing(
+  problem: Pick<Problem, 'estimated_hours'>,
+  problemType: Pick<ProblemType, 'standard_hours' | 'labour_charge'> | null,
+  serviceType: Pick<ServiceType, 'labour_rate'> | null,
+): { quantity: number; unit_price: number | null } | null {
+  if (problemType?.labour_charge != null) return { quantity: 1, unit_price: Number(problemType.labour_charge) };
+  const hours = problem.estimated_hours ?? problemType?.standard_hours ?? null;
+  if (!hours || hours <= 0) return null;
+  return { quantity: Number(hours), unit_price: serviceType?.labour_rate == null ? null : Number(serviceType.labour_rate) };
+}
+
+/** Lines to add for a problem from the catalog: the problem type's standard spares and labour (fixed charge, or hours × rate). */
 export function standardLines(
   problem: Pick<Problem, 'id' | 'job_card_id' | 'estimated_hours' | 'problem_type_id'>,
-  problemType: Pick<ProblemType, 'id' | 'name' | 'standard_hours'> | null,
+  problemType: Pick<ProblemType, 'id' | 'name' | 'standard_hours' | 'labour_charge'> | null,
   spares: ProblemTypeSpare[],
   serviceType: Pick<ServiceType, 'labour_rate' | 'labour_gst_pct'> | null,
 ): Array<Pick<QuoteLine, 'job_card_id' | 'problem_id' | 'kind' | 'description' | 'part_no' | 'quantity' | 'unit_price' | 'gst_pct' | 'sort_order'>> {
@@ -84,16 +99,16 @@ export function standardLines(
         out.push({ job_card_id: problem.job_card_id, problem_id: problem.id, kind: 'spare', description: s.description, part_no: s.part_no, quantity: Number(s.quantity), unit_price: Number(s.unit_price), gst_pct: Number(s.gst_pct), sort_order: (i + 1) * 10 }),
       );
   }
-  const hours = problem.estimated_hours ?? problemType?.standard_hours ?? null;
-  if (hours && hours > 0) {
+  const labour = labourPricing(problem, problemType, serviceType);
+  if (labour) {
     out.push({
       job_card_id: problem.job_card_id,
       problem_id: problem.id,
       kind: 'labour',
       description: problemType ? `Labour – ${problemType.name}` : 'Labour',
       part_no: null,
-      quantity: Number(hours),
-      unit_price: Number(serviceType?.labour_rate ?? 0),
+      quantity: labour.quantity,
+      unit_price: labour.unit_price ?? 0,
       gst_pct: Number(serviceType?.labour_gst_pct ?? DEFAULT_GST_PCT),
       sort_order: 1000,
     });

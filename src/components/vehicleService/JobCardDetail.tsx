@@ -81,6 +81,7 @@ import {
   CONTACT_TRIGGER_TEXT,
   contactPrompt,
   calendarFor,
+  problemTypesFor,
 } from '../../lib/vehicleService/index.ts';
 import { HistoryList, StickerButton, UnitEditor, VehicleEditor } from './register.tsx';
 import { DeliveryBadge, JobCardForm, jobCardInputError } from './JobCards.tsx';
@@ -192,7 +193,8 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
   const assigned = new Set([...bundle.problems.map((p) => p.technician_id), ...bundle.stageLogs.map((l) => l.technician_id)]);
   const typeStages = stages.filter((s) => s.service_type_id === card.service_type_id);
   const typeTechnicians = technicians.filter((t) => t.service_type_ids.includes(card.service_type_id) || assigned.has(t.id));
-  const typeProblemTypes = problemTypes.filter((t) => t.service_type_id === card.service_type_id);
+  // KAN-122: only the problem types for this job card's kind of unit (charger, controller, ...) or for every kind.
+  const typeProblemTypes = problemTypesFor(problemTypes, card.service_type_id, card.unit?.kind);
   const usesQuotation = phases.includes('quotation');
   const tab: Tab = chosenTab ?? (card.status === 'open' && card.phase === 'inspection' ? 'inspection' : card.status === 'open' && card.phase === 'quotation' ? 'quotation' : 'stages');
   const pendingDecisions = bundle.problems.filter((p) => p.approval === 'pending').length;

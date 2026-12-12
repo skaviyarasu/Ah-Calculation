@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { BranchSummary, ChecklistItem, DeviationReason, JobCardPhase, Login, PhaseLimit, ProblemType, ProblemTypeSpare, ServiceStage, ServiceType, ShopCalendar, ShopHours, NonProductiveReason, Technician, Vendor, VehicleServiceApi, WaitingReason } from '../../lib/vehicleService/index.ts';
-import { DEFAULT_GST_PCT, PHASES, PHASE_LABEL, WEEKDAY_LABEL, formatMinutes, rupees, shortTime, weeklyMinutes } from '../../lib/vehicleService/index.ts';
+import type { BranchSummary, ChecklistItem, DeviationReason, JobCardPhase, Login, PhaseLimit, ProblemType, ProblemTypeSpare, ServiceStage, ServiceType, ShopCalendar, ShopHours, NonProductiveReason, Technician, UnitKind, Vendor, VehicleServiceApi, WaitingReason } from '../../lib/vehicleService/index.ts';
+import { DEFAULT_GST_PCT, PHASES, PHASE_LABEL, UNIT_KINDS, WEEKDAY_LABEL, componentLabel, fitsUnitKind, formatMinutes, rupees, shortTime, weeklyMinutes } from '../../lib/vehicleService/index.ts';
 import { ConfirmButton, ErrorBox, Field, LinkButton, errorText, field } from './ui.tsx';
 
 export interface ServiceSetupProps {
@@ -29,7 +29,9 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
   const [openType, setOpenType] = useState<string | null>(null);
   const [openSpares, setOpenSpares] = useState<string | null>(null);
   const [allSpares, setSpares] = useState<ProblemTypeSpare[]>([]);
-  const [newType, setNewType] = useState({ name: '', hours: '' });
+  const [newType, setNewType] = useState({ name: '', hours: '', charge: '' });
+  // KAN-122: which component's lists to show (service types with units: charger, controller, ...).
+  const [component, setComponent] = useState<UnitKind | 'all'>('all');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [newStage, setNewStage] = useState('');
@@ -99,6 +101,10 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
   const typeIds = new Set(types.map((t) => t.id));
   const limits = allLimits.filter((l) => l.service_type_id === typeId);
   const items = allItems.filter((i) => (i.problem_type_id === null ? i.service_type_id === typeId : typeIds.has(i.problem_type_id)));
+  // KAN-122: service types with units keep problem types and general checks per component; new ones go to the chosen component.
+  const byComponent = serviceType?.needs_serial ?? false;
+  const shown = (x: { unit_kind: UnitKind | null }) => !byComponent || component === 'all' || fitsUnitKind(x, component);
+  const newKind: UnitKind | null = byComponent && component !== 'all' ? component : null;
 
   const saveType = (t: ServiceType, changes: Partial<ServiceType>) => run(() => api.saveServiceType({ id: t.id, name: t.name, ...changes }));
   const togglePhase = (t: ServiceType, phase: JobCardPhase) => {
@@ -344,17 +350,48 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
 
       {serviceType && <QuotationPricing serviceType={serviceType} busy={busy} run={run} api={api} onError={setError} />}
 
+      {byComponent && (
+        <section className="genie-card">
+          <h3 className="genie-card-title">Component · {serviceType?.name}</h3>
+          <p className="text-xs text-genie-text-secondary">
+            A {serviceType?.name.toLowerCase() ?? ''} job card offers only the problem types and general checks for its unit’s component, plus those for all components.
+            Pick a component to see and add its lists; labour can be a fixed charge per problem type.
+          </p>
+          <div role="radiogroup" aria-label="Component" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+            {(['all', ...UNIT_KINDS] as const).map((k) => {
+              const selected = component === k;
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  className={selected ? 'genie-choice genie-choice-selected' : 'genie-choice'}
+                  onClick={() => setComponent(k)}
+                >
+                  {selected && <span aria-hidden="true">✓ </span>}
+                  {k === 'all' ? 'All' : componentLabel(k)}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       <section className="genie-card">
-        <h3 className="genie-card-title">Problem types · {serviceType?.name}</h3>
+        <h3 className="genie-card-title">
+          Problem types · {serviceType?.name}
+          {byComponent && component !== 'all' && ` · ${componentLabel(component)}`}
+        </h3>
         <p className="text-xs text-genie-text-secondary">
           The service advisor picks a type for each problem on a job card; the problem then gets the type’s checklist. Standard hours are the usual time to fix it,
           and the problem’s estimate starts from them. “Analysis” makes new problems of the type need an analysis (with a time budget) before they can be quoted.
           “Outsourced” makes new problems of the type go to a vendor by default (usual days away). “No spares” is for work that never needs parts
           (an adjustment, a software update): new problems of the type start as “Spares in hand / none needed” and do not wait for a spares check.
         </p>
-        {types.length === 0 && <p className="text-sm text-genie-text-secondary">No problem types yet.</p>}
+        {types.filter(shown).length === 0 && <p className="text-sm text-genie-text-secondary">No problem types yet.</p>}
         <div className="flex flex-col gap-2">
-          {types.map((t) => {
+          {types.filter(shown).map((t) => {
             const own = items.filter((i) => i.problem_type_id === t.id);
             return (
               <div key={t.id} className="rounded-genie-md border border-genie-border p-3">
@@ -366,7 +403,24 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
                     {t.needs_analysis && ` · analysis first${t.analysis_hours ? ` (${t.analysis_hours} h)` : ''}`}
                     {t.is_outsourced && ` · outsourced${t.outsource_days ? ` (${t.outsource_days} days)` : ''}`}
                     {t.no_spares_needed && ' · no spares needed'}
+                    {t.labour_charge !== null && ` · labour ${rupees(t.labour_charge)} fixed`}
                   </span>
+                  {byComponent && (
+                    <select
+                      className="h-10 rounded-genie-md border border-genie-border-strong bg-genie-surface px-2 text-sm text-genie-text"
+                      aria-label={`Component of ${t.name}`}
+                      value={t.unit_kind ?? ''}
+                      disabled={busy}
+                      onChange={(e) => run(() => api.saveProblemType({ id: t.id, name: t.name, unit_kind: (e.target.value || null) as UnitKind | null }))}
+                    >
+                      <option value="">All components</option>
+                      {UNIT_KINDS.map((k) => (
+                        <option key={k} value={k}>
+                          {componentLabel(k)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <span className="ml-auto whitespace-nowrap">
                     <LinkButton disabled={busy} onClick={() => setOpenSpares(openSpares === t.id ? null : t.id)}>
                       {openSpares === t.id ? 'Hide spares' : 'Spares'}
@@ -394,6 +448,18 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
                       }}
                     >
                       Hours
+                    </LinkButton>
+                    <LinkButton
+                      disabled={busy}
+                      onClick={() => {
+                        const value = window.prompt('Fixed labour charge in ₹ before GST (empty = hours × the labour rate)', t.labour_charge === null ? '' : String(t.labour_charge));
+                        if (value === null) return;
+                        const charge = value.trim() === '' ? null : Number(value);
+                        if (charge !== null && !(charge >= 0)) return setError('The labour charge must be an amount of 0 or more.');
+                        run(() => api.saveProblemType({ id: t.id, name: t.name, labour_charge: charge }));
+                      }}
+                    >
+                      Labour
                     </LinkButton>
                     <LinkButton
                       disabled={busy}
@@ -451,29 +517,50 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
           <Field label="Standard hours" className="basis-32">
             <input className={field} type="number" min={0} step={0.25} value={newType.hours} onChange={(e) => setNewType({ ...newType, hours: e.target.value })} />
           </Field>
+          <Field label="Labour charge ₹ (optional)" className="basis-44">
+            <input className={field} type="number" min={0} step={1} value={newType.charge} onChange={(e) => setNewType({ ...newType, charge: e.target.value })} />
+          </Field>
           <button
             type="button"
             className="genie-btn-secondary"
             disabled={busy || !newType.name.trim() || !typeId}
             onClick={async () => {
               const hours = newType.hours.trim() === '' ? null : Number(newType.hours);
-              if (typeId && (await run(() => api.saveProblemType({ name: newType.name.trim(), standard_hours: hours, service_type_id: typeId })))) {
-                setNewType({ name: '', hours: '' });
+              const charge = newType.charge.trim() === '' ? null : Number(newType.charge);
+              if (charge !== null && !(charge >= 0)) return setError('The labour charge must be an amount of 0 or more.');
+              if (
+                typeId &&
+                (await run(() => api.saveProblemType({ name: newType.name.trim(), standard_hours: hours, labour_charge: charge, unit_kind: newKind, service_type_id: typeId })))
+              ) {
+                setNewType({ name: '', hours: '', charge: '' });
               }
             }}
           >
-            Add problem type
+            {newKind ? `Add ${componentLabel(newKind).toLowerCase()} problem type` : 'Add problem type'}
           </button>
         </div>
       </section>
 
       <section className="genie-card">
-        <h3 className="genie-card-title">General checklist · {serviceType?.name}</h3>
+        <h3 className="genie-card-title">
+          General checklist · {serviceType?.name}
+          {byComponent && component !== 'all' && ` · ${componentLabel(component)}`}
+        </h3>
         <p className="text-xs text-genie-text-secondary">
-          Every new {serviceType?.name.toLowerCase() ?? ''} job card gets these checks, to find problems the customer did not mention. Changes apply to job cards created afterwards.
+          Every new {serviceType?.name.toLowerCase() ?? ''} job card gets these checks, to find problems the customer did not mention
+          {byComponent ? ' (only the checks for its unit’s component, and those for all components)' : ''}. Changes apply to job cards created afterwards.
         </p>
         {typeId && (
-          <ChecklistEditor items={items.filter((i) => i.problem_type_id === null)} problemTypeId={null} serviceTypeId={typeId} api={api} busy={busy} run={run} />
+          <ChecklistEditor
+            items={items.filter((i) => i.problem_type_id === null && shown(i))}
+            problemTypeId={null}
+            serviceTypeId={typeId}
+            byComponent={byComponent}
+            newKind={newKind}
+            api={api}
+            busy={busy}
+            run={run}
+          />
         )}
       </section>
 
@@ -1050,6 +1137,8 @@ function ChecklistEditor({
   items,
   problemTypeId,
   serviceTypeId,
+  byComponent = false,
+  newKind = null,
   api,
   busy,
   run,
@@ -1058,6 +1147,10 @@ function ChecklistEditor({
   problemTypeId: string | null;
   /** Set for the general checklist of a service type (problemTypeId null). */
   serviceTypeId: string | null;
+  /** KAN-122: general checks per component (charger, controller, ...): show and change each check's component. */
+  byComponent?: boolean;
+  /** KAN-122: component of new general checks; null = all components. */
+  newKind?: UnitKind | null;
   api: VehicleServiceApi;
   busy: boolean;
   run: (action: () => Promise<unknown>) => Promise<boolean>;
@@ -1073,7 +1166,7 @@ function ChecklistEditor({
     });
   const add = async () => {
     const next = ordered.reduce((m, it) => Math.max(m, it.sort_order), 0) + 10;
-    if (await run(() => api.saveChecklistItem({ label: label.trim(), problem_type_id: problemTypeId, service_type_id: serviceTypeId, sort_order: next }))) setLabel('');
+    if (await run(() => api.saveChecklistItem({ label: label.trim(), problem_type_id: problemTypeId, service_type_id: serviceTypeId, unit_kind: problemTypeId ? null : newKind, sort_order: next }))) setLabel('');
   };
 
   return (
@@ -1088,6 +1181,24 @@ function ChecklistEditor({
                 <tr key={it.id} className="border-t border-genie-border">
                   <td className="w-10 py-1.5 pr-2 text-genie-text-secondary">{i + 1}.</td>
                   <td className={`py-1.5 pr-4 ${it.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{it.label}</td>
+                  {byComponent && (
+                    <td className="py-1.5 pr-4">
+                      <select
+                        className="h-10 rounded-genie-md border border-genie-border-strong bg-genie-surface px-2 text-sm text-genie-text"
+                        aria-label={`Component of ${it.label}`}
+                        value={it.unit_kind ?? ''}
+                        disabled={busy}
+                        onChange={(e) => run(() => api.saveChecklistItem({ id: it.id, label: it.label, unit_kind: (e.target.value || null) as UnitKind | null }))}
+                      >
+                        <option value="">All components</option>
+                        {UNIT_KINDS.map((k) => (
+                          <option key={k} value={k}>
+                            {componentLabel(k)}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                  )}
                   <td className="whitespace-nowrap py-1.5 text-right">
                     <LinkButton disabled={busy || i === 0} onClick={() => move(i, -1)}>
                       ↑
@@ -1119,7 +1230,7 @@ function ChecklistEditor({
           <input className={field} value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && label.trim() && add()} />
         </Field>
         <button type="button" className="genie-btn-secondary" disabled={busy || !label.trim()} onClick={add}>
-          Add check
+          {newKind && !problemTypeId ? `Add ${componentLabel(newKind).toLowerCase()} check` : 'Add check'}
         </button>
       </div>
     </div>
