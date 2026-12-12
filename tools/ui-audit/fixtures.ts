@@ -261,6 +261,7 @@ const reads: Partial<Record<keyof VehicleServiceApi, (...args: never[]) => unkno
   listWaitingReasons: () => waitingReasons,
   listDeviations: () => deviationRows,
   listBoard: () => board,
+  listMyBoard: () => board,
   myTechnicianId: () => 't1',
   listLogins: () => [{ id: 'u1', email: 'ravi@example.com', full_name: 'Ravi Kumar' }, { id: 'u2', email: 'mani@example.com', full_name: null }, { id: 'u3', email: 'lakshmi@example.com', full_name: 'Lakshmi N' }],
   listAndonCalls: () => andonRows,

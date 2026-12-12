@@ -50,7 +50,7 @@ export default function MyWork({ api, access }: MyWorkProps) {
 
   const load = useCallback(async () => {
     try {
-      setItems(await api.listBoard());
+      setItems(await api.listMyBoard()); // KAN-121: only my job cards, no customer details
       setNow(Date.now());
       setError(null);
     } catch (e) {

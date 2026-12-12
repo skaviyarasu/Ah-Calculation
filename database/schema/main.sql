@@ -468,4 +468,22 @@
 -- atlas:import functions/vs_unschedule_problem.sql
 -- atlas:import views/battery_optimization_summary.sql
 -- atlas:import views/branch_stock_snapshot.sql
+-- atlas:import functions/vs_job_card_is_mine.sql
+-- atlas:import functions/vs_my_board.sql
+-- atlas:import policies/service_stages_readable_by_technicians.sql
+-- atlas:import policies/service_types_readable_by_technicians.sql
+-- atlas:import policies/problem_types_readable_by_technicians.sql
+-- atlas:import policies/shop_calendars_readable_by_technicians.sql
+-- atlas:import policies/shop_hours_readable_by_technicians.sql
+-- atlas:import policies/shop_holidays_readable_by_technicians.sql
+-- atlas:import policies/deviation_reasons_readable_by_technicians.sql
+-- atlas:import policies/non_productive_reasons_readable_by_technicians.sql
+-- atlas:import policies/own_technician_readable.sql
+-- atlas:import policies/own_technician_service_types_readable.sql
+-- atlas:import policies/own_skill_levels_readable.sql
+-- atlas:import policies/own_skill_plans_readable.sql
+-- atlas:import policies/own_activities_readable.sql
+-- atlas:import policies/own_leave_readable.sql
+-- atlas:import policies/own_stage_logs_readable.sql
+-- atlas:import policies/checks_of_own_job_cards_readable.sql
 

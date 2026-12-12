@@ -1,3 +1,4 @@
+-- atlas:import vs_my_technician_id.sql
 -- atlas:import vehicle_service_can.sql
 -- atlas:import ../tables/vs_job_card_labour.sql
 -- atlas:import ../tables/vs_job_cards.sql
@@ -10,8 +11,10 @@ RETURNS TABLE ("technician_id" uuid, "worked_at" timestamptz, "hours" numeric, "
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET "search_path" = public AS $$
 DECLARE
   money boolean := vehicle_service_can('view_technician_cost');
+  mine_only boolean := NOT vehicle_service_can('view_job_cards');
+  me uuid := vs_my_technician_id();
 BEGIN
-  IF NOT vehicle_service_can('view_job_cards') THEN
+  IF mine_only AND NOT vehicle_service_can('record_own_work') THEN
     RAISE EXCEPTION 'You are not allowed to see technician time';
   END IF;
   RETURN QUERY
@@ -37,7 +40,8 @@ BEGIN
   )
   SELECT s.tech, s.at, ROUND(s.hrs, 2), CASE WHEN money THEN ROUND(s.amt, 2) END
     FROM shares s
-   WHERE s.at >= p_from AND s.at < p_to;
+   WHERE s.at >= p_from AND s.at < p_to
+     AND (NOT mine_only OR (me IS NOT NULL AND s.tech = me));
 END;
 $$;
 -- set comment to function: "vs_technician_labour"

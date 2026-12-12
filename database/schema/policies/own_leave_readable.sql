@@ -1,0 +1,6 @@
+-- atlas:import ../functions/vehicle_service_can.sql
+-- atlas:import ../functions/vs_my_technician_id.sql
+-- atlas:import ../tables/vs_technician_leave.sql
+
+-- create policy "Own leave readable"
+CREATE POLICY "Own leave readable" ON "vs_technician_leave" AS PERMISSIVE FOR SELECT TO PUBLIC USING (vehicle_service_can('record_own_work'::text) AND (technician_id = vs_my_technician_id()));

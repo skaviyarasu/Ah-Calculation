@@ -1,3 +1,4 @@
+-- atlas:import vs_job_card_is_mine.sql
 -- atlas:import vehicle_service_can.sql
 -- atlas:import ../tables/vs_andon_calls.sql
 -- atlas:import ../tables/vs_deviation_reasons.sql
@@ -10,7 +11,7 @@ DECLARE
   card_status TEXT;
   call_id UUID;
 BEGIN
-  IF NOT vehicle_service_can('view_job_cards') THEN
+  IF NOT (vehicle_service_can('view_job_cards') OR (vehicle_service_can('record_own_work') AND vs_job_card_is_mine(p_job_card))) THEN
     RAISE EXCEPTION 'You are not allowed to raise an andon';
   END IF;
   SELECT status INTO card_status FROM vs_job_cards WHERE id = p_job_card;
