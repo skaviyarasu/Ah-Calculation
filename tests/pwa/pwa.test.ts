@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { detailAction, viewAction } from '../../src/lib/appHistory.ts';
-import { isIos } from '../../src/lib/installPrompt.ts';
+import { installHelpNotice, isAndroid, isIos } from '../../src/lib/installPrompt.ts';
 
 describe('page history (phone back button)', () => {
   it('pushes a new page, so back returns to the previous one', () => {
@@ -48,6 +48,18 @@ describe('install prompt', () => {
     expect(isIos('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15', 5)).toBe(true);
     expect(isIos('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15', 0)).toBe(false);
     expect(isIos('Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 Chrome/142.0 Mobile Safari/537.36')).toBe(false);
+  });
+
+  it('recognises Android phones, not iPhones or PCs', () => {
+    expect(isAndroid('Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 Chrome/142.0 Mobile Safari/537.36')).toBe(true);
+    expect(isAndroid('Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15')).toBe(false);
+    expect(isAndroid('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/142.0 Safari/537.36')).toBe(false);
+  });
+
+  it('explains the Chrome menu on Android and the Share button on iPhone', () => {
+    expect(installHelpNotice('android')?.next).toMatch(/Add to home screen/);
+    expect(installHelpNotice('ios')?.next).toMatch(/Add to Home Screen/);
+    expect(installHelpNotice(null)).toBeNull();
   });
 });
 

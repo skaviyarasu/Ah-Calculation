@@ -24,7 +24,7 @@ import CustomerMeasures from "./components/vehicleService/CustomerMeasures";
 import { useRole } from "./hooks/useRole";
 import { recordView, restoreState, startView, syncView } from "./lib/appHistory";
 import PullToRefresh from "./components/PullToRefresh";
-import { IOS_INSTALL_HELP, useInstallPrompt } from "./lib/installPrompt";
+import { installHelpNotice, useInstallPrompt } from "./lib/installPrompt";
 import { LAPTOP_ONLY_NOTICE, forDevice, useTouchOnlyDevice, viewAllowedOnDevice } from "./lib/deviceKind";
 import { useBranch } from "./hooks/useBranch";
 import { useCellGroupingAccess } from "./hooks/useCellGroupingAccess";
@@ -60,7 +60,7 @@ function MainApp() {
   // KAN-112: pull down to refresh reloads the open page's data by mounting it again.
   const [refreshKey, setRefreshKey] = useState(0);
   const refreshPage = useCallback(() => setRefreshKey((k) => k + 1), []);
-  const { canInstall, needsIosHelp, install } = useInstallPrompt();
+  const { canInstall, help: installHelp, install } = useInstallPrompt();
   // KAN-114: Pack manufacturing and Cell grading are laptop-only; a phone or tablet does not see them.
   const touchOnly = useTouchOnlyDevice();
 
@@ -312,7 +312,7 @@ function MainApp() {
                 type="button"
                 className="genie-btn-secondary whitespace-nowrap"
                 title="Install Ah-Calculation on this device as an app"
-                onClick={() => (needsIosHelp ? setShellNotice({ title: "Install on iPhone or iPad", next: IOS_INSTALL_HELP }) : install())}
+                onClick={() => (installHelp ? setShellNotice(installHelpNotice(installHelp)) : install())}
               >
                 Install app
               </button>
