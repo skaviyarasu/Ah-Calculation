@@ -61,3 +61,14 @@ export function sortFollowUps<T extends Pick<FollowUpItem, 'dueAt' | 'attempts'>
   const rank: Record<FollowUpStatus, number> = { due: 0, retry: 1, upcoming: 2 };
   return [...items].sort((a, b) => rank[followUpStatus(a, now)] - rank[followUpStatus(b, now)] || a.dueAt.localeCompare(b.dueAt));
 }
+
+/** KAN-115: a rework can be linked by hand while the card is open and the problem has no comeback, or the suggested one was dismissed. */
+export const canLinkRework = (problem: Pick<Problem, 'comeback_state'>, editable: boolean): boolean =>
+  editable && (problem.comeback_state == null || problem.comeback_state === 'dismissed');
+
+/** Why the rework link can't be saved yet (null = it can). */
+export function reworkLinkError(earlierProblemId: string, note: string): string | null {
+  if (!earlierProblemId) return 'Pick the earlier job card and problem.';
+  if (!note.trim()) return 'Say why this is a rework of that job.';
+  return null;
+}

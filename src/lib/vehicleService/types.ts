@@ -379,6 +379,17 @@ export interface ComebackSource {
   delivered_at: string | null;
 }
 
+/** KAN-115: an approved problem of an earlier completed or closed job card of the same vehicle or unit. */
+export interface ReworkCandidate {
+  problem_id: string;
+  description: string;
+  problem_type: string | null;
+  job_card_id: string;
+  job_card_no: string;
+  delivered_at: string | null;
+  completed_at: string | null;
+}
+
 /** A delivered job card whose follow-up is due (KAN-102). */
 export interface FollowUpItem {
   card: Pick<JobCard, 'id' | 'job_card_no' | 'customer_name' | 'customer_phone' | 'service_type_id' | 'delivered_at'>;
@@ -841,6 +852,10 @@ export interface VehicleServiceApi {
   logCustomerContact(jobCardId: string, channel: ContactChannel, reached: boolean, note: string): Promise<void>;
   /** KAN-102 */
   decideComeback(problemId: string, confirm: boolean, note: string | null): Promise<string | null>;
+  /** KAN-115: earlier problems a rework on this job card can be linked to. */
+  listReworkCandidates(jobCardId: string): Promise<ReworkCandidate[]>;
+  /** KAN-115: link a problem as a rework (confirmed comeback); returns the problem-solving record id. */
+  linkRework(problemId: string, earlierProblemId: string, note: string): Promise<string | null>;
   logFollowUp(jobCardId: string, channel: ContactChannel, reached: boolean, outcome: FollowUpOutcome | null, note: string): Promise<void>;
   /** KAN-93: the end follows from the remaining estimate on the shop calendar. */
   scheduleProblem(problemId: string, technicianId: string, startIso: string, endIso: string): Promise<void>;
