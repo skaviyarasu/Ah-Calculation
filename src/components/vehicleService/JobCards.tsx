@@ -235,22 +235,29 @@ export default function JobCards({ api, access, branchId, initialUnitTag }: JobC
       {draft ? (
         <section className="genie-card">
           <h3 className="genie-card-title">New job card{draftType ? ` · ${draftType.name}` : ''}</h3>
-          <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Service type">
-            <span className="text-sm text-genie-text-secondary">Service type *</span>
-            {serviceTypes
-              .filter((t) => t.active)
-              .map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={t.id === draft.service_type_id}
-                  className={t.id === draft.service_type_id ? 'genie-btn-primary' : 'genie-btn-secondary'}
-                  onClick={() => setDraft({ ...draft, service_type_id: t.id })}
-                >
-                  {t.name}
-                </button>
-              ))}
+          <div className="flex flex-col gap-2">
+            <span id="new-card-service-type" className="genie-label">Service type *</span>
+            {/* Equal-width tiles: one per row on a phone, two on a tablet, four on a laptop (Figma Choice 331:68). */}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4" role="radiogroup" aria-labelledby="new-card-service-type">
+              {serviceTypes
+                .filter((t) => t.active)
+                .map((t) => {
+                  const on = t.id === draft.service_type_id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      className={`${on ? 'genie-choice-selected' : 'genie-choice'} w-full min-w-0`}
+                      onClick={() => setDraft({ ...draft, service_type_id: t.id })}
+                    >
+                      {on && <span aria-hidden="true">✓</span>}
+                      <span className="truncate">{t.name}</span>
+                    </button>
+                  );
+                })}
+            </div>
           </div>
           {draftType && (
             <>
