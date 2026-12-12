@@ -75,6 +75,12 @@ describe('web app manifest', () => {
     expect(manifest.icons.some((i: { purpose: string }) => i.purpose === 'maskable')).toBe(true);
   });
 
+  it('is called Genie on the home screen (KAN-120)', () => {
+    expect(manifest.name).toBe('Genie');
+    expect(manifest.short_name).toBe('Genie');
+    expect(readFileSync('index.html', 'utf8')).toContain('<meta name="apple-mobile-web-app-title" content="Genie" />');
+  });
+
   it('points only at icons that exist', () => {
     for (const icon of manifest.icons) expect(() => readFileSync(`public${icon.src}`)).not.toThrow();
   });
