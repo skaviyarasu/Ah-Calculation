@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { BranchSummary, ChecklistItem, DeviationReason, JobCardPhase, Login, PhaseLimit, ProblemType, ProblemTypeSpare, ServiceStage, ServiceType, ShopCalendar, ShopHours, NonProductiveReason, Technician, UnitKind, Vendor, VehicleServiceApi, WaitingReason } from '../../lib/vehicleService/index.ts';
+import type { BranchSummary, ChecklistItem, ComponentSpare, DeviationReason, JobCardPhase, Login, PhaseLimit, ProblemType, ProblemTypeSpare, ServiceStage, ServiceType, ShopCalendar, ShopHours, NonProductiveReason, Technician, UnitKind, Vendor, VehicleServiceApi, WaitingReason } from '../../lib/vehicleService/index.ts';
 import { DEFAULT_GST_PCT, PHASES, PHASE_LABEL, UNIT_KINDS, WEEKDAY_LABEL, componentLabel, fitsUnitKind, formatMinutes, rupees, shortTime, weeklyMinutes } from '../../lib/vehicleService/index.ts';
 import { ConfirmButton, ErrorBox, Field, LinkButton, errorText, field } from './ui.tsx';
 
@@ -29,6 +29,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
   const [openType, setOpenType] = useState<string | null>(null);
   const [openSpares, setOpenSpares] = useState<string | null>(null);
   const [allSpares, setSpares] = useState<ProblemTypeSpare[]>([]);
+  const [priceList, setPriceList] = useState<ComponentSpare[]>([]);
   const [newType, setNewType] = useState({ name: '', hours: '', charge: '' });
   // KAN-122: which component's lists to show (service types with units: charger, controller, ...).
   const [component, setComponent] = useState<UnitKind | 'all'>('all');
@@ -40,7 +41,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
 
   const load = useCallback(async () => {
     try {
-      const [st, s, t, pt, ci, pl, dr, sc, br, ps] = await Promise.all([
+      const [st, s, t, pt, ci, pl, dr, sc, br, ps, cs] = await Promise.all([
         api.listServiceTypes(true),
         api.listStages(true),
         api.listTechnicians(true),
@@ -51,6 +52,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
         api.listShopCalendars(),
         api.listBranches(),
         api.listProblemTypeSpares(),
+        api.listComponentSpares(true),
       ]);
       setServiceTypes(st);
       setTypeId((cur) => (cur && st.some((x) => x.id === cur) ? cur : (st.find((x) => x.active) ?? st[0])?.id ?? null));
@@ -63,6 +65,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
       setCalendars(sc);
       setBranches(br);
       setSpares(ps);
+      setPriceList(cs);
     } catch (e) {
       setError(errorText(e));
     }
@@ -171,6 +174,10 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
                       <label className="flex items-center gap-1 whitespace-nowrap">
                         <input type="checkbox" checked={t.needs_serial} disabled={busy} onChange={() => saveType(t, { needs_serial: !t.needs_serial })} />
                         Unit (sticker tag)
+                      </label>
+                      <label className="flex items-center gap-1 whitespace-nowrap">
+                        <input type="checkbox" checked={t.spares_at_repair} disabled={busy} onChange={() => saveType(t, { spares_at_repair: !t.spares_at_repair })} />
+                        Technician picks spares at repair
                       </label>
                     </div>
                   </td>
@@ -563,6 +570,20 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
           />
         )}
       </section>
+
+      {serviceType?.spares_at_repair && typeId && (
+        <PriceListSection
+          serviceType={serviceType}
+          items={priceList.filter((s) => s.service_type_id === typeId && shown(s))}
+          byComponent={byComponent}
+          newKind={newKind}
+          component={byComponent && component !== 'all' ? component : null}
+          api={api}
+          busy={busy}
+          run={run}
+          onError={setError}
+        />
+      )}
 
       <section className="genie-card">
         <h3 className="genie-card-title">Technicians</h3>
@@ -1404,6 +1425,137 @@ function StandardSparesEditor({
 }
 
 type Run = (action: () => Promise<unknown>) => Promise<boolean>;
+
+/** KAN-123: spares price list per component; technicians pick from it on My work during the repair. */
+function PriceListSection({
+  serviceType,
+  items,
+  byComponent,
+  newKind,
+  component,
+  api,
+  busy,
+  run,
+  onError,
+}: {
+  serviceType: ServiceType;
+  items: ComponentSpare[];
+  byComponent: boolean;
+  newKind: UnitKind | null;
+  component: UnitKind | null;
+  api: VehicleServiceApi;
+  busy: boolean;
+  run: Run;
+  onError: (message: string) => void;
+}) {
+  const empty = { description: '', part_no: '', unit_price: '', gst_pct: String(DEFAULT_GST_PCT) };
+  const [draft, setDraft] = useState(empty);
+  const sorted = [...items].sort((a, b) => Number(b.active) - Number(a.active) || a.description.localeCompare(b.description));
+  const add = async () => {
+    const price = Number(draft.unit_price);
+    const gst = Number(draft.gst_pct);
+    if (!draft.description.trim()) return onError('Describe the spare.');
+    if (draft.unit_price === '' || !(price >= 0)) return onError('Enter a unit price of 0 or more.');
+    if (!(gst >= 0 && gst <= 100)) return onError('GST must be between 0 and 100 %.');
+    const ok = await run(() =>
+      api.saveComponentSpare({ service_type_id: serviceType.id, unit_kind: newKind, description: draft.description.trim(), part_no: draft.part_no.trim() || null, unit_price: price, gst_pct: gst }),
+    );
+    if (ok) setDraft(empty);
+  };
+  const save = (x: ComponentSpare, changes: Partial<ComponentSpare>) => run(() => api.saveComponentSpare({ id: x.id, description: x.description, ...changes }));
+
+  return (
+    <section className="genie-card">
+      <h3 className="genie-card-title">
+        Spares price list · {serviceType.name}
+        {component && ` · ${componentLabel(component)}`}
+      </h3>
+      <p className="text-xs text-genie-text-secondary">
+        Technicians pick spares from this list on My work as they fit them; the price and GST come from here and they cannot change them. The advisor or Accounts
+        can still correct a line in Charges before billing. A price change applies to spares fitted afterwards.
+      </p>
+      {sorted.length === 0 ? (
+        <p className="text-sm text-genie-text-secondary">No spares on the list yet.</p>
+      ) : (
+        <div className="w-full overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="text-genie-text-secondary">
+                {['Spare', 'Part no', ...(byComponent ? ['Component'] : []), 'Unit price', 'GST', ''].map((h, i) => (
+                  <th key={i} className={`py-1 pr-4 font-medium ${h === 'Unit price' || h === 'GST' ? 'text-right' : ''}`}>
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.map((x) => (
+                <tr key={x.id} className="border-t border-genie-border">
+                  <td className={`py-1 pr-4 ${x.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{x.description}</td>
+                  <td className="py-1 pr-4">{x.part_no ?? '—'}</td>
+                  {byComponent && (
+                    <td className="py-1 pr-4">
+                      <select
+                        className="h-10 rounded-genie-md border border-genie-border-strong bg-genie-surface px-2 text-sm text-genie-text"
+                        aria-label={`Component of ${x.description}`}
+                        value={x.unit_kind ?? ''}
+                        disabled={busy}
+                        onChange={(e) => save(x, { unit_kind: (e.target.value || null) as UnitKind | null })}
+                      >
+                        <option value="">All components</option>
+                        {UNIT_KINDS.map((k) => (
+                          <option key={k} value={k}>
+                            {componentLabel(k)}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                  )}
+                  <td className="py-1 pr-4 text-right tabular-nums">{rupees(x.unit_price)}</td>
+                  <td className="py-1 pr-4 text-right tabular-nums">{Number(x.gst_pct)}%</td>
+                  <td className="whitespace-nowrap py-1 text-right">
+                    <LinkButton
+                      disabled={busy}
+                      onClick={() => {
+                        const value = window.prompt('Unit price (₹, before GST)', String(x.unit_price));
+                        if (value === null) return;
+                        const price = Number(value);
+                        if (value.trim() === '' || !(price >= 0)) return onError('Enter a unit price of 0 or more.');
+                        save(x, { unit_price: price });
+                      }}
+                    >
+                      Price
+                    </LinkButton>
+                    <LinkButton disabled={busy} danger={x.active} onClick={() => save(x, { active: !x.active })}>
+                      {x.active ? 'Deactivate' : 'Activate'}
+                    </LinkButton>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Spare" className="min-w-[12rem] flex-1">
+          <input className={field} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} placeholder="e.g. MOSFET IRF3205" />
+        </Field>
+        <Field label="Part no" className="basis-28">
+          <input className={field} value={draft.part_no} onChange={(e) => setDraft({ ...draft, part_no: e.target.value })} />
+        </Field>
+        <Field label="Unit price (₹)" className="basis-32">
+          <input className={field} type="number" min={0} step={0.01} value={draft.unit_price} onChange={(e) => setDraft({ ...draft, unit_price: e.target.value })} />
+        </Field>
+        <Field label="GST %" className="basis-20">
+          <input className={field} type="number" min={0} max={100} step={0.5} value={draft.gst_pct} onChange={(e) => setDraft({ ...draft, gst_pct: e.target.value })} />
+        </Field>
+        <button type="button" className="genie-btn-secondary" disabled={busy || !draft.description.trim()} onClick={add}>
+          {newKind ? `Add ${componentLabel(newKind).toLowerCase()} spare` : 'Add spare'}
+        </button>
+      </div>
+    </section>
+  );
+}
 
 /** Outside vendors for outsourced work (KAN-92). */
 function VendorsSection({ api, busy, run, onError }: { api: VehicleServiceApi; busy: boolean; run: Run; onError: (message: string) => void }) {

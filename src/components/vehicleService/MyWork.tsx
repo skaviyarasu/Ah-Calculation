@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import type { BoardItem, DeviationReason, MyJob, NextAction, ServiceStage, ShopCalendar, Technician, VehicleServiceAccess, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
-import { calendarFor, formatMinutes, inspectionStage, myInspections, myJobs, nextAction, plannedStartOf, remainingMinutes, technicianStages, unitLabel } from '../../lib/vehicleService/index.ts';
+import type { AddMySpareResult, BoardItem, ComponentSpare, DeviationReason, MyJob, NextAction, ServiceStage, ServiceType, ShopCalendar, Spare, Technician, VehicleServiceAccess, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
+import { calendarFor, formatMinutes, inspectionStage, myInspections, myJobs, nextAction, plannedStartOf, priceListFor, remainingMinutes, technicianStages, unitLabel } from '../../lib/vehicleService/index.ts';
+import { MySpares } from './MySpares.tsx';
 import { InspectionTile } from './MyInspection.tsx';
 import mascot from '../../assets/genie/mascot.png';
 import mascotMask from '../../assets/genie/mascot-bust-mask.svg';
@@ -33,6 +34,10 @@ export default function MyWork({ api, access }: MyWorkProps) {
   const [error, setError] = useState<string | null>(null);
   const [strip, setStrip] = useState<string | null>(null);
   const [doneToday, setDoneToday] = useState<string[]>([]);
+  // KAN-123: spares picked at repair (service types with spares_at_repair).
+  const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
+  const [priceList, setPriceList] = useState<ComponentSpare[]>([]);
+  const [spares, setSpares] = useState<Spare[]>([]);
 
   useEffect(() => {
     Promise.all([api.myTechnicianId(), api.listTechnicians(false), api.listStages(false), api.listShopCalendars(), api.listDeviationReasons(false)])
@@ -50,13 +55,27 @@ export default function MyWork({ api, access }: MyWorkProps) {
 
   const load = useCallback(async () => {
     try {
-      setItems(await api.listMyBoard()); // KAN-121: only my job cards, no customer details
+      const board = await api.listMyBoard(); // KAN-121: only my job cards, no customer details
+      setItems(board);
+      // KAN-123: spares on my job cards, for the spares fitted and the customer's limit.
+      setSpares(board.length ? await api.listMySpares(board.map((b) => b.card.id)) : []);
       setNow(Date.now());
       setError(null);
     } catch (e) {
       setError(errorText(e));
     }
   }, [api]);
+
+  // KAN-123: which service types let technicians fit spares, and their price list.
+  useEffect(() => {
+    if (!me) return;
+    Promise.all([api.listServiceTypes(false), api.listComponentSpares(false)])
+      .then(([st, pl]) => {
+        setServiceTypes(st);
+        setPriceList(pl);
+      })
+      .catch((e) => setError(errorText(e)));
+  }, [api, me]);
 
   useEffect(() => {
     if (!me) return undefined;
@@ -100,6 +119,28 @@ export default function MyWork({ api, access }: MyWorkProps) {
       setBusy(false);
     }
   };
+
+  /** KAN-123: fits a spare; a refusal over the limit is shown in the tile, not as an error. */
+  const addSpare = async (job: MyJob, priceItemId: string, quantity: number): Promise<AddMySpareResult | null> => {
+    setBusy(true);
+    try {
+      const result = await api.addMySpare(job.problem.id, priceItemId, quantity);
+      if (result.added) setStrip(`Spare added · ${job.card.job_card_no}`);
+      await load();
+      return result;
+    } catch (e) {
+      setError(errorText(e));
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+  const sparesAtRepair = (job: MyJob) =>
+    serviceTypes.some((s) => s.id === job.card.service_type_id && s.spares_at_repair) &&
+    job.problem.approval === 'approved' &&
+    job.problem.status === 'open' &&
+    job.card.phase !== 'inspection' &&
+    job.card.phase !== 'quotation';
 
   if (me === undefined) return <p className="text-sm text-genie-text-secondary">Loading your work…</p>;
 
@@ -171,6 +212,19 @@ export default function MyWork({ api, access }: MyWorkProps) {
               ).then((ok) => ok && setDoneToday((d) => [...d, job.problem.description]))
             }
             onHelp={(reasonId) => act(() => api.raiseAndon(job.card.id, job.problem.id, reasonId, null), `Help called for ${job.card.job_card_no} · your advisor sees it on the andon board`)}
+            spares={
+              access.canRecordOwnWork && sparesAtRepair(job) ? (
+                <MySpares
+                  problemId={job.problem.id}
+                  limit={job.card.spares_limit ?? null}
+                  priceList={priceListFor(priceList, job.card.service_type_id, job.card.unit?.kind)}
+                  cardSpares={spares.filter((s) => s.job_card_id === job.card.id)}
+                  busy={busy}
+                  onAdd={(itemId, quantity) => addSpare(job, itemId, quantity)}
+                  onRemove={(id) => act(() => api.removeMySpare(id), `Spare removed · ${job.card.job_card_no}`)}
+                />
+              ) : null
+            }
           />
           ),
         )
@@ -206,6 +260,7 @@ function JobTile({
   onFinish,
   onFixed,
   onHelp,
+  spares,
 }: {
   job: MyJob;
   action: NextAction;
@@ -222,6 +277,8 @@ function JobTile({
   onFinish: (stage: ServiceStage | null, logId: string) => void;
   onFixed: (status: 'fixed' | 'not_fixed') => void;
   onHelp: (reasonId: string) => void;
+  /** KAN-123: the spares panel, when the technician fits spares on this job. */
+  spares: React.ReactNode;
 }) {
   const [helping, setHelping] = useState(false);
   const [notFixing, setNotFixing] = useState(false);
@@ -306,6 +363,8 @@ function JobTile({
           </button>
         </>
       )}
+      {spares}
+
       {canAct && action.kind === 'fix' && !notFixing && (
         <>
           <button type="button" className="genie-btn-tap-success" disabled={busy} onClick={() => onFixed('fixed')}>

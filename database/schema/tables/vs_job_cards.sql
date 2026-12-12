@@ -22,7 +22,6 @@ CREATE TABLE "vs_job_cards" (
   "completed_by" uuid NULL,
   "closed_at" timestamptz NULL,
   "closed_by" uuid NULL,
-  "closed_without_delivery_reason" text NULL,
   "created_by" uuid NOT NULL DEFAULT auth.uid(),
   "created_at" timestamptz NOT NULL DEFAULT timezone('utc'::text, now()),
   "updated_at" timestamptz NOT NULL DEFAULT timezone('utc'::text, now()),
@@ -40,6 +39,8 @@ CREATE TABLE "vs_job_cards" (
   "inspection_planned_start_at" timestamptz NULL,
   "inspection_planned_end_at" timestamptz NULL,
   "inspection_done_at" timestamptz NULL,
+  "closed_without_delivery_reason" text NULL,
+  "spares_limit" numeric(12,2) NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_job_cards_job_card_no_key" UNIQUE ("job_card_no"),
   CONSTRAINT "vs_job_cards_branch_id_fkey" FOREIGN KEY ("branch_id") REFERENCES "branches" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
@@ -55,6 +56,7 @@ CREATE TABLE "vs_job_cards" (
   CONSTRAINT "vs_job_cards_vehicle_id_fkey" FOREIGN KEY ("vehicle_id") REFERENCES "vs_vehicles" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_job_cards_inspection_plan_check" CHECK (((inspection_planned_start_at IS NULL) = (inspection_planned_end_at IS NULL)) AND ((inspection_planned_end_at IS NULL) OR (inspection_planned_end_at >= inspection_planned_start_at))),
   CONSTRAINT "vs_job_cards_phase_check" CHECK (phase = ANY (ARRAY['inspection'::text, 'quotation'::text, 'planning'::text, 'scheduled'::text, 'in_service'::text])),
+  CONSTRAINT "vs_job_cards_spares_limit_check" CHECK ((spares_limit IS NULL) OR (spares_limit >= (0)::numeric)),
   CONSTRAINT "vs_job_cards_status_check" CHECK (status = ANY (ARRAY['open'::text, 'completed'::text, 'closed'::text]))
 );
 -- create index "vs_job_cards_delivery_idx" to table: "vs_job_cards"
@@ -77,7 +79,9 @@ COMMENT ON COLUMN "vs_job_cards"."firm_delivery_at" IS 'Firm promise confirmed w
 COMMENT ON COLUMN "vs_job_cards"."inspection_technician_id" IS 'Technician who does the inspection, on My work (KAN-110).';
 -- set comment to column: "inspection_done_at" on table: "vs_job_cards"
 COMMENT ON COLUMN "vs_job_cards"."inspection_done_at" IS 'When the inspection technician finished the inspection (vs_finish_my_inspection, KAN-110).';
--- enable row-level security for "vs_job_cards" table
-ALTER TABLE "vs_job_cards" ENABLE ROW LEVEL SECURITY;
 -- set comment to column: "closed_without_delivery_reason" on table: "vs_job_cards"
 COMMENT ON COLUMN "vs_job_cards"."closed_without_delivery_reason" IS 'Why an administrator closed the job card without a delivery (customer never collected, unit scrapped; KAN-113).';
+-- set comment to column: "spares_limit" on table: "vs_job_cards"
+COMMENT ON COLUMN "vs_job_cards"."spares_limit" IS 'Spares the customer agreed to, in rupees incl. GST; null = no limit (KAN-123).';
+-- enable row-level security for "vs_job_cards" table
+ALTER TABLE "vs_job_cards" ENABLE ROW LEVEL SECURITY;

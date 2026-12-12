@@ -17,9 +17,9 @@ const at = (dayOffset: number, h: number, m = 0) => {
 };
 
 const serviceTypes: ServiceType[] = [
-  { id: 'vs', name: 'Vehicle service', code: 'VS', phases: ['inspection', 'quotation', 'planning', 'scheduled', 'in_service'], needs_vehicle: true, needs_serial: false, deviation_tolerance_pct: 10, labour_rate: 650, labour_gst_pct: 18, at_risk_buffer_hours: 4, comeback_days: 30, follow_up_days: 3, skill_min_jobs: 3, skill_on_standard_pct: 70, skill_first_time_pct: 90, skill_period_days: 90, sort_order: 10, active: true },
-  { id: 'es', name: 'Electronics service', code: 'ES', phases: ['inspection', 'quotation', 'planning', 'scheduled', 'in_service'], needs_vehicle: false, needs_serial: true, deviation_tolerance_pct: 10, labour_rate: 500, labour_gst_pct: 18, at_risk_buffer_hours: 4, comeback_days: 30, follow_up_days: 3, skill_min_jobs: 3, skill_on_standard_pct: 70, skill_first_time_pct: 90, skill_period_days: 90, sort_order: 20, active: true },
-  { id: 'bs', name: 'Battery service', code: 'BS', phases: ['inspection', 'quotation', 'planning', 'scheduled', 'in_service'], needs_vehicle: false, needs_serial: true, deviation_tolerance_pct: 15, labour_rate: 550, labour_gst_pct: 18, at_risk_buffer_hours: 6, comeback_days: 60, follow_up_days: 7, skill_min_jobs: 3, skill_on_standard_pct: 70, skill_first_time_pct: 90, skill_period_days: 90, sort_order: 30, active: true },
+  { id: 'vs', name: 'Vehicle service', code: 'VS', phases: ['inspection', 'quotation', 'planning', 'scheduled', 'in_service'], needs_vehicle: true, needs_serial: false, deviation_tolerance_pct: 10, labour_rate: 650, labour_gst_pct: 18, at_risk_buffer_hours: 4, comeback_days: 30, follow_up_days: 3, skill_min_jobs: 3, skill_on_standard_pct: 70, skill_first_time_pct: 90, skill_period_days: 90, spares_at_repair: false, sort_order: 10, active: true },
+  { id: 'es', name: 'Electronics service', code: 'ES', phases: ['inspection', 'quotation', 'planning', 'scheduled', 'in_service'], needs_vehicle: false, needs_serial: true, deviation_tolerance_pct: 10, labour_rate: 500, labour_gst_pct: 18, at_risk_buffer_hours: 4, comeback_days: 30, follow_up_days: 3, skill_min_jobs: 3, skill_on_standard_pct: 70, skill_first_time_pct: 90, skill_period_days: 90, spares_at_repair: true, sort_order: 20, active: true },
+  { id: 'bs', name: 'Battery service', code: 'BS', phases: ['inspection', 'quotation', 'planning', 'scheduled', 'in_service'], needs_vehicle: false, needs_serial: true, deviation_tolerance_pct: 15, labour_rate: 550, labour_gst_pct: 18, at_risk_buffer_hours: 6, comeback_days: 60, follow_up_days: 7, skill_min_jobs: 3, skill_on_standard_pct: 70, skill_first_time_pct: 90, skill_period_days: 90, spares_at_repair: false, sort_order: 30, active: true },
 ];
 
 const stageNames: Array<[string, number, boolean, number | null]> = [
@@ -109,6 +109,27 @@ const cards: JobCard[] = customers.map((customer_name, i) => ({
   closed_at: null,
   created_at: at(-(i % 3), 9 + i),
 }));
+// KAN-123: Ravi's scheduled card is an electronics charger job; he picks spares on My work, up to the customer's limit.
+cards[3] = {
+  ...cards[3],
+  service_type_id: 'es',
+  job_card_no: 'ES-2026-0012',
+  vehicle_id: null,
+  vehicle: null,
+  unit_id: 'unit1',
+  unit: { id: 'unit1', tag_no: 'U-000123', kind: 'charger', manufacturer_serial: 'CHG48V-22-0917', description: '48 V 15 A charger', vehicle_id: null, notes: null, label_printed_at: at(-1, 10) },
+  spares_limit: 1500,
+};
+const componentSpares = [
+  { id: 'cs1', service_type_id: 'es', unit_kind: 'charger' as const, description: 'MOSFET IRF3205', part_no: 'IRF3205', unit_price: 95, gst_pct: 18, active: true },
+  { id: 'cs2', service_type_id: 'es', unit_kind: 'charger' as const, description: 'Bridge rectifier 25 A', part_no: 'KBPC2510', unit_price: 140, gst_pct: 18, active: true },
+  { id: 'cs3', service_type_id: 'es', unit_kind: 'charger' as const, description: 'Electrolytic capacitor 470 µF 450 V', part_no: 'C470-450', unit_price: 210, gst_pct: 18, active: true },
+  { id: 'cs4', service_type_id: 'es', unit_kind: 'controller' as const, description: 'Hall sensor board', part_no: 'HSB-3', unit_price: 320, gst_pct: 18, active: true },
+  { id: 'cs5', service_type_id: 'es', unit_kind: null, description: 'Fuse 10 A (blade)', part_no: null, unit_price: 20, gst_pct: 18, active: true },
+];
+const mySpares = [
+  { id: 'msp1', job_card_id: 'jc4', problem_id: 'p3a', description: 'MOSFET IRF3205', part_no: 'IRF3205', quantity: 2, unit_price: 95, gst_pct: 18, item_id: null, location_id: null, inventory_transaction_id: null, price_list_id: 'cs1' },
+];
 
 const problem = (id: string, job_card_id: string, description: string, over: Partial<Problem> = {}): Problem => ({
   id, job_card_id, description, diagnosis: null, technician_id: 't1', status: 'open', sort_order: 10, problem_type_id: 'pt1', source: 'customer', estimated_hours: 1.5,
@@ -264,6 +285,8 @@ const reads: Partial<Record<keyof VehicleServiceApi, (...args: never[]) => unkno
   listDeviations: () => deviationRows,
   listBoard: () => board,
   listMyBoard: () => board,
+  listComponentSpares: () => componentSpares,
+  listMySpares: () => mySpares,
   myTechnicianId: () => 't1',
   listLogins: () => [{ id: 'u1', email: 'ravi@example.com', full_name: 'Ravi Kumar' }, { id: 'u2', email: 'mani@example.com', full_name: null }, { id: 'u3', email: 'lakshmi@example.com', full_name: 'Lakshmi N' }],
   listAndonCalls: () => andonRows,

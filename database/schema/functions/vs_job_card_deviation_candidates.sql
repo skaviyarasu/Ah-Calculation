@@ -48,7 +48,8 @@ WITH card AS (
   ),
   charged AS (
     SELECT c.problem_id, sum(c.amount) AS amount FROM (
-      SELECT s.problem_id, round(s.amount * (1 + s.gst_pct / 100), 2) AS amount FROM vs_job_card_spares s WHERE s.job_card_id = p_job_card
+      -- KAN-123: spares the technician fitted from the price list are covered by the spares limit, not the quote.
+      SELECT s.problem_id, round(s.amount * (1 + s.gst_pct / 100), 2) AS amount FROM vs_job_card_spares s WHERE s.job_card_id = p_job_card AND s.price_list_id IS NULL
       UNION ALL
       SELECT b.problem_id, round(b.amount * (1 + b.gst_pct / 100), 2) FROM vs_job_card_labour b WHERE b.job_card_id = p_job_card
     ) c GROUP BY c.problem_id

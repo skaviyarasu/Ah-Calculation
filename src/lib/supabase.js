@@ -2816,6 +2816,44 @@ export const vehicleService = {
     vsCheck(await supabase.rpc('vs_remove_job_card_spare', { p_spare: id }))
   },
 
+  // Spares picked by the technician at repair (KAN-123)
+  async listComponentSpares(includeInactive = false) {
+    let query = supabase.from('vs_component_spares').select('*').order('description')
+    if (!includeInactive) query = query.eq('active', true)
+    const { data, error } = await query
+    if (error) throw error
+    return (data || []).map((s) => ({ ...s, unit_price: Number(s.unit_price), gst_pct: Number(s.gst_pct) }))
+  },
+
+  async saveComponentSpare({ id, ...item }) {
+    vsCheck(id
+      ? await supabase.from('vs_component_spares').update(item).eq('id', id)
+      : await supabase.from('vs_component_spares').insert([item]))
+  },
+
+  async addMySpare(problemId, priceItemId, quantity) {
+    const { data, error } = await supabase.rpc('vs_add_my_spare', { p_problem: problemId, p_price_item: priceItemId, p_quantity: quantity })
+    if (error) throw error
+    return {
+      added: Boolean(data?.added),
+      limit: data?.limit == null ? null : Number(data.limit),
+      used: Number(data?.used ?? 0),
+      needed: Number(data?.needed ?? 0),
+      andon: Boolean(data?.andon)
+    }
+  },
+
+  async removeMySpare(id) {
+    vsCheck(await supabase.rpc('vs_remove_my_spare', { p_spare: id }))
+  },
+
+  async listMySpares(jobCardIds) {
+    if (!jobCardIds.length) return []
+    const { data, error } = await supabase.from('vs_job_card_spares').select('*').in('job_card_id', jobCardIds).order('created_at')
+    if (error) throw error
+    return (data || []).map((s) => ({ ...s, unit_price: Number(s.unit_price), gst_pct: Number(s.gst_pct) }))
+  },
+
   async addLabour(jobCardId, problemId, labour) {
     vsCheck(await supabase.from('vs_job_card_labour').insert([{ ...labour, job_card_id: jobCardId, problem_id: problemId }]))
   },

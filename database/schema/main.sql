@@ -486,4 +486,9 @@
 -- atlas:import policies/own_leave_readable.sql
 -- atlas:import policies/own_stage_logs_readable.sql
 -- atlas:import policies/checks_of_own_job_cards_readable.sql
-
+-- atlas:import functions/vs_add_my_spare.sql
+-- atlas:import functions/vs_remove_my_spare.sql
+-- atlas:import tables/vs_component_spares.sql
+-- atlas:import policies/component_spares_managed.sql
+-- atlas:import policies/component_spares_readable.sql
+-- atlas:import policies/spares_of_own_job_cards_readable.sql

@@ -70,6 +70,8 @@ export interface ServiceType {
   skill_on_standard_pct: number;
   skill_first_time_pct: number;
   skill_period_days: number;
+  /** KAN-123: technicians pick spares from the price list during the repair (electronics). */
+  spares_at_repair: boolean;
   sort_order: number;
   active: boolean;
 }
@@ -513,6 +515,8 @@ export interface JobCard {
   closed_at: string | null;
   /** KAN-113: why an administrator closed it without a delivery. */
   closed_without_delivery_reason?: string | null;
+  /** KAN-123: spares the customer agreed to, in rupees incl. GST; null = no limit. */
+  spares_limit?: number | null;
   created_at: string;
   /** KAN-110: who does the inspection and when (set through assignInspection); done by them on My work. */
   inspection_technician_id?: string | null;
@@ -530,7 +534,7 @@ export type JobCardInput = Pick<
   | 'received_at'
   | 'expected_delivery_at'
   | 'notes'
-> & { branch_id?: string | null; service_type_id?: string; vehicle_id?: string | null; unit_id?: string | null };
+> & { branch_id?: string | null; service_type_id?: string; vehicle_id?: string | null; unit_id?: string | null; spares_limit?: number | null };
 
 export interface Problem {
   id: string;
@@ -604,6 +608,32 @@ export interface Spare {
   item_id: string | null;
   location_id: string | null;
   inventory_transaction_id: string | null;
+  /** KAN-123: set when a technician fitted it from the price list during the repair. */
+  price_list_id?: string | null;
+}
+
+/** KAN-123: a spare on the price list of a service type and component (unit kind; null = all). */
+export interface ComponentSpare {
+  id: string;
+  service_type_id: string;
+  unit_kind: UnitKind | null;
+  description: string;
+  part_no: string | null;
+  unit_price: number;
+  gst_pct: number;
+  active: boolean;
+}
+
+/** KAN-123: what happened when a technician fitted a spare. */
+export interface AddMySpareResult {
+  /** False when it would cross the job card's spares limit; an andon call then went to the advisor. */
+  added: boolean;
+  limit: number | null;
+  /** Spares on the job card so far, incl. GST. */
+  used: number;
+  /** This spare, incl. GST. */
+  needed: number;
+  andon: boolean;
 }
 
 export type SpareDraft = Pick<Spare, 'description' | 'part_no' | 'quantity' | 'unit_price' | 'gst_pct'>;
@@ -738,6 +768,14 @@ export interface VehicleServiceApi {
 
   addSpare(problemId: string, spare: SpareDraft): Promise<void>;
   removeSpare(id: string): Promise<void>;
+  /** KAN-123: spares price list per service type and component. */
+  listComponentSpares(includeInactive?: boolean): Promise<ComponentSpare[]>;
+  saveComponentSpare(item: Partial<ComponentSpare> & { description: string }): Promise<void>;
+  /** KAN-123: the technician fits a spare from the price list on their own problem (My work). */
+  addMySpare(problemId: string, priceItemId: string, quantity: number): Promise<AddMySpareResult>;
+  removeMySpare(id: string): Promise<void>;
+  /** KAN-123: spares on the technician's own job cards. */
+  listMySpares(jobCardIds: string[]): Promise<Spare[]>;
   addLabour(jobCardId: string, problemId: string, labour: Pick<Labour, 'description' | 'hours' | 'amount' | 'gst_pct'>): Promise<void>;
   /** Analysis before quoting (KAN-103). */
   startAnalysis(problemId: string, technicianId: string): Promise<void>;
