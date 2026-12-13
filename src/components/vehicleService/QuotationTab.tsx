@@ -26,6 +26,7 @@ import {
   confirmBlocker,
   currentExpected,
   decideBlocker,
+  decisionAsked,
   issueBlocker,
   labourPricing,
   latestQuotation,
@@ -78,7 +79,11 @@ export default function QuotationTab({ bundle, access, busy, run, api, serviceTy
   return (
     <>
       <section className="genie-card">
-        <h3 className="genie-card-title">Quotation lines</h3>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="genie-card-title">Quotation lines</h3>
+          {/* KAN-124: lines are a draft until a quotation (QT-) is issued. */}
+          {quotations.length === 0 && problems.length > 0 && <span className="genie-pill border-genie-border text-genie-text-secondary">Draft – not issued yet</span>}
+        </div>
         <p className="text-xs text-genie-text-secondary">
           {editable
             ? card.phase === 'inspection'
@@ -101,6 +106,7 @@ export default function QuotationTab({ bundle, access, busy, run, api, serviceTy
             serviceType={serviceType}
             problemType={problemTypes.find((t) => t.id === p.problem_type_id) ?? null}
             spares={problemTypeSpares}
+            decisionAsked={decisionAsked(bundle)}
           />
         ))}
         {quoteLines.length > 0 && <TotalsBlock title="All problems" totals={all} />}
@@ -213,7 +219,9 @@ function ProblemLines({
   serviceType,
   problemType,
   spares,
+  decisionAsked: asked,
 }: {
+  decisionAsked: boolean;
   index: number;
   problem: Problem;
   lines: QuoteLine[];
@@ -254,7 +262,7 @@ function ProblemLines({
           {index + 1}. {problem.description}
         </span>
         {problemType && <span className="text-xs text-genie-text-secondary">{problemType.name}</span>}
-        <ApprovalPill approval={problem.approval} />
+        {(problem.approval !== 'pending' || asked) && <ApprovalPill approval={problem.approval} />}
         {problem.needs_analysis && <span className="text-xs text-genie-text-secondary">{ANALYSIS_LABEL[analysisState(problem)]}</span>}
         <span className="ml-auto text-sm tabular-nums text-genie-text">{rupees(subtotal.total)}</span>
       </div>
