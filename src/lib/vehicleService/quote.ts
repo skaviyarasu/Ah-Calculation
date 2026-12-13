@@ -182,7 +182,18 @@ export function confirmBlocker(bundle: Pick<JobCardBundle, 'card' | 'problems' |
 export const awaitingDecision = (bundle: Pick<JobCardBundle, 'card' | 'problems'>): Problem[] =>
   bundle.card.status === 'open' && bundle.card.phase !== 'inspection' && bundle.card.phase !== 'quotation' ? bundle.problems.filter((p) => p.approval === 'pending') : [];
 
-export const APPROVAL_VIA_OPTIONS: ContactChannel[] = ['in_person', 'phone', 'whatsapp', 'sms', 'email'];
+/**
+ * KAN-124: the customer has been asked to decide: a quotation was issued, or the card is past the quotation
+ * phase (problems found later are approved there). Before that, "Awaiting decision" would only confuse.
+ */
+export const decisionAsked = (bundle: Pick<JobCardBundle, 'card' | 'quotations'>): boolean =>
+  bundle.card.phase !== 'inspection' && (bundle.card.phase !== 'quotation' || bundle.quotations.length > 0);
+
+/** KAN-124: show a problem's approval pill only once a decision was asked for (or recorded). */
+export const showApproval = (problem: Pick<Problem, 'approval'>, bundle: Pick<JobCardBundle, 'card' | 'quotations'>): boolean =>
+  problem.approval !== 'pending' || decisionAsked(bundle);
+
+export const APPROVAL_VIA_OPTIONS: ContactChannel[] =['in_person', 'phone', 'whatsapp', 'sms', 'email'];
 
 /** "₹1,234.50" (Indian grouping). */
 export const rupees = (n: number): string => `₹${formatMoney(Number(n))}`;

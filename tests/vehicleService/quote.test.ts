@@ -17,6 +17,8 @@ import {
   problemTypesFor,
   fitsUnitKind,
   componentLabel,
+  decisionAsked,
+  showApproval,
 } from '../../src/lib/vehicleService/index.ts';
 import type { JobCard, JobCardBundle, Problem, ProblemApproval, Quotation, QuoteLine, VehicleServiceAccess } from '../../src/lib/vehicleService/index.ts';
 
@@ -180,5 +182,24 @@ describe('firm promise', () => {
     expect(m.slipped).toBe(false);
     const moved = cardMeasure({ card: { ...delivered, revised_delivery_at: '2026-12-14T06:30:00Z', delivered_at: '2026-12-14T06:00:00Z', id: 'jc', received_at: '2026-12-11T04:30:00Z' } as JobCard, stageLogs: [], phaseLog: [] });
     expect(moved).toMatchObject({ onTimeOriginal: false, onTimeLatest: true, moved: true, slipped: true });
+  });
+});
+
+describe('when the customer is asked to decide (KAN-124)', () => {
+  const q = quotation(['p1']);
+  it('not while the card is in inspection, even with draft lines', () => {
+    expect(decisionAsked({ card: card({ phase: 'inspection' }), quotations: [] })).toBe(false);
+    expect(showApproval(problem('p1'), { card: card({ phase: 'inspection' }), quotations: [] })).toBe(false);
+  });
+  it('in the quotation phase only once a quotation is issued', () => {
+    expect(decisionAsked({ card: card(), quotations: [] })).toBe(false);
+    expect(decisionAsked({ card: card(), quotations: [q] })).toBe(true);
+    expect(showApproval(problem('p1'), { card: card(), quotations: [q] })).toBe(true);
+  });
+  it('past the quotation phase, for problems found later', () => {
+    expect(decisionAsked({ card: card({ phase: 'in_service' }), quotations: [] })).toBe(true);
+  });
+  it('a recorded decision always shows', () => {
+    expect(showApproval(problem('p1', 'declined'), { card: card({ phase: 'inspection' }), quotations: [] })).toBe(true);
   });
 });

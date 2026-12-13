@@ -82,6 +82,8 @@ import {
   contactPrompt,
   calendarFor,
   problemTypesFor,
+  decisionAsked,
+  showApproval,
 } from '../../lib/vehicleService/index.ts';
 import { HistoryList, StickerButton, UnitEditor, VehicleEditor } from './register.tsx';
 import { SparesLimit } from './SparesLimit.tsx';
@@ -853,7 +855,7 @@ function ProblemsTab({ bundle, editable, busy, run, api, technicians, problemTyp
       {bundle.problems.length === 0 && <p className="text-sm text-genie-text-secondary">No problems recorded yet.</p>}
       <div className="flex flex-col gap-4">
         {bundle.problems.map((p, i) => (
-          <ProblemRow key={p.id} index={i} problem={p} editable={editable} busy={busy} run={run} api={api} technicians={technicians} problemTypes={problemTypes} vendors={vendors} source={bundle.comebackSources.find((c) => c.problem_id === p.comeback_of_problem_id) ?? null} card={bundle.card} stageLogs={bundle.stageLogs} calendar={calendar} />
+          <ProblemRow key={p.id} index={i} problem={p} editable={editable} busy={busy} run={run} api={api} technicians={technicians} problemTypes={problemTypes} vendors={vendors} source={bundle.comebackSources.find((c) => c.problem_id === p.comeback_of_problem_id) ?? null} card={bundle.card} stageLogs={bundle.stageLogs} calendar={calendar} decisionAsked={decisionAsked(bundle)} />
         ))}
       </div>
       {editable && (
@@ -890,7 +892,9 @@ function ProblemRow({
   card,
   stageLogs,
   calendar,
+  decisionAsked: asked,
 }: Omit<TabProps, 'bundle'> & {
+  decisionAsked: boolean;
   index: number;
   problem: Problem;
   technicians: Technician[];
@@ -924,10 +928,15 @@ function ProblemRow({
       <div className="flex flex-wrap items-end gap-4">
         <span className="pb-2 text-sm font-medium text-genie-text">
           {index + 1}.{problem.source === 'inspection' && <span className="ml-2 genie-pill border-genie-warning-border bg-genie-warning-bg text-genie-warning-fg">Found in inspection</span>}
-          {problem.approval !== 'approved' && (
+          {/* KAN-124: no "Awaiting decision" before the customer was asked (quotation issued). */}
+          {problem.approval !== 'approved' && (problem.approval !== 'pending' || asked) && (
             <span className="ml-2">
               <ApprovalPill approval={problem.approval} />
             </span>
+          )}
+          {/* KAN-124: a problem without a type holds the card in inspection and blocks the quotation. */}
+          {!problem.problem_type_id && card.status === 'open' && (
+            <span className="ml-2 genie-pill border-genie-warning-border bg-genie-warning-bg text-genie-warning-fg">Needs a problem type</span>
           )}
         </span>
         <Field label="Problem" className="min-w-[240px] flex-1">
@@ -1456,7 +1465,7 @@ function ProblemCharges({
         <h3 className="genie-card-title">
           {index + 1}. {problem.description}
         </h3>
-        {problem.approval !== 'approved' && <ApprovalPill approval={problem.approval} />}
+        {problem.approval !== 'approved' && showApproval(problem, bundle) && <ApprovalPill approval={problem.approval} />}
         <span className="ml-auto text-sm text-genie-text-secondary">
           Subtotal <span className="font-medium text-genie-text">{formatMoney(charges?.total ?? 0)}</span> + GST {formatMoney(charges?.gst ?? 0)} ={' '}
           <span className="font-medium text-genie-text">{formatMoney(charges?.grandTotal ?? 0)}</span>
@@ -1708,7 +1717,9 @@ function PhaseBar({ bundle, access, busy, run, api, phases }: Omit<TabProps, 'ed
   const back = previousPhase(card.phase, phases);
   const why = phaseBlocker(bundle, access, phases);
   const [leaveWarning, setLeaveWarning] = useState<string | null>(null);
-  const moveNext = () => next && run(() => api.setPhase(card.id, next)).then(() => setLeaveWarning(null));
+  // The Next button is shown but greyed out (the quotation phase ends on the Quotation tab instead).
+  const blockedNext = access.canManageJobCards && card.status === 'open' && next !== null && card.phase !== 'quotation' && why !== null;
+  const moveNext =() => next && run(() => api.setPhase(card.id, next)).then(() => setLeaveWarning(null));
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -1771,9 +1782,15 @@ function PhaseBar({ bundle, access, busy, run, api, phases }: Omit<TabProps, 'ed
           {leaveWarning}
         </KindNotice>
       )}
+      {/* KAN-124: the reason the Next button is greyed out, where it can't be missed. */}
+      {blockedNext && next && why && (
+        <KindNotice title={`Not ready for ${PHASE_LABEL[next]} yet`} next={card.phase === 'inspection' ? 'Fix it on the Problems or Inspection tab; the Next button turns on when nothing is left.' : undefined}>
+          {why}
+        </KindNotice>
+      )}
       <p className="text-xs text-genie-text-secondary">
         {PHASE_HINT[card.phase]}
-        {access.canManageJobCards && next && why ? ` To move on: ${why}` : ''}
+        {access.canManageJobCards && next && why && !blockedNext ? ` To move on: ${why}` : ''}
       </p>
     </div>
   );
