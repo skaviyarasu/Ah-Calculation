@@ -26,6 +26,8 @@ CREATE TABLE "vs_job_card_stage_logs" (
 );
 -- create index "vs_job_card_stage_logs_card_idx" to table: "vs_job_card_stage_logs"
 CREATE INDEX "vs_job_card_stage_logs_card_idx" ON "vs_job_card_stage_logs" ("job_card_id", "started_at");
+-- create index "vs_job_card_stage_logs_one_running_idx" to table: "vs_job_card_stage_logs"
+CREATE UNIQUE INDEX "vs_job_card_stage_logs_one_running_idx" ON "vs_job_card_stage_logs" ("technician_id") WHERE ((ended_at IS NULL) AND (technician_id IS NOT NULL));
 -- set comment to table: "vs_job_card_stage_logs"
 COMMENT ON TABLE "vs_job_card_stage_logs" IS 'Time spent per stage of a job card, with the technician and (optionally) the problem worked on.';
 -- enable row-level security for "vs_job_card_stage_logs" table

@@ -1,7 +1,11 @@
 -- KAN-126 behaviour test: vehicle service visit kinds (general service package / problem attending only / field service).
 -- Run on a scratch database after all migrations:
---   (echo 'BEGIN;'; cat this file; echo 'ROLLBACK;') | psql -At -q -v ON_ERROR_STOP=1   -> every line PASS
+--   (echo "BEGIN; SET LOCAL vs_test.scratch = 'yes';"; cat this file; echo ROLLBACK) | psql -At -q -v ON_ERROR_STOP=1   -> every line PASS
 -- SCRATCH DATABASE ONLY: it inserts test users, units and job cards. Never run it on hosted Supabase.
+-- Refuse to run anywhere but a scratch database: the runner sets vs_test.scratch (see the line above).
+DO $$ BEGIN IF current_setting('vs_test.scratch', true) IS DISTINCT FROM 'yes' THEN
+  RAISE EXCEPTION 'Test for a scratch database only: not run, nothing was changed. Never run tests on hosted Supabase.';
+END IF; END $$;
 SET client_min_messages = warning;
 
 -- Test data (as postgres, RLS bypassed)

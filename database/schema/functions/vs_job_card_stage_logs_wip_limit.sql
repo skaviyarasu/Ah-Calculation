@@ -9,6 +9,8 @@ DECLARE
   tech_name text;
 BEGIN
   IF NEW.technician_id IS NULL OR NEW.ended_at IS NOT NULL THEN RETURN NEW; END IF;
+  -- Starts for the same technician queue here; the second one then sees the first (KAN-136).
+  PERFORM pg_advisory_xact_lock(hashtextextended('vs_stage_running:' || NEW.technician_id::text, 0));
   SELECT jc.job_card_no INTO other_card
     FROM vs_job_card_stage_logs l JOIN vs_job_cards jc ON jc.id = l.job_card_id
    WHERE l.technician_id = NEW.technician_id AND l.ended_at IS NULL AND l.id <> NEW.id
