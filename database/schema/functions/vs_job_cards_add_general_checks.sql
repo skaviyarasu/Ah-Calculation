@@ -1,4 +1,6 @@
 -- atlas:import ../tables/vs_checklist_items.sql
+-- atlas:import ../tables/vs_job_card_problems.sql
+-- atlas:import ../tables/vs_problem_types.sql
 -- atlas:import ../tables/vs_job_card_checks.sql
 -- atlas:import ../tables/vs_units.sql
 
@@ -9,7 +11,15 @@ BEGIN
   SELECT NEW.id, i.id, i.label, i.sort_order, i.action_label
   FROM vs_checklist_items i
   WHERE i.problem_type_id IS NULL AND i.service_type_id = NEW.service_type_id AND i.active
-    AND (i.unit_kind IS NULL OR i.unit_kind = (SELECT u.kind FROM vs_units u WHERE u.id = NEW.unit_id));
+    AND (i.unit_kind IS NULL OR i.unit_kind = (SELECT u.kind FROM vs_units u WHERE u.id = NEW.unit_id))
+    AND (i.visit_kinds IS NULL OR NEW.visit_kind = ANY (i.visit_kinds));
+  -- KAN-126: a general service gets its package (the service type's package problem type) as its first problem.
+  IF NEW.visit_kind = 'general' THEN
+    INSERT INTO vs_job_card_problems (job_card_id, description, source, problem_type_id, sort_order)
+    SELECT NEW.id, t.name, 'customer', t.id, 0
+      FROM vs_problem_types t
+     WHERE t.service_type_id = NEW.service_type_id AND t.is_package AND t.active;
+  END IF;
   RETURN NEW;
 END;
 $$;

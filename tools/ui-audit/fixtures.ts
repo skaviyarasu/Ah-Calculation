@@ -17,7 +17,7 @@ const at = (dayOffset: number, h: number, m = 0) => {
 };
 
 const serviceTypes: ServiceType[] = [
-  { id: 'vs', name: 'Vehicle service', code: 'VS', phases: ['inspection', 'quotation', 'planning', 'scheduled', 'in_service'], needs_vehicle: true, needs_serial: false, deviation_tolerance_pct: 10, labour_rate: 650, labour_gst_pct: 18, at_risk_buffer_hours: 4, comeback_days: 30, follow_up_days: 3, skill_min_jobs: 3, skill_on_standard_pct: 70, skill_first_time_pct: 90, skill_period_days: 90, spares_at_repair: false, sort_order: 10, active: true },
+  { id: 'vs', name: 'Vehicle service', code: 'VS', phases: ['inspection', 'quotation', 'planning', 'scheduled', 'in_service'], needs_vehicle: true, needs_serial: false, deviation_tolerance_pct: 10, labour_rate: 650, labour_gst_pct: 18, at_risk_buffer_hours: 4, comeback_days: 30, follow_up_days: 3, skill_min_jobs: 3, skill_on_standard_pct: 70, skill_first_time_pct: 90, skill_period_days: 90, spares_at_repair: false, uses_visit_kinds: true, sort_order: 10, active: true },
   { id: 'es', name: 'Electronics service', code: 'ES', phases: ['inspection', 'quotation', 'planning', 'scheduled', 'in_service'], needs_vehicle: false, needs_serial: true, deviation_tolerance_pct: 10, labour_rate: 500, labour_gst_pct: 18, at_risk_buffer_hours: 4, comeback_days: 30, follow_up_days: 3, skill_min_jobs: 3, skill_on_standard_pct: 70, skill_first_time_pct: 90, skill_period_days: 90, spares_at_repair: true, sort_order: 20, active: true },
   { id: 'bs', name: 'Battery service', code: 'BS', phases: ['inspection', 'quotation', 'planning', 'scheduled', 'in_service'], needs_vehicle: false, needs_serial: true, deviation_tolerance_pct: 15, labour_rate: 550, labour_gst_pct: 18, at_risk_buffer_hours: 6, comeback_days: 60, follow_up_days: 7, skill_min_jobs: 3, skill_on_standard_pct: 70, skill_first_time_pct: 90, skill_period_days: 90, spares_at_repair: false, sort_order: 30, active: true },
 ];
@@ -41,6 +41,7 @@ const problemTypes: ProblemType[] = [
   { id: 'pt2', service_type_id: 'vs', name: 'Charger port', description: null, standard_hours: 2, needs_analysis: true, analysis_hours: 0.5, is_outsourced: false, outsource_days: null, no_spares_needed: false, unit_kind: null, labour_charge: null, active: true },
   { id: 'pt3', service_type_id: 'vs', name: 'Motor rewinding', description: 'Sent to the motor vendor', standard_hours: 1, needs_analysis: false, analysis_hours: null, is_outsourced: true, outsource_days: 5, no_spares_needed: false, unit_kind: null, labour_charge: null, active: true },
   { id: 'pt4', service_type_id: 'vs', name: 'Software update', description: null, standard_hours: 0.5, needs_analysis: false, analysis_hours: null, is_outsourced: false, outsource_days: null, no_spares_needed: true, unit_kind: null, labour_charge: null, active: true },
+  { id: 'pt7', service_type_id: 'vs', name: 'General service package', description: 'Water wash, general check-up, brake cleaning', standard_hours: 2, needs_analysis: false, analysis_hours: null, is_outsourced: false, outsource_days: null, no_spares_needed: true, unit_kind: null, labour_charge: 999, is_package: true, active: true },
   { id: 'pt6', service_type_id: 'es', name: 'Charger - no output', description: null, standard_hours: 1, needs_analysis: false, analysis_hours: null, is_outsourced: false, outsource_days: null, no_spares_needed: false, unit_kind: 'charger', labour_charge: 450, active: true },
   { id: 'pt7', service_type_id: 'es', name: 'Controller - no start', description: null, standard_hours: 1.5, needs_analysis: true, analysis_hours: 0.5, is_outsourced: false, outsource_days: null, no_spares_needed: false, unit_kind: 'controller', labour_charge: null, active: true },
   { id: 'pt5', service_type_id: 'bs', name: 'Cell imbalance', description: 'Pack voltage spread above 50 mV', standard_hours: 4, needs_analysis: true, analysis_hours: 1, is_outsourced: false, outsource_days: null, no_spares_needed: false, unit_kind: null, labour_charge: null, active: true },
@@ -52,7 +53,7 @@ const problemTypeSpares: ProblemTypeSpare[] = [
 ];
 
 const checklist: ChecklistItem[] = [
-  ...['Tyre pressure', 'Lights and indicators', 'Horn', 'Brake play', 'Battery state of charge', 'Body damage noted with photos'].map((label, i) => ({ id: `cg${i}`, problem_type_id: null, service_type_id: 'vs', unit_kind: null, label, sort_order: i * 10, active: true })),
+  ...['Tyre pressure', 'Lights and indicators', 'Horn', 'Brake play', 'Battery state of charge', 'Body damage noted with photos'].map((label, i) => ({ id: `cg${i}`, problem_type_id: null, service_type_id: 'vs', visit_kinds: i < 3 ? (['general', 'problem'] as ('general' | 'problem')[]) : null, unit_kind: null, label, sort_order: i * 10, active: true })),
   { id: 'cp1', problem_type_id: 'pt1', service_type_id: null, unit_kind: null, label: 'Measure pad thickness (mm)', sort_order: 10, active: true },
   { id: 'cp2', problem_type_id: 'pt1', service_type_id: null, unit_kind: null, label: 'Check disc for scoring', sort_order: 20, active: true },
 ];
@@ -81,6 +82,8 @@ const phases: JobCard['phase'][] = ['inspection', 'quotation', 'planning', 'sche
 const cards: JobCard[] = customers.map((customer_name, i) => ({
   id: `jc${i + 1}`,
   job_card_no: `VS-2026-${String(41 + i).padStart(4, '0')}`,
+  // KAN-126: the first card was created before visit kinds (not set); the rest have one.
+  visit_kind: i === 0 ? null : (['general', 'problem', 'field'] as const)[i % 3],
   service_type_id: 'vs',
   branch_id: 'b1',
   customer_contact_id: null,

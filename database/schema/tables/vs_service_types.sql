@@ -20,6 +20,7 @@ CREATE TABLE "vs_service_types" (
   "skill_first_time_pct" numeric(5,2) NOT NULL DEFAULT 90,
   "skill_period_days" integer NOT NULL DEFAULT 90,
   "spares_at_repair" boolean NOT NULL DEFAULT false,
+  "uses_visit_kinds" boolean NOT NULL DEFAULT false,
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_service_types_code_key" UNIQUE ("code"),
   CONSTRAINT "vs_service_types_at_risk_buffer_hours_check" CHECK (at_risk_buffer_hours >= (0)::numeric),
@@ -62,5 +63,7 @@ COMMENT ON COLUMN "vs_service_types"."skill_first_time_pct" IS 'Skill matrix (KA
 COMMENT ON COLUMN "vs_service_types"."skill_period_days" IS 'Skill matrix (KAN-109): days of work looked at for the suggested level.';
 -- set comment to column: "spares_at_repair" on table: "vs_service_types"
 COMMENT ON COLUMN "vs_service_types"."spares_at_repair" IS 'Technicians pick spares from the price list during the repair; problems do not wait for a spares check (KAN-123).';
+-- set comment to column: "uses_visit_kinds" on table: "vs_service_types"
+COMMENT ON COLUMN "vs_service_types"."uses_visit_kinds" IS 'Job cards of this type have a visit kind: general service, problem attending only or field service (KAN-126).';
 -- enable row-level security for "vs_service_types" table
 ALTER TABLE "vs_service_types" ENABLE ROW LEVEL SECURITY;

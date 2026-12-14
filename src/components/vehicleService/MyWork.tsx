@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AddMySpareResult, BoardItem, ComponentSpare, DeviationReason, MyJob, MyPendingAction, NextAction, ServiceStage, ServiceType, ShopCalendar, Spare, Technician, VehicleServiceAccess, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
-import { calendarFor, formatMinutes, inspectionStage, myInspections, myJobs, nextAction, plannedStartOf, priceListFor, remainingMinutes, technicianStages, unitLabel } from '../../lib/vehicleService/index.ts';
+import { VISIT_KIND_LABEL, calendarFor, formatMinutes, inspectionStage, myInspections, myJobs, nextAction, plannedStartOf, priceListFor, remainingMinutes, technicianStages, unitLabel } from '../../lib/vehicleService/index.ts';
 import { MySpares } from './MySpares.tsx';
 import { InspectionTile, PendingActionsTile } from './MyInspection.tsx';
 import mascot from '../../assets/genie/mascot.png';
@@ -304,6 +304,7 @@ function JobTile({
           {card.job_card_no}
           {vehicle && ` · ${vehicle}`}
           {card.vehicle?.make_model && ` · ${card.vehicle.make_model}`}
+          {card.visit_kind && ` · ${VISIT_KIND_LABEL[card.visit_kind]}`}
         </p>
         <p className="text-lg font-semibold text-genie-text">{problem.description}</p>
         <p className="text-sm text-genie-text-secondary">

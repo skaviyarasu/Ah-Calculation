@@ -8,6 +8,8 @@ export type ProblemStatus = 'open' | 'fixed' | 'not_fixed';
 /** Where an open job card is in the service process (set only through setPhase). */
 export type JobCardPhase = 'inspection' | 'quotation' | 'planning' | 'scheduled' | 'in_service';
 export type ProblemSource = 'customer' | 'inspection';
+/** KAN-126: general service package / problem attending only / field service. */
+export type VisitKind = 'general' | 'problem' | 'field';
 /** action_pending / action_done only on a check with an action (KAN-125). */
 export type CheckResult = 'ok' | 'not_ok' | 'na' | 'action_pending' | 'action_done';
 
@@ -73,6 +75,8 @@ export interface ServiceType {
   skill_period_days: number;
   /** KAN-123: technicians pick spares from the price list during the repair (electronics). */
   spares_at_repair: boolean;
+  /** KAN-126: job cards have a visit kind (vehicle service). */
+  uses_visit_kinds?: boolean;
   sort_order: number;
   active: boolean;
 }
@@ -96,6 +100,8 @@ export interface ProblemType {
   unit_kind: UnitKind | null;
   /** Fixed labour charge; null = estimated hours × the service type's labour rate (KAN-122). */
   labour_charge: number | null;
+  /** KAN-126: the general service package of its service type (labour charge = package price). */
+  is_package?: boolean;
   active: boolean;
 }
 
@@ -171,6 +177,8 @@ export interface ChecklistItem {
   label: string;
   /** General checklist only: what to do when the check is not right (e.g. Charge the battery); null = a plain check (KAN-125). */
   action_label?: string | null;
+  /** KAN-126: the visit kinds the check is for; null = every visit. */
+  visit_kinds?: VisitKind[] | null;
   sort_order: number;
   active: boolean;
 }
@@ -499,6 +507,8 @@ export interface JobCard {
   job_card_no: string;
   /** Fixed once the job card is created. */
   service_type_id: string;
+  /** KAN-126: set when the service type uses visit kinds; changed only with setVisitKind. */
+  visit_kind?: VisitKind | null;
   branch_id: string | null;
   customer_contact_id: string | null;
   customer_name: string;
@@ -545,7 +555,7 @@ export type JobCardInput = Pick<
   | 'received_at'
   | 'expected_delivery_at'
   | 'notes'
-> & { branch_id?: string | null; service_type_id?: string; vehicle_id?: string | null; unit_id?: string | null; spares_limit?: number | null };
+> & { branch_id?: string | null; service_type_id?: string; vehicle_id?: string | null; unit_id?: string | null; spares_limit?: number | null; visit_kind?: VisitKind | null };
 
 export interface Problem {
   id: string;
@@ -768,7 +778,9 @@ export interface VehicleServiceApi {
 
   answerCheck(id: string, changes: Partial<Pick<JobCardCheck, 'result' | 'notes'>>): Promise<void>;
   /** Copies the service type's active general checklist to a job card that has no general checks yet. */
-  addGeneralChecklist(jobCardId: string, serviceTypeId: string): Promise<void>;
+  addGeneralChecklist(jobCardId: string, serviceTypeId: string, visitKind?: VisitKind | null): Promise<void>;
+  /** KAN-126: change the visit kind in Inspection; the general checklist and the package follow. */
+  setVisitKind(jobCardId: string, kind: VisitKind): Promise<void>;
   /** A Not OK general check becomes a new problem; returns its id. */
   raiseProblemFromCheck(checkId: string): Promise<string>;
   deleteProblem(id: string): Promise<void>;

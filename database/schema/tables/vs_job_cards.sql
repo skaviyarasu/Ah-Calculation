@@ -41,6 +41,7 @@ CREATE TABLE "vs_job_cards" (
   "inspection_done_at" timestamptz NULL,
   "closed_without_delivery_reason" text NULL,
   "spares_limit" numeric(12,2) NULL,
+  "visit_kind" text NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_job_cards_job_card_no_key" UNIQUE ("job_card_no"),
   CONSTRAINT "vs_job_cards_branch_id_fkey" FOREIGN KEY ("branch_id") REFERENCES "branches" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
@@ -57,7 +58,8 @@ CREATE TABLE "vs_job_cards" (
   CONSTRAINT "vs_job_cards_inspection_plan_check" CHECK (((inspection_planned_start_at IS NULL) = (inspection_planned_end_at IS NULL)) AND ((inspection_planned_end_at IS NULL) OR (inspection_planned_end_at >= inspection_planned_start_at))),
   CONSTRAINT "vs_job_cards_phase_check" CHECK (phase = ANY (ARRAY['inspection'::text, 'quotation'::text, 'planning'::text, 'scheduled'::text, 'in_service'::text])),
   CONSTRAINT "vs_job_cards_spares_limit_check" CHECK ((spares_limit IS NULL) OR (spares_limit >= (0)::numeric)),
-  CONSTRAINT "vs_job_cards_status_check" CHECK (status = ANY (ARRAY['open'::text, 'completed'::text, 'closed'::text]))
+  CONSTRAINT "vs_job_cards_status_check" CHECK (status = ANY (ARRAY['open'::text, 'completed'::text, 'closed'::text])),
+  CONSTRAINT "vs_job_cards_visit_kind_check" CHECK ((visit_kind IS NULL) OR (visit_kind = ANY (ARRAY['general'::text, 'problem'::text, 'field'::text])))
 );
 -- create index "vs_job_cards_delivery_idx" to table: "vs_job_cards"
 CREATE INDEX "vs_job_cards_delivery_idx" ON "vs_job_cards" ("delivered_at", "expected_delivery_at");
@@ -83,5 +85,7 @@ COMMENT ON COLUMN "vs_job_cards"."inspection_done_at" IS 'When the inspection te
 COMMENT ON COLUMN "vs_job_cards"."closed_without_delivery_reason" IS 'Why an administrator closed the job card without a delivery (customer never collected, unit scrapped; KAN-113).';
 -- set comment to column: "spares_limit" on table: "vs_job_cards"
 COMMENT ON COLUMN "vs_job_cards"."spares_limit" IS 'Spares the customer agreed to, in rupees incl. GST; null = no limit (KAN-123).';
+-- set comment to column: "visit_kind" on table: "vs_job_cards"
+COMMENT ON COLUMN "vs_job_cards"."visit_kind" IS 'general = general service package, problem = problem attending only, field = field service; set when the service type uses visit kinds, changed only with vs_set_visit_kind (KAN-126).';
 -- enable row-level security for "vs_job_cards" table
 ALTER TABLE "vs_job_cards" ENABLE ROW LEVEL SECURITY;
