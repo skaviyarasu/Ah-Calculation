@@ -19,7 +19,7 @@ export const VISIT_KIND_LABEL: Record<VisitKind, string> = {
 export const VISIT_KIND_HINT: Record<VisitKind, string> = {
   general: 'Fixed-price package: water wash, general check-up, covered maintenance. Problems and parts are quoted separately.',
   problem: 'Only the customer’s problems, with a short safety checklist.',
-  field: 'At the customer’s place.',
+  field: 'At the customer’s place: the travel fee is added; the vehicle is picked up if it cannot be done there.',
 };
 
 /** A general check is for this visit: no visit kinds = every visit. */

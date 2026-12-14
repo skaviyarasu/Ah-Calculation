@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AddMySpareResult, BoardItem, ComponentSpare, DeviationReason, MyJob, MyPendingAction, NextAction, ServiceStage, ServiceType, ShopCalendar, Spare, Technician, VehicleServiceAccess, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
-import { VISIT_KIND_LABEL, calendarFor, formatMinutes, inspectionStage, myInspections, myJobs, nextAction, plannedStartOf, priceListFor, remainingMinutes, technicianStages, unitLabel } from '../../lib/vehicleService/index.ts';
+import { VISIT_KIND_LABEL, calendarFor, fieldVisitOpen, formatMinutes, inspectionStage, myInspections, myJobs, nextAction, plannedStartOf, priceListFor, remainingMinutes, technicianStages, unitLabel } from '../../lib/vehicleService/index.ts';
 import { MySpares } from './MySpares.tsx';
 import { InspectionTile, PendingActionsTile } from './MyInspection.tsx';
+import { FieldVisitTile } from './FieldVisit.tsx';
 import mascot from '../../assets/genie/mascot.png';
 import mascotMask from '../../assets/genie/mascot-bust-mask.svg';
 import { ErrorBox, KindNotice, KindNoticeButton, errorText } from './ui.tsx';
@@ -97,6 +98,8 @@ export default function MyWork({ api, access }: MyWorkProps) {
   const inspections = useMemo(() => (me ? myInspections(items, me.id, calendars, stages, now) : []), [items, me, calendars, stages, now]);
   /** Actions on a card whose inspection is still mine to do are answered in the inspection tile. */
   const actionsAfterInspection = useMemo(() => pendingActions.filter((a) => !inspections.some((i) => i.card.id === a.card.id)), [pendingActions, inspections]);
+  /** KAN-127: my field visits still on (not picked up): where to go, the carry list and the pick-up. */
+  const fieldVisits = useMemo(() => items.filter((b) => fieldVisitOpen(b.card)), [items]);
   const runningJob = jobs.find((j) => j.running) ?? null;
   const runningInspection = inspections.find((i) => i.running) ?? null;
   /** Jobs and inspections in one order (KAN-110): running first, then by planned start. */
@@ -179,6 +182,10 @@ export default function MyWork({ api, access }: MyWorkProps) {
       <ErrorBox message={error} />
 
       <PendingActionsTile actions={access.canRecordOwnWork ? actionsAfterInspection : []} busy={busy} act={act} api={api} />
+
+      {fieldVisits.map((b) => (
+        <FieldVisitTile key={`field-${b.card.id}`} card={b.card} carryItems={b.carryItems ?? []} canAct={access.canRecordOwnWork} busy={busy} act={act} api={api} />
+      ))}
 
       {work.length === 0 ? (
         <DoneMoment name={me.name} doneToday={doneToday} />

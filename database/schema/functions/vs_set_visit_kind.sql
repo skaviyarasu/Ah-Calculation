@@ -31,18 +31,25 @@ BEGIN
     RAISE EXCEPTION 'The visit kind can only change while the job card is in Inspection';
   END IF;
   IF card.visit_kind IS NOT DISTINCT FROM p_kind THEN RETURN; END IF;
+  IF card.picked_up_at IS NOT NULL THEN
+    RAISE EXCEPTION 'The vehicle was picked up from a field visit; the visit kind stays Field service';
+  END IF;
+  IF p_kind = 'field' AND card.site_address IS NULL THEN
+    RAISE EXCEPTION 'Enter the site address first, then change to Field service';
+  END IF;
 
-  -- Leaving a general service: its package goes, unless work or charges are recorded on it.
-  IF card.visit_kind = 'general' THEN
+  -- Leaving a general service or a field service: its package or travel fee goes, unless work or charges are recorded on it.
+  IF card.visit_kind IN ('general', 'field') THEN
     IF EXISTS (SELECT 1 FROM vs_job_card_problems p JOIN vs_problem_types t ON t.id = p.problem_type_id
-                WHERE p.job_card_id = card.id AND t.is_package
+                WHERE p.job_card_id = card.id AND (t.is_package OR t.is_field_fee)
                   AND (EXISTS (SELECT 1 FROM vs_job_card_stage_logs l WHERE l.problem_id = p.id)
                        OR EXISTS (SELECT 1 FROM vs_job_card_labour b WHERE b.problem_id = p.id)
                        OR EXISTS (SELECT 1 FROM vs_job_card_spares s WHERE s.problem_id = p.id))) THEN
-      RAISE EXCEPTION 'Work or charges are recorded on the general service package; remove them first';
+      RAISE EXCEPTION 'Work or charges are recorded on the %; remove them first',
+        CASE WHEN card.visit_kind = 'general' THEN 'general service package' ELSE 'field visit charge' END;
     END IF;
     DELETE FROM vs_job_card_problems p USING vs_problem_types t
-     WHERE p.job_card_id = card.id AND t.id = p.problem_type_id AND t.is_package;
+     WHERE p.job_card_id = card.id AND t.id = p.problem_type_id AND (t.is_package OR t.is_field_fee);
   END IF;
 
   -- The general checklist follows the visit kind; answered checks stay.
@@ -58,11 +65,12 @@ BEGIN
      AND (i.visit_kinds IS NULL OR p_kind = ANY (i.visit_kinds))
      AND NOT EXISTS (SELECT 1 FROM vs_job_card_checks c WHERE c.job_card_id = card.id AND c.problem_id IS NULL AND c.checklist_item_id = i.id);
 
-  IF p_kind = 'general' THEN
+  IF p_kind IN ('general', 'field') THEN
     INSERT INTO vs_job_card_problems (job_card_id, description, source, problem_type_id, sort_order)
     SELECT card.id, t.name, 'customer', t.id, 0
       FROM vs_problem_types t
-     WHERE t.service_type_id = card.service_type_id AND t.is_package AND t.active
+     WHERE t.service_type_id = card.service_type_id AND t.active
+       AND ((p_kind = 'general' AND t.is_package) OR (p_kind = 'field' AND t.is_field_fee))
        AND NOT EXISTS (SELECT 1 FROM vs_job_card_problems p WHERE p.job_card_id = card.id AND p.problem_type_id = t.id);
   END IF;
 
@@ -72,4 +80,4 @@ BEGIN
 END;
 $$;
 -- set comment to function: "vs_set_visit_kind"
-COMMENT ON FUNCTION "vs_set_visit_kind" IS 'The service advisor changes the visit kind during inspection: unanswered general checks follow it, answered ones stay; the general service package is added or removed (KAN-126).';
+COMMENT ON FUNCTION "vs_set_visit_kind" IS 'The service advisor changes the visit kind during inspection: unanswered general checks follow it, answered ones stay; the general service package or the field visit charge is added or removed (KAN-126, KAN-127).';

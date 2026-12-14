@@ -40,7 +40,7 @@ const SIZES = [
   { name: '1440x900', w: 1440, h: 900 },
 ];
 const SCREENS = [
-  'login', 'service-my-work', 'job-cards', 'job-card', 'service-andon', 'service-priority', 'service-technician-day',
+  'login', 'service-my-work', 'job-cards', 'job-card', 'job-card-field', 'job-card-picked-up', 'service-andon', 'service-priority', 'service-technician-day',
   'service-follow-ups', 'service-deviations', 'service-measures', 'service-problem-solving', 'service-setup',
   'service-skills', 'service-skills-cell', 'service-time', 'service-time-open',
 ];
@@ -176,7 +176,7 @@ let shotNo = 0;
 for (const screen of screens) {
   for (const size of sizes) {
     await open(screen, size);
-    const tabs = screen === 'job-card' ? JOB_CARD_TABS : [null];
+    const tabs = screen === 'job-card' ? JOB_CARD_TABS : screen.startsWith('job-card-') ? ['Details'] : [null];
     for (const tab of tabs) {
       if (tab) {
         const found = await evaluate((label) => {

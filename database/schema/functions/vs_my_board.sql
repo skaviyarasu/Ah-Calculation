@@ -11,6 +11,7 @@
 -- atlas:import ../tables/vs_job_cards.sql
 -- atlas:import ../tables/vs_units.sql
 -- atlas:import ../tables/vs_vehicles.sql
+-- atlas:import ../tables/vs_job_card_carry_items.sql
 
 -- create "vs_my_board" function
 CREATE FUNCTION "vs_my_board" () RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET "search_path" = public AS $$
@@ -37,7 +38,8 @@ BEGIN
       'lastRevisionAt', (SELECT max(r.revised_at) FROM vs_job_card_delivery_revisions r WHERE r.job_card_id = c.id),
       'lastAndonAt', (SELECT max(a.raised_at) FROM vs_andon_calls a WHERE a.job_card_id = c.id),
       'contacts', '[]'::jsonb,
-      'wait', (SELECT to_jsonb(w) FROM vs_job_card_waits w WHERE w.job_card_id = c.id AND w.ended_at IS NULL LIMIT 1)
+      'wait', (SELECT to_jsonb(w) FROM vs_job_card_waits w WHERE w.job_card_id = c.id AND w.ended_at IS NULL LIMIT 1),
+      'carryItems', COALESCE((SELECT jsonb_agg(to_jsonb(ci) ORDER BY ci.created_at) FROM vs_job_card_carry_items ci WHERE ci.job_card_id = c.id), '[]'::jsonb)
     ) ORDER BY c.received_at)
       FROM vs_job_cards c
      WHERE (c.status = 'open' OR (c.status = 'completed' AND c.delivered_at IS NULL))
@@ -46,4 +48,4 @@ BEGIN
 END;
 $$;
 -- set comment to function: "vs_my_board"
-COMMENT ON FUNCTION "vs_my_board" IS 'My work: the signed-in technician''s open job cards with their stages, problems and andon calls, without customer name or phone (KAN-121).';
+COMMENT ON FUNCTION "vs_my_board" IS 'My work: the signed-in technician''s open job cards with their stages, problems, andon calls and field carry list, without customer name or phone; a field card keeps its site address and site contact (KAN-121, KAN-127).';

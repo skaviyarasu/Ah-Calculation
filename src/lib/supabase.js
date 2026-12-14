@@ -2468,7 +2468,7 @@ export const vehicleService = {
   },
 
   async getJobCard(id) {
-    const [card, revisions, problems, checks, stageLogs, spares, labour, phaseLog, deviations, andonCalls, contacts, quoteLines, quotations, waits, qualityChecks, handover] = await Promise.all([
+    const [card, revisions, problems, checks, stageLogs, spares, labour, phaseLog, deviations, andonCalls, contacts, quoteLines, quotations, waits, qualityChecks, handover, carryItems, signatures] = await Promise.all([
       supabase.from('vs_job_cards').select(VS_CARD_SELECT).eq('id', id).single(),
       supabase.from('vs_job_card_delivery_revisions').select('*').eq('job_card_id', id).order('revised_at'),
       supabase.from('vs_job_card_problems').select('*').eq('job_card_id', id).order('sort_order').order('created_at'),
@@ -2484,9 +2484,11 @@ export const vehicleService = {
       supabase.from('vs_job_card_quotations').select('*').eq('job_card_id', id).order('version'),
       supabase.from('vs_job_card_waits').select('*').eq('job_card_id', id).order('started_at'),
       supabase.from('vs_job_card_quality_checks').select('*, items:vs_job_card_quality_check_items(*)').eq('job_card_id', id).order('checked_at'),
-      supabase.from('vs_job_card_handovers').select('*').eq('job_card_id', id).maybeSingle()
+      supabase.from('vs_job_card_handovers').select('*').eq('job_card_id', id).maybeSingle(),
+      supabase.from('vs_job_card_carry_items').select('*').eq('job_card_id', id).order('created_at'),
+      supabase.from('vs_signatures').select('*').eq('job_card_id', id).order('signed_at')
     ])
-    for (const r of [card, revisions, problems, checks, stageLogs, spares, labour, phaseLog, deviations, andonCalls, contacts, quoteLines, quotations, waits, qualityChecks, handover]) vsCheck(r)
+    for (const r of [card, revisions, problems, checks, stageLogs, spares, labour, phaseLog, deviations, andonCalls, contacts, quoteLines, quotations, waits, qualityChecks, handover, carryItems, signatures]) vsCheck(r)
     const sourceIds = [...new Set((problems.data || []).map((p) => p.comeback_of_problem_id).filter(Boolean))]
     let comebackSources = []
     if (sourceIds.length) {
@@ -2517,7 +2519,9 @@ export const vehicleService = {
       quotations: quotations.data || [],
       waits: waits.data || [],
       qualityChecks: qualityChecks.data || [],
-      handover: handover.data ?? null
+      handover: handover.data ?? null,
+      carryItems: carryItems.data || [],
+      signatures: signatures.data || []
     }
   },
 
@@ -2775,6 +2779,28 @@ export const vehicleService = {
 
   async setVisitKind(jobCardId, kind) {
     vsCheck(await supabase.rpc('vs_set_visit_kind', { p_job_card: jobCardId, p_kind: kind }))
+  },
+
+  // KAN-127: field visit carry list and pick-up.
+  async addCarryItem(jobCardId, label, quantity) {
+    vsCheck(await supabase.rpc('vs_add_carry_item', { p_job_card: jobCardId, p_label: label, p_quantity: quantity }))
+  },
+
+  async setCarryItemPacked(itemId, packed) {
+    vsCheck(await supabase.rpc('vs_set_carry_item_packed', { p_item: itemId, p_packed: packed }))
+  },
+
+  async removeCarryItem(itemId) {
+    vsCheck(await supabase.rpc('vs_remove_carry_item', { p_item: itemId }))
+  },
+
+  async pickUpVehicle(jobCardId, reason, signature) {
+    vsCheck(await supabase.rpc('vs_pick_up_vehicle', {
+      p_job_card: jobCardId,
+      p_reason: reason,
+      p_signer_name: signature ? signature.name : null,
+      p_signature: signature ? signature.image : null
+    }))
   },
 
   async raiseProblemFromCheck(checkId) {

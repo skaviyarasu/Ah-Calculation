@@ -96,6 +96,7 @@ import {
 import { HistoryList, StickerButton, UnitEditor, VehicleEditor } from './register.tsx';
 import { SparesLimit } from './SparesLimit.tsx';
 import { DeliveryBadge, JobCardForm, jobCardInputError } from './JobCards.tsx';
+import { FieldVisitPanel } from './FieldVisit.tsx';
 import { ErrorBox, Field, KindNotice, ConfirmButton, KindNoticeButton, LinkButton, StatusPill, errorText, field, formatDateTime, fromLocalInput, toLocalInput } from './ui.tsx';
 
 export interface JobCardDetailProps {
@@ -237,6 +238,10 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
             <span className="genie-pill border-genie-border text-genie-text-secondary">{VISIT_KIND_LABEL[card.visit_kind]}</span>
           ) : (
             serviceType?.uses_visit_kinds && <span className="genie-pill border-genie-warning-border bg-genie-warning-bg text-genie-warning-fg">Visit kind not set</span>
+          )}
+          {card.picked_up_at && (
+            // KAN-127: a field service not solved on site.
+            <span className="genie-pill border-genie-info-border bg-genie-info-bg text-genie-info-fg">Picked up to the shop</span>
           )}
           <StatusPill status={card.status} />
           <DeliveryBadge card={card} now={now} />
@@ -438,6 +443,8 @@ function VisitKindPanel({
     [
       'Unanswered general checks that are not for this visit are removed and its checks are added; answered checks stay.',
       to === 'general' ? 'The general service package is added as a problem.' : card.visit_kind === 'general' ? 'The general service package problem is removed.' : '',
+      // KAN-127: the travel fee follows a field service.
+      to === 'field' ? 'The field visit charge is added as a problem.' : card.visit_kind === 'field' ? 'The field visit charge problem is removed.' : '',
     ]
       .filter(Boolean)
       .join(' ');
@@ -525,6 +532,9 @@ function DetailsTab({
     {card.unit && <UnitBlock unit={card.unit} api={api} run={run} canEdit={canEditRegister} onOpen={onOpenUnit} jobCardId={card.id} />}
     {card.vehicle && <VehicleBlock vehicle={card.vehicle} api={api} run={run} canEdit={canEditRegister} jobCardId={card.id} />}
     {serviceType?.uses_visit_kinds && <VisitKindPanel card={card} serviceType={serviceType} editable={editable} busy={busy} run={run} api={api} />}
+    {card.visit_kind === 'field' && (
+      <FieldVisitPanel card={card} carryItems={bundle.carryItems ?? []} signatures={bundle.signatures ?? []} canManage={editable} busy={busy} run={run} api={api} />
+    )}
     <section className="genie-card">
       <h3 className="genie-card-title">Customer and dates</h3>
       <ReadOnlyNote show={!editable}>Read-only: only a service advisor can change details while the job card is open.</ReadOnlyNote>

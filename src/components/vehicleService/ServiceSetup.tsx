@@ -417,6 +417,12 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
                       {t.labour_charge === null ? 'General service package · set its price with Labour charge' : `General service package · ${rupees(t.labour_charge)}`}
                     </span>
                   )}
+                  {t.is_field_fee && (
+                    // KAN-127: the travel fee added to every field service card.
+                    <span className={`genie-pill ${t.labour_charge === null ? 'border-genie-warning-border bg-genie-warning-bg text-genie-warning-fg' : 'border-genie-info-border bg-genie-info-bg text-genie-info-fg'}`}>
+                      {t.labour_charge === null ? 'Field visit charge · set the travel fee with Labour charge' : `Field visit charge · ${rupees(t.labour_charge)}`}
+                    </span>
+                  )}
                   {byComponent && (
                     <select
                       className="h-10 rounded-genie-md border border-genie-border-strong bg-genie-surface px-2 text-sm text-genie-text"

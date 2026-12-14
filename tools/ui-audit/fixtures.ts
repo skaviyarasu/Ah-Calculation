@@ -42,6 +42,7 @@ const problemTypes: ProblemType[] = [
   { id: 'pt3', service_type_id: 'vs', name: 'Motor rewinding', description: 'Sent to the motor vendor', standard_hours: 1, needs_analysis: false, analysis_hours: null, is_outsourced: true, outsource_days: 5, no_spares_needed: false, unit_kind: null, labour_charge: null, active: true },
   { id: 'pt4', service_type_id: 'vs', name: 'Software update', description: null, standard_hours: 0.5, needs_analysis: false, analysis_hours: null, is_outsourced: false, outsource_days: null, no_spares_needed: true, unit_kind: null, labour_charge: null, active: true },
   { id: 'pt7', service_type_id: 'vs', name: 'General service package', description: 'Water wash, general check-up, brake cleaning', standard_hours: 2, needs_analysis: false, analysis_hours: null, is_outsourced: false, outsource_days: null, no_spares_needed: true, unit_kind: null, labour_charge: 999, is_package: true, active: true },
+  { id: 'pt8', service_type_id: 'vs', name: 'Field visit charge', description: 'Travel to the customer\'s place for a field service', standard_hours: null, needs_analysis: false, analysis_hours: null, is_outsourced: false, outsource_days: null, no_spares_needed: true, unit_kind: null, labour_charge: null, is_field_fee: true, active: true },
   { id: 'pt6', service_type_id: 'es', name: 'Charger - no output', description: null, standard_hours: 1, needs_analysis: false, analysis_hours: null, is_outsourced: false, outsource_days: null, no_spares_needed: false, unit_kind: 'charger', labour_charge: 450, active: true },
   { id: 'pt7', service_type_id: 'es', name: 'Controller - no start', description: null, standard_hours: 1.5, needs_analysis: true, analysis_hours: 0.5, is_outsourced: false, outsource_days: null, no_spares_needed: false, unit_kind: 'controller', labour_charge: null, active: true },
   { id: 'pt5', service_type_id: 'bs', name: 'Cell imbalance', description: 'Pack voltage spread above 50 mV', standard_hours: 4, needs_analysis: true, analysis_hours: 1, is_outsourced: false, outsource_days: null, no_spares_needed: false, unit_kind: null, labour_charge: null, active: true },
@@ -84,6 +85,11 @@ const cards: JobCard[] = customers.map((customer_name, i) => ({
   job_card_no: `VS-2026-${String(41 + i).padStart(4, '0')}`,
   // KAN-126: the first card was created before visit kinds (not set); the rest have one.
   visit_kind: i === 0 ? null : (['general', 'problem', 'field'] as const)[i % 3],
+  // KAN-127: field cards have a site; the second one was picked up to the shop.
+  site_address: i % 3 === 2 ? `No. ${12 + i}, 3rd Cross Street, Velachery, Chennai 600042` : null,
+  site_contact: i % 3 === 2 ? `Selvi (daughter) 98400 7${i}${i}${i}${i}` : null,
+  picked_up_at: i === 5 ? at(0, 11) : null,
+  pick_up_reason: i === 5 ? 'Motor controller needs the bench tester' : null,
   service_type_id: 'vs',
   branch_id: 'b1',
   customer_contact_id: null,
@@ -194,6 +200,7 @@ const board: BoardItem[] = cards.map((card, i) => ({
   lastAndonAt: andonCalls.find((a) => a.job_card_id === card.id)?.raised_at ?? null,
   contacts: i === 4 ? contacts(card.id) : [],
   wait: i === 7 ? { id: 'wt1', job_card_id: card.id, reason_id: 'w1', note: 'Customer travelling, will call back', started_at: at(0, 10), ended_at: null } : null,
+  carryItems: card.visit_kind === 'field' ? carryItems(card.id) : [],
 }));
 
 const deviationRows: DeviationRow[] = cards.slice(0, 6).flatMap((c, i) => [
@@ -226,6 +233,19 @@ const quotation: Quotation = {
   subtotal: 4225, gst_total: 845.5, total: 5070.5, issued_at: at(-1, 11),
 };
 
+function carryItems(jobCardId: string) {
+  return ['Multimeter', 'Brake pad set (rear, sintered)', 'Torque wrench 10-60 Nm with 13 mm socket', 'Portable charger 60 V'].map((label, k) => ({
+    id: `ci${jobCardId}${k}`,
+    job_card_id: jobCardId,
+    label,
+    quantity: k === 1 ? 2 : 1,
+    packed_at: k < 2 ? at(0, 8, 30) : null,
+    packed_by: k < 2 ? 'u1' : null,
+    created_at: at(0, 8, k),
+  }));
+}
+const SIGNATURE_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+
 function bundle(id: string): JobCardBundle {
   const card = cards.find((c) => c.id === id) ?? cards[0];
   const i = cards.indexOf(card);
@@ -254,6 +274,8 @@ function bundle(id: string): JobCardBundle {
     comebackSources: [],
     qualityChecks: [],
     handover: null,
+    carryItems: card.visit_kind === 'field' ? carryItems(card.id) : [],
+    signatures: card.picked_up_at ? [{ id: 'sg1', job_card_id: card.id, purpose: 'pick_up', signer_name: 'Selvi', image: SIGNATURE_PNG, signed_at: card.picked_up_at, recorded_by: 'u1' }] : [],
   };
 }
 
@@ -288,6 +310,8 @@ const reads: Partial<Record<keyof VehicleServiceApi, (...args: never[]) => unkno
   listDeviations: () => deviationRows,
   listBoard: () => board,
   listMyBoard: () => board,
+  // KAN-125: without it My work crashed to a blank page in the audit.
+  listMyPendingActions: () => [],
   listComponentSpares: () => componentSpares,
   listMySpares: () => mySpares,
   myTechnicianId: () => 't1',

@@ -494,3 +494,14 @@
 -- atlas:import policies/spares_of_own_job_cards_readable.sql
 -- atlas:import functions/vs_finish_my_action.sql
 -- atlas:import functions/vs_set_visit_kind.sql
+-- atlas:import tables/vs_signatures.sql
+-- atlas:import tables/vs_job_card_carry_items.sql
+-- atlas:import policies/signatures_readable.sql
+-- atlas:import policies/signatures_of_own_job_cards_readable.sql
+-- atlas:import policies/carry_items_readable.sql
+-- atlas:import policies/carry_items_of_own_job_cards_readable.sql
+-- atlas:import functions/vs_field_card_for_me.sql
+-- atlas:import functions/vs_add_carry_item.sql
+-- atlas:import functions/vs_set_carry_item_packed.sql
+-- atlas:import functions/vs_remove_carry_item.sql
+-- atlas:import functions/vs_pick_up_vehicle.sql

@@ -32,6 +32,9 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'service-my-work': { label: 'My work', render: () => <MyWork api={api} access={technicianAccess} /> },
   'job-cards': { label: 'Job cards', render: () => <JobCards api={api} access={a} branchId="b1" /> },
   'job-card': { label: 'Job card', render: () => <JobCardDetail api={api} access={a} jobCardId="jc1" onBack={() => undefined} /> },
+  // KAN-127: a field service card on its Details tab, before and after the pick-up.
+  'job-card-field': { label: 'Field service job card', render: () => <JobCardDetail api={api} access={a} jobCardId="jc3" onBack={() => undefined} /> },
+  'job-card-picked-up': { label: 'Picked-up field job card', render: () => <JobCardDetail api={api} access={a} jobCardId="jc6" onBack={() => undefined} /> },
   'service-andon': { label: 'Andon board', render: () => <AndonBoard api={api} access={a} /> },
   'service-priority': { label: 'Priority', render: () => <PriorityBoard api={api} access={a} /> },
   'service-technician-day': { label: 'Technician day', render: () => <TechnicianDay api={api} access={a} /> },

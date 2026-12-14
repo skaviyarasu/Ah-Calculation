@@ -13,12 +13,13 @@ BEGIN
   WHERE i.problem_type_id IS NULL AND i.service_type_id = NEW.service_type_id AND i.active
     AND (i.unit_kind IS NULL OR i.unit_kind = (SELECT u.kind FROM vs_units u WHERE u.id = NEW.unit_id))
     AND (i.visit_kinds IS NULL OR NEW.visit_kind = ANY (i.visit_kinds));
-  -- KAN-126: a general service gets its package (the service type's package problem type) as its first problem.
-  IF NEW.visit_kind = 'general' THEN
+  -- KAN-126: a general service gets its package as its first problem. KAN-127: a field service gets the field visit charge.
+  IF NEW.visit_kind IN ('general', 'field') THEN
     INSERT INTO vs_job_card_problems (job_card_id, description, source, problem_type_id, sort_order)
     SELECT NEW.id, t.name, 'customer', t.id, 0
       FROM vs_problem_types t
-     WHERE t.service_type_id = NEW.service_type_id AND t.is_package AND t.active;
+     WHERE t.service_type_id = NEW.service_type_id AND t.active
+       AND ((NEW.visit_kind = 'general' AND t.is_package) OR (NEW.visit_kind = 'field' AND t.is_field_fee));
   END IF;
   RETURN NEW;
 END;
