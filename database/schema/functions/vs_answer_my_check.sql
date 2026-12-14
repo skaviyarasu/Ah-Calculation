@@ -24,8 +24,16 @@ BEGIN
                   AND l.ended_at IS NULL AND l.stage_id = vs_inspection_stage_of(card.id)) THEN
     RAISE EXCEPTION 'Start the inspection first';
   END IF;
-  IF p_result IS NOT NULL AND p_result NOT IN ('ok', 'not_ok', 'na') THEN RAISE EXCEPTION 'Choose OK, Not OK or Not applicable'; END IF;
-  IF p_result = 'not_ok' AND NULLIF(btrim(p_notes), '') IS NULL THEN RAISE EXCEPTION 'Type what is wrong'; END IF;
+  IF chk.action_label IS NULL THEN
+    IF p_result IS NOT NULL AND p_result NOT IN ('ok', 'not_ok', 'na') THEN RAISE EXCEPTION 'Choose OK, Not OK or Not applicable'; END IF;
+    IF p_result = 'not_ok' AND NULLIF(btrim(p_notes), '') IS NULL THEN RAISE EXCEPTION 'Type what is wrong'; END IF;
+  ELSE
+    -- KAN-125: a check with an action (e.g. charge the battery).
+    IF p_result IS NOT NULL AND p_result NOT IN ('ok', 'action_pending', 'action_done', 'not_ok', 'na') THEN
+      RAISE EXCEPTION 'Choose OK, Action started, Action done, Couldn''t do it or Not applicable';
+    END IF;
+    IF p_result = 'not_ok' AND NULLIF(btrim(p_notes), '') IS NULL THEN RAISE EXCEPTION 'Type why the action could not be done'; END IF;
+  END IF;
   UPDATE vs_job_card_checks SET result = p_result, notes = NULLIF(btrim(p_notes), '') WHERE id = p_check;
 END;
 $$;

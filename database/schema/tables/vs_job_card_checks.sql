@@ -18,6 +18,7 @@ CREATE TABLE "vs_job_card_checks" (
   "checked_at" timestamptz NULL,
   "created_at" timestamptz NOT NULL DEFAULT timezone('utc'::text, now()),
   "technician_id" uuid NULL,
+  "action_label" text NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_job_card_checks_checked_by_fkey" FOREIGN KEY ("checked_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_job_card_checks_checklist_item_id_fkey" FOREIGN KEY ("checklist_item_id") REFERENCES "vs_checklist_items" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
@@ -25,11 +26,14 @@ CREATE TABLE "vs_job_card_checks" (
   CONSTRAINT "vs_job_card_checks_problem_id_fkey" FOREIGN KEY ("problem_id") REFERENCES "vs_job_card_problems" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
   CONSTRAINT "vs_job_card_checks_raised_problem_id_fkey" FOREIGN KEY ("raised_problem_id") REFERENCES "vs_job_card_problems" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "vs_job_card_checks_technician_id_fkey" FOREIGN KEY ("technician_id") REFERENCES "vs_technicians" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
-  CONSTRAINT "vs_job_card_checks_result_check" CHECK (result = ANY (ARRAY['ok'::text, 'not_ok'::text, 'na'::text]))
+  CONSTRAINT "vs_job_card_checks_action_result_check" CHECK ((result IS NULL) OR (result <> ALL (ARRAY['action_pending'::text, 'action_done'::text])) OR (action_label IS NOT NULL)),
+  CONSTRAINT "vs_job_card_checks_result_check" CHECK (result = ANY (ARRAY['ok'::text, 'not_ok'::text, 'na'::text, 'action_pending'::text, 'action_done'::text]))
 );
 -- create index "vs_job_card_checks_card_idx" to table: "vs_job_card_checks"
 CREATE INDEX "vs_job_card_checks_card_idx" ON "vs_job_card_checks" ("job_card_id");
 -- set comment to table: "vs_job_card_checks"
 COMMENT ON TABLE "vs_job_card_checks" IS 'Inspection checks of a job card: per problem (problem_id) or general (NULL). A Not OK general check can raise a new problem.';
+-- set comment to column: "action_label" on table: "vs_job_card_checks"
+COMMENT ON COLUMN "vs_job_card_checks"."action_label" IS 'Copied from the checklist item: what to do when the check is not right; allows the results action_pending and action_done (KAN-125).';
 -- enable row-level security for "vs_job_card_checks" table
 ALTER TABLE "vs_job_card_checks" ENABLE ROW LEVEL SECURITY;

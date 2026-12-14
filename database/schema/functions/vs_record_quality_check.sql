@@ -1,4 +1,5 @@
 -- atlas:import vehicle_service_can.sql
+-- atlas:import ../tables/vs_job_card_checks.sql
 -- atlas:import ../tables/vs_job_card_problems.sql
 -- atlas:import ../tables/vs_job_card_quality_check_items.sql
 -- atlas:import ../tables/vs_job_card_quality_checks.sql
@@ -32,6 +33,9 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM vs_technicians WHERE id = p_checker AND active) THEN
     RAISE EXCEPTION 'Pick the checker from the active technicians';
   END IF;
+  -- KAN-125: a check action still running (e.g. the battery is charging) holds the quality check.
+  SELECT count(*) INTO n FROM vs_job_card_checks c WHERE c.job_card_id = card.id AND c.result = 'action_pending';
+  IF n > 0 THEN RAISE EXCEPTION 'Finish the check actions first: % still in progress', n; END IF;
   SELECT count(*) INTO n FROM vs_job_card_problems WHERE job_card_id = card.id AND approval = 'approved' AND status = 'open';
   IF n > 0 THEN RAISE EXCEPTION 'Finish the work first: % approved problem(s) still open', n; END IF;
   IF jsonb_typeof(p_items) <> 'array' THEN RAISE EXCEPTION 'Give a result for every approved problem'; END IF;

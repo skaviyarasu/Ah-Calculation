@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canMovePhaseBack, canRaiseProblem, checkProgress, checksFor, nextPhase, phaseBlocker, phasesOf, previousPhase } from '../../src/lib/vehicleService/index.ts';
+import { canMovePhaseBack, canRaiseProblem, checkProgress, checksFor, hasAction, nextPhase, notePrompt, pendingActionBlocker, pendingActions, resultLabel, resultsFor, phaseBlocker, phasesOf, previousPhase } from '../../src/lib/vehicleService/index.ts';
 import type { JobCard, JobCardCheck, JobCardPhase, Problem, VehicleServiceAccess } from '../../src/lib/vehicleService/index.ts';
 
 const check = (id: string, problem: string | null, result: JobCardCheck['result'], sort = 0, raised: string | null = null): JobCardCheck => ({
@@ -106,5 +106,32 @@ describe('phases', () => {
       expect(phaseBlocker({ card: card('scheduled'), problems: [], checks: [] }, advisor, noInspection)).toBeNull();
       expect(phaseBlocker({ card: card('in_service'), problems: [problem], checks: [] }, advisor, es)).toMatch(/last phase/);
     });
+  });
+});
+
+describe('checks with an action (KAN-125)', () => {
+  const plain = check('a', null, null);
+  const charge = { ...check('b', null, 'action_pending'), action_label: 'Charge the battery' };
+  it('offers the action answers only on a check with an action', () => {
+    expect(hasAction(plain)).toBe(false);
+    expect(hasAction({ action_label: '  ' })).toBe(false);
+    expect(resultsFor(plain)).toEqual(['ok', 'not_ok', 'na']);
+    expect(resultsFor(charge)).toEqual(['ok', 'action_pending', 'action_done', 'not_ok', 'na']);
+  });
+  it("reads Not OK as Couldn't do it on an action", () => {
+    expect(resultLabel(plain, 'not_ok')).toBe('Not OK');
+    expect(resultLabel(charge, 'not_ok')).toBe("Couldn't do it");
+    expect(resultLabel(charge, 'action_pending')).toBe('Action started');
+    expect(notePrompt(charge, 'not_ok')).toMatch(/could not be done/);
+    expect(notePrompt(plain, 'not_ok')).toMatch(/what is wrong/);
+  });
+  it('counts running actions as answered but holding', () => {
+    expect(checkProgress([plain, charge]).answered).toBe(1);
+    expect(pendingActions([plain, charge])).toBe(1);
+    expect(pendingActionBlocker([plain, charge])).toMatch(/Charge the battery still in progress/);
+    expect(pendingActionBlocker([plain])).toBeNull();
+  });
+  it('can raise a Not OK action check as a problem', () => {
+    expect(canRaiseProblem({ ...charge, result: 'not_ok' })).toBe(true);
   });
 });

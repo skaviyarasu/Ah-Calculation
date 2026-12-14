@@ -7,7 +7,8 @@
  *   logged after it. Mirrors vs_complete_job_card.
  * - First-time-right: the job card's first check passed (per problem for technician/type views).
  */
-import type { Handover, Problem, QualityCheck, StageLog, Technician, TestResult } from './types.ts';
+import { pendingActionBlocker } from './inspection.ts';
+import type { Handover, JobCardCheck, Problem, QualityCheck, StageLog, Technician, TestResult } from './types.ts';
 
 export const TEST_RESULT_LABEL: Record<TestResult, string> = {
   passed: 'Test passed',
@@ -41,12 +42,21 @@ export function eligibleCheckers(technicians: Technician[], problems: Problem[],
   return technicians.filter((t) => t.active && !busy.has(t.id));
 }
 
-type Bundle = { card: { status: string; phase: string }; problems: Problem[]; stageLogs: StageLog[]; qualityChecks: QualityCheck[] };
+type Bundle = {
+  card: { status: string; phase: string };
+  problems: Problem[];
+  stageLogs: StageLog[];
+  qualityChecks: QualityCheck[];
+  /** KAN-125: a running check action (e.g. charging) holds the quality check and Completed. */
+  checks?: Pick<JobCardCheck, 'result' | 'action_label'>[];
+};
 
 /** Why a quality check cannot be recorded now (null = it can). */
 export function qualityCheckBlocker(b: Bundle): string | null {
   if (b.card.status !== 'open' || b.card.phase !== 'in_service') return 'The quality check is done while the job card is in service.';
   if (b.stageLogs.some((l) => !l.ended_at)) return 'Stop the running stage first.';
+  const actions = pendingActionBlocker(b.checks);
+  if (actions) return actions;
   const open = approved(b.problems).filter((p) => p.status === 'open').length;
   if (open > 0) return `Finish the work first: ${open} approved problem${open === 1 ? '' : 's'} still open (mark fixed or not fixed).`;
   if (approved(b.problems).length === 0) return 'No approved problem to check.';
@@ -58,6 +68,8 @@ export const latestCheck = (checks: QualityCheck[]): QualityCheck | null =>
 
 /** Why the job card cannot be completed yet for quality reasons (null = OK). */
 export function completeQualityBlocker(b: Bundle): string | null {
+  const actions = pendingActionBlocker(b.checks);
+  if (actions) return actions;
   const last = latestCheck(b.qualityChecks);
   if (!last) return 'Record a passed quality check first (Quality check tab).';
   if (!last.passed) return 'The last quality check failed; fix the problems and check again.';

@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import type { AddMySpareResult, BoardItem, ComponentSpare, DeviationReason, MyJob, NextAction, ServiceStage, ServiceType, ShopCalendar, Spare, Technician, VehicleServiceAccess, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
+import type { AddMySpareResult, BoardItem, ComponentSpare, DeviationReason, MyJob, MyPendingAction, NextAction, ServiceStage, ServiceType, ShopCalendar, Spare, Technician, VehicleServiceAccess, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
 import { calendarFor, formatMinutes, inspectionStage, myInspections, myJobs, nextAction, plannedStartOf, priceListFor, remainingMinutes, technicianStages, unitLabel } from '../../lib/vehicleService/index.ts';
 import { MySpares } from './MySpares.tsx';
-import { InspectionTile } from './MyInspection.tsx';
+import { InspectionTile, PendingActionsTile } from './MyInspection.tsx';
 import mascot from '../../assets/genie/mascot.png';
 import mascotMask from '../../assets/genie/mascot-bust-mask.svg';
 import { ErrorBox, KindNotice, KindNoticeButton, errorText } from './ui.tsx';
@@ -38,6 +38,8 @@ export default function MyWork({ api, access }: MyWorkProps) {
   const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
   const [priceList, setPriceList] = useState<ComponentSpare[]>([]);
   const [spares, setSpares] = useState<Spare[]>([]);
+  // KAN-125: check actions I started and have not finished (e.g. a battery on charge).
+  const [pendingActions, setPendingActions] = useState<MyPendingAction[]>([]);
 
   useEffect(() => {
     Promise.all([api.myTechnicianId(), api.listTechnicians(false), api.listStages(false), api.listShopCalendars(), api.listDeviationReasons(false)])
@@ -59,12 +61,13 @@ export default function MyWork({ api, access }: MyWorkProps) {
       setItems(board);
       // KAN-123: spares on my job cards, for the spares fitted and the customer's limit.
       setSpares(board.length ? await api.listMySpares(board.map((b) => b.card.id)) : []);
+      setPendingActions(me ? await api.listMyPendingActions(me.id) : []);
       setNow(Date.now());
       setError(null);
     } catch (e) {
       setError(errorText(e));
     }
-  }, [api]);
+  }, [api, me]);
 
   // KAN-123: which service types let technicians fit spares, and their price list.
   useEffect(() => {
@@ -92,6 +95,8 @@ export default function MyWork({ api, access }: MyWorkProps) {
 
   const jobs = useMemo(() => (me ? myJobs(items, me.id, calendars, now) : []), [items, me, calendars, now]);
   const inspections = useMemo(() => (me ? myInspections(items, me.id, calendars, stages, now) : []), [items, me, calendars, stages, now]);
+  /** Actions on a card whose inspection is still mine to do are answered in the inspection tile. */
+  const actionsAfterInspection = useMemo(() => pendingActions.filter((a) => !inspections.some((i) => i.card.id === a.card.id)), [pendingActions, inspections]);
   const runningJob = jobs.find((j) => j.running) ?? null;
   const runningInspection = inspections.find((i) => i.running) ?? null;
   /** Jobs and inspections in one order (KAN-110): running first, then by planned start. */
@@ -172,6 +177,8 @@ export default function MyWork({ api, access }: MyWorkProps) {
         </div>
       )}
       <ErrorBox message={error} />
+
+      <PendingActionsTile actions={access.canRecordOwnWork ? actionsAfterInspection : []} busy={busy} act={act} api={api} />
 
       {work.length === 0 ? (
         <DoneMoment name={me.name} doneToday={doneToday} />

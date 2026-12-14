@@ -27,7 +27,7 @@ export const canReopen = (status: JobCardStatus, access: VehicleServiceAccess): 
   status !== 'open' && access.isAdmin;
 
 /** Why the job card cannot be marked completed yet (null = it can). */
-export function completeBlocker(bundle: Pick<JobCardBundle, 'card' | 'problems' | 'stageLogs' | 'qualityChecks'>, access: VehicleServiceAccess): string | null {
+export function completeBlocker(bundle: Pick<JobCardBundle, 'card' | 'problems' | 'stageLogs' | 'qualityChecks'> & Partial<Pick<JobCardBundle, 'checks'>>, access: VehicleServiceAccess): string | null {
   if (!access.canManageJobCards) return 'Only a service advisor can complete a job card.';
   if (bundle.card.status !== 'open') return `The job card is already ${STATUS_LABEL[bundle.card.status].toLowerCase()}.`;
   if (bundle.problems.length === 0) return 'Add at least one problem first.';

@@ -1,4 +1,5 @@
 -- atlas:import vehicle_service_can.sql
+-- atlas:import ../tables/vs_job_card_checks.sql
 -- atlas:import ../tables/vs_job_card_problems.sql
 -- atlas:import ../tables/vs_job_card_quality_check_items.sql
 -- atlas:import ../tables/vs_job_card_quality_checks.sql
@@ -24,6 +25,9 @@ BEGIN
   IF EXISTS (SELECT 1 FROM vs_job_card_stage_logs WHERE job_card_id = p_job_card AND ended_at IS NULL) THEN
     RAISE EXCEPTION 'Stop the running stage before completing the job card';
   END IF;
+  -- KAN-125: a check action still running (e.g. the battery is charging) holds completion.
+  SELECT count(*) INTO n FROM vs_job_card_checks c WHERE c.job_card_id = p_job_card AND c.result = 'action_pending';
+  IF n > 0 THEN RAISE EXCEPTION 'Finish the check actions first: % still in progress', n; END IF;
   -- KAN-101: a passed final quality check, covering every approved problem, with no work after it.
   SELECT * INTO qc FROM vs_job_card_quality_checks WHERE job_card_id = p_job_card ORDER BY checked_at DESC, id DESC LIMIT 1;
   IF qc.id IS NULL THEN RAISE EXCEPTION 'Record a passed quality check first'; END IF;
