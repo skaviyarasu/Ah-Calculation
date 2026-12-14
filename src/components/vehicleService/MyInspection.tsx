@@ -1,10 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { CheckResult, JobCardCheck, MyInspection, ServiceStage, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
-import { CHECK_RESULT_LABEL, formatMinutes, unitLabel } from '../../lib/vehicleService/index.ts';
+import type { CheckResult, JobCardCheck, MyInspection, MyPendingAction, ServiceStage, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
+import { formatMinutes, hasAction, notePrompt, resultLabel, resultsFor, unitLabel } from '../../lib/vehicleService/index.ts';
 import { ErrorBox, KindNotice, errorText, field } from './ui.tsx';
 
 const time = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
-const RESULTS: CheckResult[] = ['ok', 'not_ok', 'na'];
 
 /**
  * An inspection on My work (KAN-110): one next action (start, answer the checks, finish), the
@@ -140,8 +139,9 @@ function CheckRow({ check, disabled, onAnswer }: { check: JobCardCheck; disabled
   return (
     <li className="flex flex-col gap-2 rounded-genie-md border border-genie-border p-3">
       <p className="text-base font-medium leading-[1.4] text-genie-text">{check.label}</p>
-      <div className="grid grid-cols-3 gap-2" role="group" aria-label={`Choose the result: ${check.label}`}>
-        {RESULTS.map((r) => (
+      {hasAction(check) && <p className="text-sm text-genie-text-secondary">If not right: {check.action_label}</p>}
+      <div className={`grid ${hasAction(check) ? 'grid-cols-2' : 'grid-cols-3'} gap-2`} role="group" aria-label={`Choose the result: ${check.label}`}>
+        {resultsFor(check).map((r) => (
           <button
             key={r}
             type="button"
@@ -158,13 +158,13 @@ function CheckRow({ check, disabled, onAnswer }: { check: JobCardCheck; disabled
             }}
           >
             {selected === r && <span aria-hidden>✓</span>}
-            {CHECK_RESULT_LABEL[r]}
+            {resultLabel(check, r)}
           </button>
         ))}
       </div>
       {showNote && (
         <label className="flex flex-col gap-1">
-          <span className="text-sm text-genie-text-secondary">Type what is wrong</span>
+          <span className="text-sm text-genie-text-secondary">{notePrompt(check, 'not_ok')}</span>
           <input className={field} value={note} maxLength={500} disabled={disabled} onChange={(e) => setNote(e.target.value)} />
         </label>
       )}
@@ -177,8 +177,83 @@ function CheckRow({ check, disabled, onAnswer }: { check: JobCardCheck; disabled
             if (await onAnswer(check, 'not_ok', note.trim())) setPendingNotOk(false);
           }}
         >
-          Save Not OK
+          Save {resultLabel(check, 'not_ok')}
         </button>
+      )}
+    </li>
+  );
+}
+
+/**
+ * Check actions this technician started and has not finished (KAN-125), e.g. a battery on charge.
+ * They hold the job card's quality check, so they stay on My work until done, also after the inspection.
+ */
+export function PendingActionsTile({
+  actions,
+  busy,
+  act,
+  api,
+}: {
+  actions: MyPendingAction[];
+  busy: boolean;
+  act: (action: () => Promise<unknown>, done?: string) => Promise<boolean>;
+  api: VehicleServiceApi;
+}) {
+  if (actions.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-3 rounded-[16px] border border-genie-warning-border bg-genie-surface p-4" aria-label="Actions in progress">
+      <p className="text-lg font-semibold text-genie-text">Actions in progress</p>
+      <p className="text-sm text-genie-text-secondary">The quality check waits until these are done.</p>
+      <ul className="flex flex-col gap-3">
+        {actions.map((a) => (
+          <PendingActionRow key={a.check.id} action={a} busy={busy} act={act} api={api} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function PendingActionRow({ action, busy, act, api }: { action: MyPendingAction; busy: boolean; act: (action: () => Promise<unknown>, done?: string) => Promise<boolean>; api: VehicleServiceApi }) {
+  const { check, card } = action;
+  const [notDone, setNotDone] = useState(false);
+  const [note, setNote] = useState('');
+  return (
+    <li className="flex flex-col gap-2 rounded-genie-md border border-genie-border p-3">
+      <p className="text-xs font-semibold text-genie-text-secondary">
+        {card.job_card_no}
+        {check.checked_at && ` · started ${time(check.checked_at)}`}
+      </p>
+      <p className="text-base font-medium leading-[1.4] text-genie-text">{check.action_label}</p>
+      <p className="text-sm text-genie-text-secondary">{check.label}</p>
+      {!notDone ? (
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" className="genie-btn-tap-primary" disabled={busy} onClick={() => act(() => api.finishMyAction(check.id, true, null), `Action done · ${card.job_card_no}`)}>
+            Done
+          </button>
+          <button type="button" className="genie-btn-tap-secondary" disabled={busy} onClick={() => setNotDone(true)}>
+            Couldn&apos;t do it
+          </button>
+        </div>
+      ) : (
+        <>
+          <label className="flex flex-col gap-1">
+            <span className="text-sm text-genie-text-secondary">Type why it could not be done</span>
+            <input className={field} value={note} maxLength={500} disabled={busy} onChange={(e) => setNote(e.target.value)} />
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              className="genie-btn-tap-secondary"
+              disabled={busy || !note.trim()}
+              onClick={() => act(() => api.finishMyAction(check.id, false, note.trim()), `Saved · ${card.job_card_no} · your advisor sees it as Not OK`)}
+            >
+              Save
+            </button>
+            <button type="button" className="genie-btn-tap-secondary" disabled={busy} onClick={() => setNotDone(false)}>
+              Back
+            </button>
+          </div>
+        </>
       )}
     </li>
   );

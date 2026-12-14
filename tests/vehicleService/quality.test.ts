@@ -75,3 +75,18 @@ describe('first time right', () => {
     ]);
   });
 });
+
+describe('check actions (KAN-125)', () => {
+  const problems = [problem('p1')];
+  const full = check('2026-12-10T09:00:00Z', true, [['p1', true]]);
+  const charging = { result: 'action_pending' as const, action_label: 'Charge the battery' };
+  const done = { result: 'action_done' as const, action_label: 'Charge the battery' };
+  it('a running action holds the quality check and completing', () => {
+    expect(qualityCheckBlocker({ card, problems, stageLogs: [], qualityChecks: [], checks: [charging] })).toMatch(/Charge the battery still in progress/);
+    expect(completeQualityBlocker({ card, problems, stageLogs: [], qualityChecks: [full], checks: [charging] })).toMatch(/check action first/);
+  });
+  it('a finished action does not', () => {
+    expect(qualityCheckBlocker({ card, problems, stageLogs: [], qualityChecks: [], checks: [done] })).toBeNull();
+    expect(completeQualityBlocker({ card, problems, stageLogs: [], qualityChecks: [full], checks: [done] })).toBeNull();
+  });
+});

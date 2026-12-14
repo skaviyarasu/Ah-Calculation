@@ -492,3 +492,4 @@
 -- atlas:import policies/component_spares_managed.sql
 -- atlas:import policies/component_spares_readable.sql
 -- atlas:import policies/spares_of_own_job_cards_readable.sql
+-- atlas:import functions/vs_finish_my_action.sql

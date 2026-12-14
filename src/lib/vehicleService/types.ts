@@ -8,7 +8,8 @@ export type ProblemStatus = 'open' | 'fixed' | 'not_fixed';
 /** Where an open job card is in the service process (set only through setPhase). */
 export type JobCardPhase = 'inspection' | 'quotation' | 'planning' | 'scheduled' | 'in_service';
 export type ProblemSource = 'customer' | 'inspection';
-export type CheckResult = 'ok' | 'not_ok' | 'na';
+/** action_pending / action_done only on a check with an action (KAN-125). */
+export type CheckResult = 'ok' | 'not_ok' | 'na' | 'action_pending' | 'action_done';
 
 export type RegistrationType = 'registered' | 'unregistered';
 export type UnitKind = 'battery_pack' | 'controller' | 'charger' | 'motor' | 'other';
@@ -168,6 +169,8 @@ export interface ChecklistItem {
   /** General checklist only: the kind of unit the check is for; null = every kind (KAN-122). */
   unit_kind: UnitKind | null;
   label: string;
+  /** General checklist only: what to do when the check is not right (e.g. Charge the battery); null = a plain check (KAN-125). */
+  action_label?: string | null;
   sort_order: number;
   active: boolean;
 }
@@ -187,6 +190,14 @@ export interface JobCardCheck {
   checked_at: string | null;
   /** Technician who answered it from My work (KAN-110); null when answered by an advisor. */
   technician_id?: string | null;
+  /** Copied from the checklist item: what to do when the check is not right (KAN-125). */
+  action_label?: string | null;
+}
+
+/** A check action a technician started and has not finished yet (e.g. charging), for My work (KAN-125). */
+export interface MyPendingAction {
+  check: JobCardCheck;
+  card: Pick<JobCard, 'id' | 'job_card_no'>;
 }
 
 export interface ServiceStage {
@@ -868,6 +879,10 @@ export interface VehicleServiceApi {
   assignInspection(jobCardId: string, technicianId: string | null, startIso: string | null, endIso: string | null): Promise<void>;
   startMyInspection(jobCardId: string): Promise<void>;
   answerMyCheck(checkId: string, result: CheckResult | null, notes: string | null): Promise<void>;
+  /** KAN-125: finish a started check action: done, or not done with a reason (becomes Not OK). */
+  finishMyAction(checkId: string, done: boolean, notes: string | null): Promise<void>;
+  /** KAN-125: check actions the signed-in technician started and has not finished, on open job cards. */
+  listMyPendingActions(technicianId: string): Promise<MyPendingAction[]>;
   finishMyInspection(jobCardId: string): Promise<void>;
   /** The inspection checks of one job card. */
   listChecks(jobCardId: string): Promise<JobCardCheck[]>;

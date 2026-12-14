@@ -32,7 +32,6 @@ import type { ComebackSource } from '../../lib/vehicleService/index.ts';
 import { HandoverFields, HandoverSummary, QualityCheckTab, emptyHandover, handoverError } from './QualityPanels.tsx';
 import type { Vendor, WaitingReason } from '../../lib/vehicleService/index.ts';
 import {
-  CHECK_RESULT_LABEL,
   PHASE_HINT,
   PHASE_LABEL,
   canMovePhaseBack,
@@ -41,6 +40,10 @@ import {
   inspectionTabLabel,
   leaveInspectionWarning,
   checksFor,
+  hasAction,
+  notePrompt,
+  resultLabel,
+  resultsFor,
   inspectionStage,
   nextPhase,
   phaseBlocker,
@@ -1859,7 +1862,7 @@ function InspectionTab({
 
       <section className="genie-card">
         <h3 className="genie-card-title">General checklist</h3>
-        <p className="text-xs text-genie-text-secondary">Checks every job card of this service type gets, to find problems the customer did not mention. Raise a Not OK check as a problem to quote and fix it.</p>
+        <p className="text-xs text-genie-text-secondary">Checks every job card of this service type gets, to find problems the customer did not mention. Raise a Not OK check as a problem to quote and fix it. A check with an action (→) is put right on the spot, at no charge; a started action (e.g. charging) holds the quality check until it is done.</p>
         {general.length === 0 ? (
           <div className="flex flex-wrap items-center gap-3 text-sm text-genie-text-secondary">
             No general checks on this job card.
@@ -1897,6 +1900,8 @@ const RESULT_CLASS: Record<CheckResult, string> = {
   ok: 'border-genie-success-border bg-genie-success-bg text-genie-success-fg',
   not_ok: 'border-[rgba(211,47,47,0.4)] bg-[#fdecec] text-genie-danger-fg',
   na: 'border-genie-border bg-genie-muted text-genie-text',
+  action_pending: 'border-genie-warning-border bg-genie-warning-bg text-genie-warning-fg',
+  action_done: 'border-genie-success-border bg-genie-success-bg text-genie-success-fg',
 };
 
 function CheckList({
@@ -1929,10 +1934,11 @@ function CheckRow({ check, editable, busy, run, api, extra, by }: Omit<TabProps,
     <li className="flex flex-col gap-2 border-t border-genie-border py-3 lg:grid lg:grid-cols-[minmax(160px,1fr)_220px_minmax(200px,2fr)_minmax(0,200px)] lg:items-center lg:gap-4 lg:py-2">
       <span className="text-genie-text">
         {check.label}
+        {hasAction(check) && <span className="block text-xs text-genie-text-secondary">→ {check.action_label}</span>}
         {by && check.result && <span className="block text-xs text-genie-text-secondary">Checked by {by}</span>}
       </span>
       <div className="flex flex-wrap gap-2" role="group" aria-label={`Result: ${check.label}`}>
-        {(Object.keys(CHECK_RESULT_LABEL) as CheckResult[]).map((r) => (
+        {resultsFor(check).map((r) => (
           <button
             key={r}
             type="button"
@@ -1941,12 +1947,12 @@ function CheckRow({ check, editable, busy, run, api, extra, by }: Omit<TabProps,
             onClick={() => run(() => api.answerCheck(check.id, { result: check.result === r ? null : r }))}
             className={`genie-pill justify-center ${check.result === r ? RESULT_CLASS[r] : 'border-genie-border text-genie-text-secondary'} disabled:cursor-default`}
           >
-            {CHECK_RESULT_LABEL[r]}
+            {resultLabel(check, r)}
           </button>
         ))}
       </div>
       <label className="flex flex-col gap-1">
-        <span className="text-xs text-genie-text-secondary">{check.result === 'not_ok' ? 'Type what is wrong' : 'Type a note (if any)'}</span>
+        <span className="text-xs text-genie-text-secondary">{notePrompt(check, check.result)}</span>
         <input
           className={field}
           value={notes}

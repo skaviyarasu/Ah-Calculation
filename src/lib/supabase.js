@@ -2760,14 +2760,14 @@ export const vehicleService = {
   async addGeneralChecklist(jobCardId, serviceTypeId) {
     const { data: items, error } = await supabase
       .from('vs_checklist_items')
-      .select('id, label, sort_order')
+      .select('id, label, sort_order, action_label')
       .is('problem_type_id', null)
       .eq('service_type_id', serviceTypeId)
       .eq('active', true)
     if (error) throw error
     if (!items?.length) return
     vsCheck(await supabase.from('vs_job_card_checks').insert(
-      items.map((i) => ({ job_card_id: jobCardId, checklist_item_id: i.id, label: i.label, sort_order: i.sort_order }))
+      items.map((i) => ({ job_card_id: jobCardId, checklist_item_id: i.id, label: i.label, sort_order: i.sort_order, action_label: i.action_label }))
     ))
   },
 
@@ -3337,6 +3337,23 @@ export const vehicleService = {
 
   async answerMyCheck(checkId, result, notes) {
     vsCheck(await supabase.rpc('vs_answer_my_check', { p_check: checkId, p_result: result, p_notes: notes }))
+  },
+
+  // KAN-125: finish a started check action (e.g. charging), also after the inspection.
+  async finishMyAction(checkId, done, notes) {
+    vsCheck(await supabase.rpc('vs_finish_my_action', { p_check: checkId, p_done: done, p_notes: notes }))
+  },
+
+  async listMyPendingActions(technicianId) {
+    const r = await supabase
+      .from('vs_job_card_checks')
+      .select('*, card:vs_job_cards!inner(id, job_card_no, status)')
+      .eq('result', 'action_pending')
+      .eq('technician_id', technicianId)
+      .eq('card.status', 'open')
+      .order('checked_at')
+    vsCheck(r)
+    return (r.data || []).map(({ card, ...check }) => ({ check, card: { id: card.id, job_card_no: card.job_card_no } }))
   },
 
   async finishMyInspection(jobCardId) {

@@ -556,6 +556,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
         <p className="text-xs text-genie-text-secondary">
           Every new {serviceType?.name.toLowerCase() ?? ''} job card gets these checks, to find problems the customer did not mention
           {byComponent ? ' (only the checks for its unit’s component, and those for all components)' : ''}. Changes apply to job cards created afterwards.
+          Give a check an action when the technician puts it right on the spot, at no charge (e.g. “Battery charge level” → “Charge the battery”).
         </p>
         {typeId && (
           <ChecklistEditor
@@ -1153,6 +1154,31 @@ function TimelineTargets({
   );
 }
 
+/**
+ * KAN-125: the action of a general check, saved when the field is left; empty = a plain check
+ * (answered OK / Not OK / N/A). With an action it is answered OK / Action started / Action done / Couldn't do it / N/A.
+ */
+function ActionInput({ item, disabled, onSave }: { item: ChecklistItem; disabled: boolean; onSave: (value: string | null) => void }) {
+  const [value, setValue] = useState(item.action_label ?? '');
+  useEffect(() => setValue(item.action_label ?? ''), [item.action_label]);
+  const save = () => {
+    const next = value.trim() || null;
+    if (next !== (item.action_label ?? null)) onSave(next);
+  };
+  return (
+    <input
+      className={`${field} w-full min-w-[180px]`}
+      aria-label={`Action if not right: ${item.label}`}
+      placeholder="No action (plain check)"
+      value={value}
+      disabled={disabled}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={save}
+      onKeyDown={(e) => e.key === 'Enter' && save()}
+    />
+  );
+}
+
 /** Items of one checklist (a problem type's, or the general one): add, rename, reorder, deactivate. */
 function ChecklistEditor({
   items,
@@ -1177,6 +1203,9 @@ function ChecklistEditor({
   run: (action: () => Promise<unknown>) => Promise<boolean>;
 }) {
   const [label, setLabel] = useState('');
+  // KAN-125: a general check can carry an action (e.g. Charge the battery).
+  const [action, setAction] = useState('');
+  const general = problemTypeId === null;
   const ordered = [...items].sort((a, b) => a.sort_order - b.sort_order || a.label.localeCompare(b.label));
   const move = (index: number, delta: number) =>
     run(async () => {
@@ -1187,7 +1216,11 @@ function ChecklistEditor({
     });
   const add = async () => {
     const next = ordered.reduce((m, it) => Math.max(m, it.sort_order), 0) + 10;
-    if (await run(() => api.saveChecklistItem({ label: label.trim(), problem_type_id: problemTypeId, service_type_id: serviceTypeId, unit_kind: problemTypeId ? null : newKind, sort_order: next }))) setLabel('');
+    const item = { label: label.trim(), problem_type_id: problemTypeId, service_type_id: serviceTypeId, unit_kind: problemTypeId ? null : newKind, sort_order: next };
+    if (await run(() => api.saveChecklistItem(general ? { ...item, action_label: action.trim() || null } : item))) {
+      setLabel('');
+      setAction('');
+    }
   };
 
   return (
@@ -1202,6 +1235,11 @@ function ChecklistEditor({
                 <tr key={it.id} className="border-t border-genie-border">
                   <td className="w-10 py-1.5 pr-2 text-genie-text-secondary">{i + 1}.</td>
                   <td className={`py-1.5 pr-4 ${it.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{it.label}</td>
+                  {general && (
+                    <td className="py-1.5 pr-4">
+                      <ActionInput item={it} disabled={busy} onSave={(value) => run(() => api.saveChecklistItem({ id: it.id, label: it.label, action_label: value }))} />
+                    </td>
+                  )}
                   {byComponent && (
                     <td className="py-1.5 pr-4">
                       <select
@@ -1250,6 +1288,11 @@ function ChecklistEditor({
         <Field label="New check" className="min-w-[260px] flex-1">
           <input className={field} value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && label.trim() && add()} />
         </Field>
+        {general && (
+          <Field label="Action if not right (optional)" className="min-w-[220px] flex-1">
+            <input className={field} value={action} placeholder="e.g. Charge the battery" onChange={(e) => setAction(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && label.trim() && add()} />
+          </Field>
+        )}
         <button type="button" className="genie-btn-secondary" disabled={busy || !label.trim()} onClick={add}>
           {newKind && !problemTypeId ? `Add ${componentLabel(newKind).toLowerCase()} check` : 'Add check'}
         </button>
