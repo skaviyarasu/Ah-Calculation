@@ -2757,18 +2757,24 @@ export const vehicleService = {
     vsCheck(await supabase.from('vs_job_card_checks').update(changes).eq('id', id))
   },
 
-  async addGeneralChecklist(jobCardId, serviceTypeId) {
-    const { data: items, error } = await supabase
+  async addGeneralChecklist(jobCardId, serviceTypeId, visitKind = null) {
+    const { data: all, error } = await supabase
       .from('vs_checklist_items')
-      .select('id, label, sort_order, action_label')
+      .select('id, label, sort_order, action_label, visit_kinds')
       .is('problem_type_id', null)
       .eq('service_type_id', serviceTypeId)
       .eq('active', true)
     if (error) throw error
-    if (!items?.length) return
+    // KAN-126: only the checks for the card's visit kind (no visit kinds = every visit).
+    const items = (all || []).filter((i) => !i.visit_kinds?.length || (visitKind && i.visit_kinds.includes(visitKind)))
+    if (!items.length) return
     vsCheck(await supabase.from('vs_job_card_checks').insert(
       items.map((i) => ({ job_card_id: jobCardId, checklist_item_id: i.id, label: i.label, sort_order: i.sort_order, action_label: i.action_label }))
     ))
+  },
+
+  async setVisitKind(jobCardId, kind) {
+    vsCheck(await supabase.rpc('vs_set_visit_kind', { p_job_card: jobCardId, p_kind: kind }))
   },
 
   async raiseProblemFromCheck(checkId) {

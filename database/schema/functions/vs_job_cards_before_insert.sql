@@ -13,6 +13,13 @@ BEGIN
   IF NOT st.active THEN RAISE EXCEPTION '% is not in use', st.name; END IF;
   IF st.needs_vehicle AND NEW.vehicle_id IS NULL THEN RAISE EXCEPTION 'Pick or add the vehicle'; END IF;
   IF st.needs_serial AND NEW.unit_id IS NULL THEN RAISE EXCEPTION 'Pick or add the unit (sticker tag)'; END IF;
+  -- KAN-126: general service / problem attending only / field service.
+  IF st.uses_visit_kinds AND NEW.visit_kind IS NULL THEN
+    RAISE EXCEPTION 'Choose the visit kind: General service, Problem attending only or Field service';
+  END IF;
+  IF NOT st.uses_visit_kinds AND NEW.visit_kind IS NOT NULL THEN
+    RAISE EXCEPTION '% job cards have no visit kind', st.name;
+  END IF;
   -- Number per service type and year: VS-2026-0001, ES-2026-0001, ...
   yr := extract(year FROM timezone('utc', now()))::INTEGER;
   INSERT INTO vs_service_type_counters (service_type_id, year, last_no) VALUES (st.id, yr, 1)

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { JobCard, JobCardInput, JobCardStatus, ServiceType, Unit, VehicleServiceAccess, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
-import { DELIVERY_LABEL, defaultUnitKind, deliveryInfo, formatMinutes, vehicleNumber } from '../../lib/vehicleService/index.ts';
+import { DELIVERY_LABEL, VISIT_KINDS, VISIT_KIND_HINT, VISIT_KIND_LABEL, defaultUnitKind, deliveryInfo, formatMinutes, vehicleNumber, visitKindLabel, visitKindMissing } from '../../lib/vehicleService/index.ts';
 import JobCardDetail from './JobCardDetail.tsx';
 import type { UnitChoice, VehicleChoice } from './register.tsx';
 import { ScanDialog, UnitPage, UnitPicker, VehiclePicker, registerChoiceProblem, saveRegisterChoices } from './register.tsx';
@@ -153,7 +153,7 @@ export default function JobCards({ api, access, branchId, initialUnitTag }: JobC
 
   const create = async () => {
     if (!draft) return;
-    const problem = jobCardInputError(draft, draftType) ?? registerChoiceProblem(draftType, vehicleChoice, draftType?.needs_serial ? unitChoice : null);
+    const problem = jobCardInputError(draft, draftType) ?? visitKindMissing(draftType, draft.visit_kind) ?? registerChoiceProblem(draftType, vehicleChoice, draftType?.needs_serial ? unitChoice : null);
     if (problem) return setError(problem);
     setSaving(true);
     setError(null);
@@ -161,7 +161,13 @@ export default function JobCards({ api, access, branchId, initialUnitTag }: JobC
       const saved = await saveRegisterChoices(api, vehicleChoice, draftType?.needs_serial ? unitChoice : null);
       if (saved.vehicle) setVehicleChoice({ vehicle: saved.vehicle });
       if (saved.unit) setUnitChoice({ unit: saved.unit });
-      const card = await api.createJobCard({ ...draft, vehicle_id: saved.vehicle?.id ?? null, unit_id: saved.unit?.id ?? null, branch_id: branchId });
+      const card = await api.createJobCard({
+        ...draft,
+        visit_kind: draftType?.uses_visit_kinds ? (draft.visit_kind ?? null) : null,
+        vehicle_id: saved.vehicle?.id ?? null,
+        unit_id: saved.unit?.id ?? null,
+        branch_id: branchId,
+      });
       closeDraft();
       setSelected(card.id);
     } catch (e) {
@@ -259,6 +265,31 @@ export default function JobCards({ api, access, branchId, initialUnitTag }: JobC
                 })}
             </div>
           </div>
+          {draftType?.uses_visit_kinds && (
+            // KAN-126: General service / Problem attending only / Field service (Figma Choice 331:68).
+            <div className="flex flex-col gap-2">
+              <span id="new-card-visit-kind" className="genie-label">Visit kind *</span>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-labelledby="new-card-visit-kind">
+                {VISIT_KINDS.map((k) => {
+                  const on = draft.visit_kind === k;
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      className={`${on ? 'genie-choice-selected' : 'genie-choice'} w-full min-w-0`}
+                      onClick={() => setDraft({ ...draft, visit_kind: k })}
+                    >
+                      {on && <span aria-hidden="true">✓</span>}
+                      <span className="truncate">{VISIT_KIND_LABEL[k]}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {draft.visit_kind && <p className="text-xs text-genie-text-secondary">{VISIT_KIND_HINT[draft.visit_kind]}</p>}
+            </div>
+          )}
           {draftType && (
             <>
               {draftType.needs_serial && (
@@ -372,7 +403,10 @@ export default function JobCards({ api, access, branchId, initialUnitTag }: JobC
                 {shown.map((c) => (
                   <tr key={c.id} onClick={() => setSelected(c.id)} className="cursor-pointer border-t border-genie-border text-genie-text hover:bg-genie-muted">
                     <td className="whitespace-nowrap py-2 pr-4 font-medium">{c.job_card_no}</td>
-                    <td className="whitespace-nowrap py-2 pr-4">{typeOf(c.service_type_id)?.name ?? '—'}</td>
+                    <td className="whitespace-nowrap py-2 pr-4">
+                      {typeOf(c.service_type_id)?.name ?? '—'}
+                      {visitKindLabel(c) && <span className="block text-xs text-genie-text-secondary">{visitKindLabel(c)}</span>}
+                    </td>
                     <td className="py-2 pr-4">
                       {c.unit && (
                         <span className="block">

@@ -16,6 +16,7 @@ CREATE TABLE "vs_problem_types" (
   "no_spares_needed" boolean NOT NULL DEFAULT false,
   "unit_kind" text NULL,
   "labour_charge" numeric(12,2) NULL,
+  "is_package" boolean NOT NULL DEFAULT false,
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_problem_types_service_type_id_fkey" FOREIGN KEY ("service_type_id") REFERENCES "vs_service_types" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_problem_types_analysis_hours_check" CHECK ((analysis_hours IS NULL) OR (analysis_hours > (0)::numeric)),
@@ -26,6 +27,8 @@ CREATE TABLE "vs_problem_types" (
 );
 -- create index "vs_problem_types_name_idx" to table: "vs_problem_types"
 CREATE UNIQUE INDEX "vs_problem_types_name_idx" ON "vs_problem_types" ("service_type_id", (lower(name)));
+-- create index "vs_problem_types_package_idx" to table: "vs_problem_types"
+CREATE UNIQUE INDEX "vs_problem_types_package_idx" ON "vs_problem_types" ("service_type_id") WHERE is_package;
 -- set comment to table: "vs_problem_types"
 COMMENT ON TABLE "vs_problem_types" IS 'Problem catalog: kinds of problems with their checklist (vs_checklist_items) and standard hours.';
 -- set comment to column: "needs_analysis" on table: "vs_problem_types"
@@ -40,5 +43,7 @@ COMMENT ON COLUMN "vs_problem_types"."no_spares_needed" IS 'Default for new prob
 COMMENT ON COLUMN "vs_problem_types"."unit_kind" IS 'The kind of unit this problem type is for (charger, controller, ...); null = every kind (KAN-122).';
 -- set comment to column: "labour_charge" on table: "vs_problem_types"
 COMMENT ON COLUMN "vs_problem_types"."labour_charge" IS 'Fixed labour charge for the problem; null = estimated hours x the service type labour rate (KAN-122).';
+-- set comment to column: "is_package" on table: "vs_problem_types"
+COMMENT ON COLUMN "vs_problem_types"."is_package" IS 'The general service package of its service type (at most one): added to every general service job card; its labour charge is the package price (KAN-126).';
 -- enable row-level security for "vs_problem_types" table
 ALTER TABLE "vs_problem_types" ENABLE ROW LEVEL SECURITY;

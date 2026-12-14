@@ -12,12 +12,14 @@ CREATE TABLE "vs_checklist_items" (
   "service_type_id" uuid NULL,
   "unit_kind" text NULL,
   "action_label" text NULL,
+  "visit_kinds" text[] NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_checklist_items_problem_type_id_fkey" FOREIGN KEY ("problem_type_id") REFERENCES "vs_problem_types" ("id") ON UPDATE NO ACTION ON DELETE CASCADE,
   CONSTRAINT "vs_checklist_items_service_type_id_fkey" FOREIGN KEY ("service_type_id") REFERENCES "vs_service_types" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_checklist_items_action_label_check" CHECK ((action_label IS NULL) OR ((problem_type_id IS NULL) AND (btrim(action_label) <> ''::text))),
   CONSTRAINT "vs_checklist_items_owner_check" CHECK ((problem_type_id IS NULL) = (service_type_id IS NOT NULL)),
-  CONSTRAINT "vs_checklist_items_unit_kind_check" CHECK (((unit_kind IS NULL) OR (unit_kind = ANY (ARRAY['battery_pack'::text, 'controller'::text, 'charger'::text, 'motor'::text, 'other'::text]))) AND ((unit_kind IS NULL) OR (problem_type_id IS NULL)))
+  CONSTRAINT "vs_checklist_items_unit_kind_check" CHECK (((unit_kind IS NULL) OR (unit_kind = ANY (ARRAY['battery_pack'::text, 'controller'::text, 'charger'::text, 'motor'::text, 'other'::text]))) AND ((unit_kind IS NULL) OR (problem_type_id IS NULL))),
+  CONSTRAINT "vs_checklist_items_visit_kinds_check" CHECK ((visit_kinds IS NULL) OR ((problem_type_id IS NULL) AND (cardinality(visit_kinds) > 0) AND (visit_kinds <@ ARRAY['general'::text, 'problem'::text, 'field'::text])))
 );
 -- create index "vs_checklist_items_general_idx" to table: "vs_checklist_items"
 CREATE INDEX "vs_checklist_items_general_idx" ON "vs_checklist_items" ("service_type_id", "sort_order");
@@ -29,5 +31,7 @@ COMMENT ON TABLE "vs_checklist_items" IS 'Checklist items of a problem type, or 
 COMMENT ON COLUMN "vs_checklist_items"."unit_kind" IS 'General checklist only: the kind of unit the check is for; null = every kind (KAN-122).';
 -- set comment to column: "action_label" on table: "vs_checklist_items"
 COMMENT ON COLUMN "vs_checklist_items"."action_label" IS 'General checklist only: what to do when the check is not right (e.g. Charge the battery); null = a plain check (KAN-125).';
+-- set comment to column: "visit_kinds" on table: "vs_checklist_items"
+COMMENT ON COLUMN "vs_checklist_items"."visit_kinds" IS 'General checklist only: the visit kinds the check is for (general, problem, field); null = every visit (KAN-126).';
 -- enable row-level security for "vs_checklist_items" table
 ALTER TABLE "vs_checklist_items" ENABLE ROW LEVEL SECURITY;

@@ -23,6 +23,7 @@ import type {
   Vehicle,
   VehicleServiceAccess,
   VehicleServiceApi,
+  VisitKind,
 } from '../../lib/vehicleService/index.ts';
 import QuotationTab, { ApprovalPill } from './QuotationTab.tsx';
 import { FlowPanel, ReadinessPanel } from './ReadinessPanels.tsx';
@@ -34,6 +35,10 @@ import type { Vendor, WaitingReason } from '../../lib/vehicleService/index.ts';
 import {
   PHASE_HINT,
   PHASE_LABEL,
+  VISIT_KINDS,
+  VISIT_KIND_HINT,
+  VISIT_KIND_LABEL,
+  canChangeVisitKind,
   canMovePhaseBack,
   canRaiseProblem,
   checkProgress,
@@ -228,6 +233,11 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
           </button>
           <h3 className="genie-card-title">{card.job_card_no}</h3>
           {serviceType && <span className="genie-pill border-genie-border text-genie-text-secondary">{serviceType.name}</span>}
+          {card.visit_kind ? (
+            <span className="genie-pill border-genie-border text-genie-text-secondary">{VISIT_KIND_LABEL[card.visit_kind]}</span>
+          ) : (
+            serviceType?.uses_visit_kinds && <span className="genie-pill border-genie-warning-border bg-genie-warning-bg text-genie-warning-fg">Visit kind not set</span>
+          )}
           <StatusPill status={card.status} />
           <DeliveryBadge card={card} now={now} />
           <span className="text-sm text-genie-text-secondary">
@@ -402,6 +412,86 @@ function ReadOnlyNote({ show, children }: { show: boolean; children: React.React
   return show ? <p className="text-xs text-genie-text-secondary">{children}</p> : null;
 }
 
+/**
+ * KAN-126: the visit kind of a vehicle service job card. The service advisor can change it while the card is in
+ * Inspection: unanswered general checks follow it (answered ones stay) and the general service package is added or removed.
+ */
+function VisitKindPanel({
+  card,
+  serviceType,
+  editable,
+  busy,
+  run,
+  api,
+}: {
+  card: JobCardBundle['card'];
+  serviceType: ServiceType;
+  editable: boolean;
+  busy: boolean;
+  run: TabProps['run'];
+  api: VehicleServiceApi;
+}) {
+  const [pick, setPick] = useState<VisitKind | null>(null);
+  const canChange = canChangeVisitKind(card, serviceType, { canManageJobCards: editable });
+  const shown = pick ?? card.visit_kind ?? null;
+  const effect = (to: VisitKind) =>
+    [
+      'Unanswered general checks that are not for this visit are removed and its checks are added; answered checks stay.',
+      to === 'general' ? 'The general service package is added as a problem.' : card.visit_kind === 'general' ? 'The general service package problem is removed.' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+  return (
+    <section className="genie-card">
+      <h3 className="genie-card-title">Visit kind</h3>
+      {!card.visit_kind && (
+        <KindNotice title="No visit kind yet" next={canChange ? 'Next: choose it below.' : undefined}>
+          This job card was created before visit kinds; choosing one loads the right checklist.
+        </KindNotice>
+      )}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Visit kind">
+        {VISIT_KINDS.map((k) => {
+          const on = shown === k;
+          return (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              disabled={!canChange || busy}
+              className={`${on ? 'genie-choice-selected' : 'genie-choice'} w-full min-w-0 disabled:cursor-default`}
+              onClick={() => setPick(k === card.visit_kind ? null : k)}
+            >
+              {on && <span aria-hidden="true">✓</span>}
+              <span className="truncate">{VISIT_KIND_LABEL[k]}</span>
+            </button>
+          );
+        })}
+      </div>
+      {shown && <p className="text-xs text-genie-text-secondary">{VISIT_KIND_HINT[shown]}</p>}
+      {!canChange && <ReadOnlyNote show>The visit kind can be changed by the service advisor while the job card is in Inspection.</ReadOnlyNote>}
+      {canChange && pick && (
+        <div className="flex flex-wrap gap-3">
+          <ConfirmButton
+            className="genie-btn-secondary"
+            disabled={busy}
+            question={`Change to ${VISIT_KIND_LABEL[pick]}? ${effect(pick)}`}
+            confirmLabel="Change visit kind"
+            onConfirm={async () => {
+              if (await run(() => api.setVisitKind(card.id, pick))) setPick(null);
+            }}
+          >
+            Change to {VISIT_KIND_LABEL[pick]}
+          </ConfirmButton>
+          <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => setPick(null)}>
+            Keep {card.visit_kind ? VISIT_KIND_LABEL[card.visit_kind] : 'as it is'}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 // ---------------------------------------------------------------------------------------
 function DetailsTab({
   bundle,
@@ -434,6 +524,7 @@ function DetailsTab({
     <>
     {card.unit && <UnitBlock unit={card.unit} api={api} run={run} canEdit={canEditRegister} onOpen={onOpenUnit} jobCardId={card.id} />}
     {card.vehicle && <VehicleBlock vehicle={card.vehicle} api={api} run={run} canEdit={canEditRegister} jobCardId={card.id} />}
+    {serviceType?.uses_visit_kinds && <VisitKindPanel card={card} serviceType={serviceType} editable={editable} busy={busy} run={run} api={api} />}
     <section className="genie-card">
       <h3 className="genie-card-title">Customer and dates</h3>
       <ReadOnlyNote show={!editable}>Read-only: only a service advisor can change details while the job card is open.</ReadOnlyNote>
@@ -1867,7 +1958,7 @@ function InspectionTab({
           <div className="flex flex-wrap items-center gap-3 text-sm text-genie-text-secondary">
             No general checks on this job card.
             {editable && (
-              <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => run(() => api.addGeneralChecklist(bundle.card.id, bundle.card.service_type_id))}>
+              <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => run(() => api.addGeneralChecklist(bundle.card.id, bundle.card.service_type_id, bundle.card.visit_kind))}>
                 Load the general checklist
               </button>
             )}

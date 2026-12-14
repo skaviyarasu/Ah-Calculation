@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { CheckResult, JobCardCheck, MyInspection, MyPendingAction, ServiceStage, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
-import { formatMinutes, hasAction, notePrompt, resultLabel, resultsFor, unitLabel } from '../../lib/vehicleService/index.ts';
+import { VISIT_KIND_LABEL, formatMinutes, hasAction, notePrompt, resultLabel, resultsFor, unitLabel } from '../../lib/vehicleService/index.ts';
 import { ErrorBox, KindNotice, errorText, field } from './ui.tsx';
 
 const time = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
@@ -64,6 +64,7 @@ export function InspectionTile({
           {card.job_card_no}
           {vehicle && ` · ${vehicle}`}
           {card.vehicle?.make_model && ` · ${card.vehicle.make_model}`}
+          {card.visit_kind && ` · ${VISIT_KIND_LABEL[card.visit_kind]}`}
         </p>
         <p className="text-lg font-semibold text-genie-text">Inspection</p>
         <p className="text-sm text-genie-text-secondary">

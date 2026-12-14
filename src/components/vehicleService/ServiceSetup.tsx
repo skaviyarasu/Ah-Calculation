@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { BranchSummary, ChecklistItem, ComponentSpare, DeviationReason, JobCardPhase, Login, PhaseLimit, ProblemType, ProblemTypeSpare, ServiceStage, ServiceType, ShopCalendar, ShopHours, NonProductiveReason, Technician, UnitKind, Vendor, VehicleServiceApi, WaitingReason } from '../../lib/vehicleService/index.ts';
-import { DEFAULT_GST_PCT, PHASES, PHASE_LABEL, UNIT_KINDS, WEEKDAY_LABEL, componentLabel, fitsUnitKind, formatMinutes, rupees, shortTime, weeklyMinutes } from '../../lib/vehicleService/index.ts';
+import { DEFAULT_GST_PCT, PHASES, PHASE_LABEL, UNIT_KINDS, VISIT_KIND_SETS, visitKindSetKey, WEEKDAY_LABEL, componentLabel, fitsUnitKind, formatMinutes, rupees, shortTime, weeklyMinutes } from '../../lib/vehicleService/index.ts';
 import { ConfirmButton, ErrorBox, Field, LinkButton, errorText, field } from './ui.tsx';
 
 export interface ServiceSetupProps {
@@ -412,6 +412,11 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
                     {t.no_spares_needed && ' · no spares needed'}
                     {t.labour_charge !== null && ` · labour ${rupees(t.labour_charge)} fixed`}
                   </span>
+                  {t.is_package && (
+                    <span className={`genie-pill ${t.labour_charge === null ? 'border-genie-warning-border bg-genie-warning-bg text-genie-warning-fg' : 'border-genie-info-border bg-genie-info-bg text-genie-info-fg'}`}>
+                      {t.labour_charge === null ? 'General service package · set its price with Labour charge' : `General service package · ${rupees(t.labour_charge)}`}
+                    </span>
+                  )}
                   {byComponent && (
                     <select
                       className="h-10 rounded-genie-md border border-genie-border-strong bg-genie-surface px-2 text-sm text-genie-text"
@@ -557,6 +562,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
           Every new {serviceType?.name.toLowerCase() ?? ''} job card gets these checks, to find problems the customer did not mention
           {byComponent ? ' (only the checks for its unit’s component, and those for all components)' : ''}. Changes apply to job cards created afterwards.
           Give a check an action when the technician puts it right on the spot, at no charge (e.g. “Battery charge level” → “Charge the battery”).
+          {serviceType?.uses_visit_kinds && ' Say which visits a check is for: problem attending only gets just the checks marked for it (a short safety list).'}
         </p>
         {typeId && (
           <ChecklistEditor
@@ -565,6 +571,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
             serviceTypeId={typeId}
             byComponent={byComponent}
             newKind={newKind}
+            byVisit={Boolean(serviceType?.uses_visit_kinds)}
             api={api}
             busy={busy}
             run={run}
@@ -1186,6 +1193,7 @@ function ChecklistEditor({
   serviceTypeId,
   byComponent = false,
   newKind = null,
+  byVisit = false,
   api,
   busy,
   run,
@@ -1198,11 +1206,15 @@ function ChecklistEditor({
   byComponent?: boolean;
   /** KAN-122: component of new general checks; null = all components. */
   newKind?: UnitKind | null;
+  /** KAN-126: general checks per visit kind (vehicle service): show and change which visits each check is for. */
+  byVisit?: boolean;
   api: VehicleServiceApi;
   busy: boolean;
   run: (action: () => Promise<unknown>) => Promise<boolean>;
 }) {
   const [label, setLabel] = useState('');
+  const [visitSet, setVisitSet] = useState('all');
+  const visitsOf = (key: string) => VISIT_KIND_SETS.find((s) => s.key === key)?.value ?? null;
   // KAN-125: a general check can carry an action (e.g. Charge the battery).
   const [action, setAction] = useState('');
   const general = problemTypeId === null;
@@ -1217,7 +1229,8 @@ function ChecklistEditor({
   const add = async () => {
     const next = ordered.reduce((m, it) => Math.max(m, it.sort_order), 0) + 10;
     const item = { label: label.trim(), problem_type_id: problemTypeId, service_type_id: serviceTypeId, unit_kind: problemTypeId ? null : newKind, sort_order: next };
-    if (await run(() => api.saveChecklistItem(general ? { ...item, action_label: action.trim() || null } : item))) {
+    const extra = general ? { action_label: action.trim() || null, ...(byVisit ? { visit_kinds: visitsOf(visitSet) } : {}) } : {};
+    if (await run(() => api.saveChecklistItem({ ...item, ...extra }))) {
       setLabel('');
       setAction('');
     }
@@ -1235,6 +1248,23 @@ function ChecklistEditor({
                 <tr key={it.id} className="border-t border-genie-border">
                   <td className="w-10 py-1.5 pr-2 text-genie-text-secondary">{i + 1}.</td>
                   <td className={`py-1.5 pr-4 ${it.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{it.label}</td>
+                  {general && byVisit && (
+                    <td className="py-1.5 pr-4">
+                      <select
+                        className={`${field} min-w-[200px]`}
+                        aria-label={`Visits of ${it.label}`}
+                        value={visitKindSetKey(it.visit_kinds)}
+                        disabled={busy}
+                        onChange={(e) => run(() => api.saveChecklistItem({ id: it.id, label: it.label, visit_kinds: visitsOf(e.target.value) }))}
+                      >
+                        {VISIT_KIND_SETS.map((s) => (
+                          <option key={s.key} value={s.key}>
+                            {s.label}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                  )}
                   {general && (
                     <td className="py-1.5 pr-4">
                       <ActionInput item={it} disabled={busy} onSave={(value) => run(() => api.saveChecklistItem({ id: it.id, label: it.label, action_label: value }))} />
@@ -1288,6 +1318,17 @@ function ChecklistEditor({
         <Field label="New check" className="min-w-[260px] flex-1">
           <input className={field} value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && label.trim() && add()} />
         </Field>
+        {general && byVisit && (
+          <Field label="For visits" className="min-w-[200px]">
+            <select className={field} value={visitSet} onChange={(e) => setVisitSet(e.target.value)}>
+              {VISIT_KIND_SETS.map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         {general && (
           <Field label="Action if not right (optional)" className="min-w-[220px] flex-1">
             <input className={field} value={action} placeholder="e.g. Charge the battery" onChange={(e) => setAction(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && label.trim() && add()} />

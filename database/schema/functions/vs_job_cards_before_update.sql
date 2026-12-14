@@ -24,6 +24,9 @@ BEGIN
     IF NEW.phase IS DISTINCT FROM OLD.phase THEN
       RAISE EXCEPTION 'Use the phase buttons to move a job card to another phase';
     END IF;
+    IF NEW.visit_kind IS DISTINCT FROM OLD.visit_kind THEN
+      RAISE EXCEPTION 'Use "Change visit kind" on the job card (it also updates the checklist)';
+    END IF;
     IF NEW.revised_delivery_at IS DISTINCT FROM OLD.revised_delivery_at THEN
       RAISE EXCEPTION 'Use "Revise delivery date" to change the revised delivery date';
     END IF;
