@@ -27,6 +27,10 @@ BEGIN
     IF NEW.visit_kind IS DISTINCT FROM OLD.visit_kind THEN
       RAISE EXCEPTION 'Use "Change visit kind" on the job card (it also updates the checklist)';
     END IF;
+    IF NEW.picked_up_at IS DISTINCT FROM OLD.picked_up_at OR NEW.picked_up_by IS DISTINCT FROM OLD.picked_up_by
+       OR NEW.pick_up_reason IS DISTINCT FROM OLD.pick_up_reason THEN
+      RAISE EXCEPTION 'Use "Pick up vehicle" to record the pick-up';
+    END IF;
     IF NEW.revised_delivery_at IS DISTINCT FROM OLD.revised_delivery_at THEN
       RAISE EXCEPTION 'Use "Revise delivery date" to change the revised delivery date';
     END IF;
@@ -41,6 +45,9 @@ BEGIN
        AND (EXISTS (SELECT 1 FROM vs_job_card_delivery_revisions r WHERE r.job_card_id = OLD.id) OR OLD.firm_delivery_at IS NOT NULL) THEN
       RAISE EXCEPTION 'The delivery promise has been revised or made firm; use "Revise delivery date" instead';
     END IF;
+  END IF;
+  IF NEW.visit_kind = 'field' AND NEW.site_address IS NULL AND OLD.site_address IS NOT NULL THEN
+    RAISE EXCEPTION 'A field service needs the site address';
   END IF;
   SELECT * INTO st FROM vs_service_types WHERE id = NEW.service_type_id;
   IF st.needs_vehicle AND NEW.vehicle_id IS NULL AND OLD.vehicle_id IS NOT NULL THEN

@@ -20,6 +20,10 @@ BEGIN
   IF NOT st.uses_visit_kinds AND NEW.visit_kind IS NOT NULL THEN
     RAISE EXCEPTION '% job cards have no visit kind', st.name;
   END IF;
+  -- KAN-127: the field technician needs to know where to go.
+  IF NEW.visit_kind = 'field' AND NEW.site_address IS NULL THEN
+    RAISE EXCEPTION 'Enter the site address for the field service';
+  END IF;
   -- Number per service type and year: VS-2026-0001, ES-2026-0001, ...
   yr := extract(year FROM timezone('utc', now()))::INTEGER;
   INSERT INTO vs_service_type_counters (service_type_id, year, last_no) VALUES (st.id, yr, 1)
@@ -28,6 +32,7 @@ BEGIN
   NEW.job_card_no := st.code || '-' || yr || '-' || lpad(n::TEXT, greatest(4, length(n::TEXT)), '0');
   NEW.status := 'open';
   NEW.phase := st.phases[1];
+  NEW.picked_up_at := NULL; NEW.picked_up_by := NULL; NEW.pick_up_reason := NULL;
   RETURN NEW;
 END;
 $$;

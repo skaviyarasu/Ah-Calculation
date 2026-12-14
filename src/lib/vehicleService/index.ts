@@ -22,3 +22,4 @@ export * from './skills.ts';
 export * from './technicianTime.ts';
 export * from './sparesAtRepair.ts';
 export * from './visitKind.ts';
+export * from './fieldVisit.ts';

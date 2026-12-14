@@ -98,6 +98,7 @@ SELECT vs_set_visit_kind('30000000-0000-0000-0000-000000000001', 'problem');
 SELECT pg_temp.ok('to problem only: answered check stays, package goes',
   pg_temp.checks('30000000-0000-0000-0000-000000000001') = 'All visits | General only | Safety (general + problem)'
   AND pg_temp.packages('30000000-0000-0000-0000-000000000001') = 0);
+UPDATE vs_job_cards SET site_address = 'Site' WHERE id = '30000000-0000-0000-0000-000000000001';  -- KAN-127: field needs an address
 SELECT vs_set_visit_kind('30000000-0000-0000-0000-000000000001', 'field');
 SELECT pg_temp.ok('to field: unanswered safety check goes, field check comes',
   pg_temp.checks('30000000-0000-0000-0000-000000000001') = 'All visits | General only | Field only');

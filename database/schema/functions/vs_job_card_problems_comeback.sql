@@ -23,8 +23,8 @@ BEGIN
   IF NEW.comeback_state IN ('confirmed', 'dismissed') THEN RETURN NEW; END IF;
   IF TG_OP = 'UPDATE' AND NEW.problem_type_id IS NOT DISTINCT FROM OLD.problem_type_id THEN RETURN NEW; END IF;
   match := NULL;
-  -- KAN-126: the general service package repeats by design; it is never a comeback.
-  IF NEW.problem_type_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM vs_problem_types t WHERE t.id = NEW.problem_type_id AND t.is_package) THEN
+  -- KAN-126 / KAN-127: the general service package and the field visit charge repeat by design; never a comeback.
+  IF NEW.problem_type_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM vs_problem_types t WHERE t.id = NEW.problem_type_id AND (t.is_package OR t.is_field_fee)) THEN
     SELECT * INTO card FROM vs_job_cards WHERE id = NEW.job_card_id;
     SELECT t.comeback_days INTO window_days FROM vs_service_types t WHERE t.id = card.service_type_id;
     IF card.vehicle_id IS NOT NULL OR card.unit_id IS NOT NULL THEN

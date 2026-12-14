@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { JobCard, JobCardInput, JobCardStatus, ServiceType, Unit, VehicleServiceAccess, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
-import { DELIVERY_LABEL, VISIT_KINDS, VISIT_KIND_HINT, VISIT_KIND_LABEL, defaultUnitKind, deliveryInfo, formatMinutes, vehicleNumber, visitKindLabel, visitKindMissing } from '../../lib/vehicleService/index.ts';
+import { DELIVERY_LABEL, VISIT_KINDS, VISIT_KIND_HINT, VISIT_KIND_LABEL, defaultUnitKind, deliveryInfo, formatMinutes, siteAddressMissing, vehicleNumber, visitKindLabel, visitKindMissing } from '../../lib/vehicleService/index.ts';
 import JobCardDetail from './JobCardDetail.tsx';
 import type { UnitChoice, VehicleChoice } from './register.tsx';
 import { ScanDialog, UnitPage, UnitPicker, VehiclePicker, registerChoiceProblem, saveRegisterChoices } from './register.tsx';
@@ -145,6 +145,7 @@ export default function JobCards({ api, access, branchId, initialUnitTag }: JobC
 
   const typeOf = (id: string | undefined) => serviceTypes.find((t) => t.id === id) ?? null;
   const draftType = typeOf(draft?.service_type_id);
+  const isField = Boolean(draftType?.uses_visit_kinds && draft?.visit_kind === 'field');
 
   useEffect(() => {
     const t = setTimeout(load, 250);
@@ -153,7 +154,7 @@ export default function JobCards({ api, access, branchId, initialUnitTag }: JobC
 
   const create = async () => {
     if (!draft) return;
-    const problem = jobCardInputError(draft, draftType) ?? visitKindMissing(draftType, draft.visit_kind) ?? registerChoiceProblem(draftType, vehicleChoice, draftType?.needs_serial ? unitChoice : null);
+    const problem = jobCardInputError(draft, draftType) ?? visitKindMissing(draftType, draft.visit_kind) ?? siteAddressMissing(draftType, draft.visit_kind, draft.site_address) ?? registerChoiceProblem(draftType, vehicleChoice, draftType?.needs_serial ? unitChoice : null);
     if (problem) return setError(problem);
     setSaving(true);
     setError(null);
@@ -164,6 +165,9 @@ export default function JobCards({ api, access, branchId, initialUnitTag }: JobC
       const card = await api.createJobCard({
         ...draft,
         visit_kind: draftType?.uses_visit_kinds ? (draft.visit_kind ?? null) : null,
+        // KAN-127: the site only on a field service.
+        site_address: isField ? draft.site_address?.trim() || null : null,
+        site_contact: isField ? draft.site_contact?.trim() || null : null,
         vehicle_id: saved.vehicle?.id ?? null,
         unit_id: saved.unit?.id ?? null,
         branch_id: branchId,
@@ -288,6 +292,25 @@ export default function JobCards({ api, access, branchId, initialUnitTag }: JobC
                 })}
               </div>
               {draft.visit_kind && <p className="text-xs text-genie-text-secondary">{VISIT_KIND_HINT[draft.visit_kind]}</p>}
+            </div>
+          )}
+          {isField && (
+            // KAN-127: where the field technician goes, and who to call there.
+            <div className="flex flex-wrap gap-3">
+              <label className="flex min-w-0 flex-1 basis-72 flex-col gap-1">
+                <span className="genie-label">Site address *</span>
+                <textarea
+                  className={`${field} h-auto min-h-12 py-2`}
+                  rows={2}
+                  maxLength={500}
+                  value={draft.site_address ?? ''}
+                  onChange={(e) => setDraft({ ...draft, site_address: e.target.value })}
+                />
+              </label>
+              <label className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
+                <span className="genie-label">Site contact (name and phone)</span>
+                <input className={field} maxLength={200} value={draft.site_contact ?? ''} onChange={(e) => setDraft({ ...draft, site_contact: e.target.value })} />
+              </label>
             </div>
           )}
           {draftType && (

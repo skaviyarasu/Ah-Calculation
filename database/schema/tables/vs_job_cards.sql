@@ -42,6 +42,11 @@ CREATE TABLE "vs_job_cards" (
   "closed_without_delivery_reason" text NULL,
   "spares_limit" numeric(12,2) NULL,
   "visit_kind" text NULL,
+  "site_address" text NULL,
+  "site_contact" text NULL,
+  "picked_up_at" timestamptz NULL,
+  "picked_up_by" uuid NULL,
+  "pick_up_reason" text NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "vs_job_cards_job_card_no_key" UNIQUE ("job_card_no"),
   CONSTRAINT "vs_job_cards_branch_id_fkey" FOREIGN KEY ("branch_id") REFERENCES "branches" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
@@ -52,11 +57,14 @@ CREATE TABLE "vs_job_cards" (
   CONSTRAINT "vs_job_cards_delivered_by_fkey" FOREIGN KEY ("delivered_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_job_cards_firm_set_by_fkey" FOREIGN KEY ("firm_set_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_job_cards_inspection_technician_id_fkey" FOREIGN KEY ("inspection_technician_id") REFERENCES "vs_technicians" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
+  CONSTRAINT "vs_job_cards_picked_up_by_fkey" FOREIGN KEY ("picked_up_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_job_cards_service_type_id_fkey" FOREIGN KEY ("service_type_id") REFERENCES "vs_service_types" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_job_cards_unit_id_fkey" FOREIGN KEY ("unit_id") REFERENCES "vs_units" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_job_cards_vehicle_id_fkey" FOREIGN KEY ("vehicle_id") REFERENCES "vs_vehicles" ("id") ON UPDATE NO ACTION ON DELETE NO ACTION,
   CONSTRAINT "vs_job_cards_inspection_plan_check" CHECK (((inspection_planned_start_at IS NULL) = (inspection_planned_end_at IS NULL)) AND ((inspection_planned_end_at IS NULL) OR (inspection_planned_end_at >= inspection_planned_start_at))),
   CONSTRAINT "vs_job_cards_phase_check" CHECK (phase = ANY (ARRAY['inspection'::text, 'quotation'::text, 'planning'::text, 'scheduled'::text, 'in_service'::text])),
+  CONSTRAINT "vs_job_cards_pick_up_check" CHECK ((picked_up_at IS NULL) OR ((visit_kind = 'field'::text) AND (pick_up_reason IS NOT NULL) AND (btrim(pick_up_reason) <> ''::text))),
+  CONSTRAINT "vs_job_cards_site_address_check" CHECK ((site_address IS NULL) OR (btrim(site_address) <> ''::text)),
   CONSTRAINT "vs_job_cards_spares_limit_check" CHECK ((spares_limit IS NULL) OR (spares_limit >= (0)::numeric)),
   CONSTRAINT "vs_job_cards_status_check" CHECK (status = ANY (ARRAY['open'::text, 'completed'::text, 'closed'::text])),
   CONSTRAINT "vs_job_cards_visit_kind_check" CHECK ((visit_kind IS NULL) OR (visit_kind = ANY (ARRAY['general'::text, 'problem'::text, 'field'::text])))
@@ -87,5 +95,13 @@ COMMENT ON COLUMN "vs_job_cards"."closed_without_delivery_reason" IS 'Why an adm
 COMMENT ON COLUMN "vs_job_cards"."spares_limit" IS 'Spares the customer agreed to, in rupees incl. GST; null = no limit (KAN-123).';
 -- set comment to column: "visit_kind" on table: "vs_job_cards"
 COMMENT ON COLUMN "vs_job_cards"."visit_kind" IS 'general = general service package, problem = problem attending only, field = field service; set when the service type uses visit kinds, changed only with vs_set_visit_kind (KAN-126).';
+-- set comment to column: "site_address" on table: "vs_job_cards"
+COMMENT ON COLUMN "vs_job_cards"."site_address" IS 'Field service: where the vehicle is; required when the card is a field service (KAN-127).';
+-- set comment to column: "site_contact" on table: "vs_job_cards"
+COMMENT ON COLUMN "vs_job_cards"."site_contact" IS 'Field service: who to call at the site (name and phone), shown to the field technician (KAN-127).';
+-- set comment to column: "picked_up_at" on table: "vs_job_cards"
+COMMENT ON COLUMN "vs_job_cards"."picked_up_at" IS 'Field service not solved on site: when the vehicle was picked up to the shop (vs_pick_up_vehicle); shop rules apply after it (KAN-127).';
+-- set comment to column: "pick_up_reason" on table: "vs_job_cards"
+COMMENT ON COLUMN "vs_job_cards"."pick_up_reason" IS 'Why the vehicle was picked up (what could not be done on site).';
 -- enable row-level security for "vs_job_cards" table
 ALTER TABLE "vs_job_cards" ENABLE ROW LEVEL SECURITY;

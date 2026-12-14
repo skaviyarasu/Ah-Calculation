@@ -102,6 +102,8 @@ export interface ProblemType {
   labour_charge: number | null;
   /** KAN-126: the general service package of its service type (labour charge = package price). */
   is_package?: boolean;
+  /** KAN-127: the field visit charge of its service type (labour charge = travel fee), added to every field service card. */
+  is_field_fee?: boolean;
   active: boolean;
 }
 
@@ -345,6 +347,40 @@ export interface BoardItem {
   contacts: CustomerContact[];
   /** Recorded waiting reason in progress (KAN-92). */
   wait: JobCardWait | null;
+  /** KAN-127: the field visit carry list (field service cards). */
+  carryItems?: CarryItem[];
+}
+
+/** KAN-127: a tool or spare the field technician takes to the site, ticked as packed. */
+export interface CarryItem {
+  id: string;
+  job_card_id: string;
+  label: string;
+  quantity: number;
+  packed_at: string | null;
+  packed_by: string | null;
+  created_at: string;
+}
+
+/** KAN-127: what a customer signature on the phone is for (KAN-128 / KAN-129 use the others). */
+export type SignaturePurpose = 'pick_up' | 'quotation_approval' | 'field_check' | 'handover';
+
+/** KAN-127: a customer signature drawn on the phone; never changed. */
+export interface Signature {
+  id: string;
+  job_card_id: string;
+  purpose: SignaturePurpose;
+  signer_name: string;
+  /** PNG data URL. */
+  image: string;
+  signed_at: string;
+  recorded_by: string | null;
+}
+
+/** A signature being taken: who signs and the drawing. */
+export interface SignatureInput {
+  name: string;
+  image: string;
 }
 
 /** An outside vendor for outsourced work (KAN-92). */
@@ -544,6 +580,13 @@ export interface JobCard {
   inspection_planned_start_at?: string | null;
   inspection_planned_end_at?: string | null;
   inspection_done_at?: string | null;
+  /** KAN-127: field service site; the address is required on a field service card. */
+  site_address?: string | null;
+  site_contact?: string | null;
+  /** KAN-127: field service not solved on site; set only through pickUpVehicle. */
+  picked_up_at?: string | null;
+  picked_up_by?: string | null;
+  pick_up_reason?: string | null;
 }
 
 /** Fields the service advisor fills in on a job card. */
@@ -555,7 +598,7 @@ export type JobCardInput = Pick<
   | 'received_at'
   | 'expected_delivery_at'
   | 'notes'
-> & { branch_id?: string | null; service_type_id?: string; vehicle_id?: string | null; unit_id?: string | null; spares_limit?: number | null; visit_kind?: VisitKind | null };
+> & { branch_id?: string | null; service_type_id?: string; vehicle_id?: string | null; unit_id?: string | null; spares_limit?: number | null; visit_kind?: VisitKind | null; site_address?: string | null; site_contact?: string | null };
 
 export interface Problem {
   id: string;
@@ -743,6 +786,9 @@ export interface JobCardBundle {
   /** Quality checks, oldest first, with their items (KAN-101). */
   qualityChecks: QualityCheck[];
   handover: Handover | null;
+  /** KAN-127: field visit carry list and customer signatures. */
+  carryItems?: CarryItem[];
+  signatures?: Signature[];
 }
 
 export interface JobCardFilters {
@@ -781,6 +827,12 @@ export interface VehicleServiceApi {
   addGeneralChecklist(jobCardId: string, serviceTypeId: string, visitKind?: VisitKind | null): Promise<void>;
   /** KAN-126: change the visit kind in Inspection; the general checklist and the package follow. */
   setVisitKind(jobCardId: string, kind: VisitKind): Promise<void>;
+  /** KAN-127: the field visit carry list (service advisor or the field technician). */
+  addCarryItem(jobCardId: string, label: string, quantity: number): Promise<void>;
+  setCarryItemPacked(itemId: string, packed: boolean): Promise<void>;
+  removeCarryItem(itemId: string): Promise<void>;
+  /** KAN-127: the vehicle goes to the shop on the same job card; the customer's signature if they are there. */
+  pickUpVehicle(jobCardId: string, reason: string, signature: SignatureInput | null): Promise<void>;
   /** A Not OK general check becomes a new problem; returns its id. */
   raiseProblemFromCheck(checkId: string): Promise<string>;
   deleteProblem(id: string): Promise<void>;
