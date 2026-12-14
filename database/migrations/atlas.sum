@@ -1,4 +1,4 @@
-h1:zD9F8+nehXmvh+nq/P1rGPNqok1iBNQdl/CmqOHX8iE=
+h1:16o+H5tTSZfEb5jPgZZ7vx5sOOymy2ejz3vMpKlzNw0=
 20261207113121_baseline.sql h1:4MPvfJVF34sxPbj3B5957a5EBvwDEpdtRRNfJRJCMS4=
 20261209082929_function_privileges.sql h1:t8c5i3m83bm+o3wn6BkXYhjtXIDoHkA8pLrNyyLjMF8=
 20261209092601_vehicle_service.sql h1:fKc/qzeBJIRWBGAk35bL1tE+qkIu2R8Wr6MXP7Mn3R0=
@@ -33,3 +33,4 @@ h1:zD9F8+nehXmvh+nq/P1rGPNqok1iBNQdl/CmqOHX8iE=
 20261214090000_check_action_items.sql h1:GgWLzBc1oYO8BcunOIsPavGrhJEd8wVZ1yYE79jaEAk=
 20261214100000_visit_kind.sql h1:yyhzqmHAv7mjuaPqfN2rqnjWxSfM3RKzCHCx2B7MXx8=
 20261214110000_field_visit.sql h1:Yk4TuagcfWoTC3ubYo/li/yxo4tXrbwDrItB/DtWWTo=
+20261214120000_one_running_stage.sql h1:X5abZZSLzL7bZaHExip4hTTQvpQHQZYrGS0mUHusLkk=
