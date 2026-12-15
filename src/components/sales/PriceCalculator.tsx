@@ -1,41 +1,40 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import type { CalcLine, Chemistry, Dealer, DealerPrice, Pack } from '../../lib/priceCalculator/index.ts';
-import { CHEMISTRIES, calcText, calculate, capacitiesFor, findPack, inr, packKwh, packLabel, priceMap, voltagesFor } from '../../lib/priceCalculator/index.ts';
+import React, { useEffect, useMemo, useState } from 'react';
+import type { CalcLine, Chemistry, Pack, Rate } from '../../lib/priceCalculator/index.ts';
+import { CHEMISTRIES, calcText, calculate, capacitiesFor, findPack, inr, packKwh, packLabel, packPrice, rateMap, voltagesFor } from '../../lib/priceCalculator/index.ts';
 import { ErrorBox, Field, KindNotice, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
 
 export interface PriceCalculatorApi {
   listPacks(): Promise<Pack[]>;
-  listDealers(): Promise<Dealer[]>;
-  listDealerPrices(dealerId?: string): Promise<DealerPrice[]>;
+  listRates(): Promise<Rate[]>;
 }
 
 /**
- * KAN-139: the sales team prices LFP and NMC packs for a dealer. Prices (before GST) come from the
- * dealer's price list that the admin keeps, so everyone quotes the same price; GST is added per pack (18%).
+ * KAN-139: the sales team prices LFP and NMC packs. Each chemistry has one price per kWh (before GST) set
+ * by the admin, the same for every dealer, so everyone quotes the same price. Pack price = V × Ah ÷ 1000 ×
+ * rate; GST (18%) is added.
  */
-export default function PriceCalculator({ api, initial }: { api: PriceCalculatorApi; /** UI audit: open with a dealer and lines. */ initial?: { dealerId: string; lines: CalcLine[] } }) {
+export default function PriceCalculator({ api, initial }: { api: PriceCalculatorApi; /** UI audit: open with lines. */ initial?: { lines: CalcLine[]; forWhom?: string } }) {
   const [packs, setPacks] = useState<Pack[]>([]);
-  const [dealers, setDealers] = useState<Dealer[]>([]);
-  const [prices, setPrices] = useState<DealerPrice[]>([]);
-  const [dealerId, setDealerId] = useState(initial?.dealerId ?? '');
+  const [rates, setRates] = useState<Rate[]>([]);
   const [chemistry, setChemistry] = useState<Chemistry>('LFP');
   const [voltage, setVoltage] = useState('');
   const [capacity, setCapacity] = useState('');
   const [quantity, setQuantity] = useState('1');
   const [lines, setLines] = useState<CalcLine[]>(initial?.lines ?? []);
+  const [forWhom, setForWhom] = useState(initial?.forWhom ?? '');
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(true);
 
+  // Read on every visit (and on pull to refresh): always the admin's latest prices.
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const [p, d] = await Promise.all([api.listPacks(), api.listDealers()]);
+        const [p, r] = await Promise.all([api.listPacks(), api.listRates()]);
         if (cancelled) return;
         setPacks(p);
-        setDealers(d.filter((x) => x.active));
+        setRates(r);
       } catch (e) {
         if (!cancelled) setError(errorText(e));
       } finally {
@@ -47,30 +46,17 @@ export default function PriceCalculator({ api, initial }: { api: PriceCalculator
     };
   }, [api]);
 
-  // The dealer's prices are read again each time a dealer is picked: always the admin's latest prices.
-  const loadPrices = useCallback(
-    async (id: string) => {
-      if (!id) return setPrices([]);
-      try {
-        setPrices(await api.listDealerPrices(id));
-      } catch (e) {
-        setError(errorText(e));
-      }
-    },
-    [api]
-  );
-  useEffect(() => {
-    loadPrices(dealerId);
-  }, [dealerId, loadPrices]);
-
+  const byChemistry = useMemo(() => rateMap(rates), [rates]);
+  const result = useMemo(() => calculate(lines, packs, byChemistry), [lines, packs, byChemistry]);
   const voltages = voltagesFor(packs, chemistry);
   const capacities = voltage ? capacitiesFor(packs, chemistry, Number(voltage)) : [];
   const pack = voltage && capacity ? findPack(packs, chemistry, Number(voltage), Number(capacity)) : null;
-  const prices1 = useMemo(() => priceMap(prices, dealerId), [prices, dealerId]);
-  const result = useMemo(() => calculate(lines, packs, prices1), [lines, packs, prices1]);
-  const dealer = dealers.find((d) => d.id === dealerId) ?? null;
-  const lastChange = prices.reduce<string | null>((m, p) => (!m || p.updated_at > m ? p.updated_at : m), null);
+  const rate = byChemistry.get(chemistry) ?? null;
   const qty = Math.floor(Number(quantity));
+  const changed = (f: () => void) => {
+    f();
+    setCopied(false);
+  };
 
   const pickChemistry = (c: Chemistry) => {
     setChemistry(c);
@@ -79,31 +65,26 @@ export default function PriceCalculator({ api, initial }: { api: PriceCalculator
   };
 
   const add = () => {
-    setNotice(null);
-    if (!pack || !(qty >= 1)) return;
-    if (!prices1.has(pack.id)) {
-      setNotice(packLabel(pack));
-      return;
-    }
-    setLines((old) => {
-      const i = old.findIndex((l) => l.packId === pack.id);
-      if (i < 0) return [...old, { packId: pack.id, quantity: qty }];
-      return old.map((l, k) => (k === i ? { ...l, quantity: l.quantity + qty } : l));
-    });
+    if (!pack || !rate || !(qty >= 1)) return;
+    changed(() =>
+      setLines((old) => {
+        const i = old.findIndex((l) => l.packId === pack.id);
+        if (i < 0) return [...old, { packId: pack.id, quantity: qty }];
+        return old.map((l, k) => (k === i ? { ...l, quantity: l.quantity + qty } : l));
+      })
+    );
     setQuantity('1');
-    setCopied(false);
   };
 
   const setLineQuantity = (packId: string, value: string) => {
     const n = Math.floor(Number(value));
-    setLines((old) => old.map((l) => (l.packId === packId ? { ...l, quantity: n >= 1 ? n : 1 } : l)));
-    setCopied(false);
+    changed(() => setLines((old) => old.map((l) => (l.packId === packId ? { ...l, quantity: n >= 1 ? n : 1 } : l))));
   };
+  const removeLine = (packId: string) => changed(() => setLines((old) => old.filter((x) => x.packId !== packId)));
 
   const copy = async () => {
-    if (!dealer) return;
     try {
-      await navigator.clipboard.writeText(calcText(dealer.name, result));
+      await navigator.clipboard.writeText(calcText(result, forWhom));
       setCopied(true);
     } catch {
       setError('Could not copy. Select the figures and copy them by hand.');
@@ -118,34 +99,24 @@ export default function PriceCalculator({ api, initial }: { api: PriceCalculator
       <section className="genie-card">
         <div>
           <h3 className="genie-card-title">Price calculator</h3>
-          <p className="text-xs text-genie-text-secondary">Prices are the dealer's price list set by the admin, before GST. GST is added per pack.</p>
+          <p className="text-xs text-genie-text-secondary">Price per kWh set by the admin, the same for every dealer. Pack price = V × Ah ÷ 1000 × price per kWh, before GST.</p>
         </div>
-        {dealers.length === 0 || packs.length === 0 ? (
-          <KindNotice title={dealers.length === 0 ? 'No dealers yet' : 'No packs yet'} next="Next: ask the admin to add dealers, packs and prices in Dealer prices." />
-        ) : (
-          <>
-            <Field label="Dealer" className="w-full sm:max-w-md">
-              <select className={field} value={dealerId} onChange={(e) => { setDealerId(e.target.value); setNotice(null); setCopied(false); }}>
-                <option value="">Choose a dealer…</option>
-                {dealers.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                    {d.city ? ` · ${d.city}` : ''}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            {dealer && (
-              <p className="text-xs text-genie-text-secondary">
-                {prices.length} pack{prices.length === 1 ? '' : 's'} priced for {dealer.name}
-                {lastChange ? ` · last price change ${formatDateTime(lastChange)}` : ''}
-              </p>
-            )}
-          </>
-        )}
+        <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
+          {CHEMISTRIES.map((c) => {
+            const r = byChemistry.get(c);
+            return (
+              <span key={c}>
+                <span className="font-medium">{c}</span> {r ? `${inr(r.rate_per_kwh)} per kWh · GST ${r.gst_pct}%` : <span className="text-genie-warning-fg">no price yet</span>}
+              </span>
+            );
+          })}
+          {rates.length > 0 && <span className="text-xs text-genie-text-secondary">last changed {formatDateTime(rates.reduce((m, r) => (r.updated_at > m ? r.updated_at : m), ''))}</span>}
+        </div>
       </section>
 
-      {dealer && (
+      {packs.length === 0 ? (
+        <KindNotice title="No packs yet" next="Next: ask the admin to add the LFP and NMC packs in Price per kWh." />
+      ) : (
         <section className="genie-card">
           <h3 className="genie-card-title">Add a pack</h3>
           <div className="flex flex-col gap-2">
@@ -162,12 +133,13 @@ export default function PriceCalculator({ api, initial }: { api: PriceCalculator
               })}
             </div>
           </div>
+          {!rate && <KindNotice title={`No ${chemistry} price yet`} next={`Next: ask the admin to set the ${chemistry} price per kWh.`} />}
           {voltages.length === 0 ? (
-            <KindNotice title={`No ${chemistry} packs listed`} next="Next: ask the admin to add the pack in Dealer prices." />
+            <KindNotice title={`No ${chemistry} packs listed`} next="Next: ask the admin to add the pack in Price per kWh." />
           ) : (
             <div className="flex flex-wrap items-end gap-3">
               <Field label="Voltage" className="basis-36 grow sm:grow-0">
-                <select className={field} value={voltage} onChange={(e) => { setVoltage(e.target.value); setCapacity(''); setNotice(null); }}>
+                <select className={field} value={voltage} onChange={(e) => { setVoltage(e.target.value); setCapacity(''); }}>
                   <option value="">Choose…</option>
                   {voltages.map((v) => (
                     <option key={v} value={v}>
@@ -177,7 +149,7 @@ export default function PriceCalculator({ api, initial }: { api: PriceCalculator
                 </select>
               </Field>
               <Field label="Capacity" className="basis-36 grow sm:grow-0">
-                <select className={field} value={capacity} disabled={!voltage} onChange={(e) => { setCapacity(e.target.value); setNotice(null); }}>
+                <select className={field} value={capacity} disabled={!voltage} onChange={(e) => setCapacity(e.target.value)}>
                   <option value="">Choose…</option>
                   {capacities.map((a) => (
                     <option key={a} value={a}>
@@ -189,51 +161,40 @@ export default function PriceCalculator({ api, initial }: { api: PriceCalculator
               <Field label="Quantity" className="basis-28 grow sm:grow-0">
                 <input className={field} type="number" inputMode="numeric" min={1} step={1} value={quantity} onChange={(e) => setQuantity(e.target.value)} />
               </Field>
-              <button type="button" className="genie-btn-primary" disabled={!pack || !(qty >= 1)} onClick={add}>
+              <button type="button" className="genie-btn-primary" disabled={!pack || !rate || !(qty >= 1)} onClick={add}>
                 Add
               </button>
             </div>
           )}
-          {pack && (
+          {pack && rate && (
             <p className="text-sm text-genie-text">
-              {packLabel(pack)} · {packKwh(pack)} kWh ·{' '}
-              {prices1.has(pack.id) ? (
-                <>
-                  <span className="font-medium">{inr(prices1.get(pack.id) ?? 0)}</span> before GST
-                </>
-              ) : (
-                <span className="text-genie-warning-fg">no price for this dealer</span>
-              )}
+              {packLabel(pack)} · {packKwh(pack)} kWh × {inr(rate.rate_per_kwh)} = <span className="font-medium">{inr(packPrice(pack, rate.rate_per_kwh))}</span> before GST
             </p>
-          )}
-          {notice && (
-            <KindNotice title="No price set for this dealer">
-              {notice} has no price in {dealer.name}'s price list, so it was not added.
-              <br />
-              Next: ask the admin to set the price in Dealer prices.
-            </KindNotice>
           )}
         </section>
       )}
 
-      {dealer && lines.length > 0 && (
+      {lines.length > 0 && (
         <section className="genie-card">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 className="genie-card-title">Calculation · {dealer.name}</h3>
+            <h3 className="genie-card-title">Calculation</h3>
             <div className="flex flex-wrap gap-2">
               <button type="button" className="genie-btn-secondary" onClick={copy}>
                 {copied ? 'Copied' : 'Copy'}
               </button>
-              <button type="button" className="genie-btn-secondary" onClick={() => { setLines([]); setCopied(false); }}>
+              <button type="button" className="genie-btn-secondary" onClick={() => changed(() => setLines([]))}>
                 Clear
               </button>
             </div>
           </div>
+          <Field label="For (dealer or customer, optional)" className="w-full sm:max-w-md">
+            <input className={field} value={forWhom} onChange={(e) => changed(() => setForWhom(e.target.value))} />
+          </Field>
           {result.unpriced.length > 0 && (
-            <KindNotice title="No price set for this dealer">
+            <KindNotice title="No price per kWh yet">
               {result.unpriced.map(packLabel).join(', ')}: not counted in the total.
               <br />
-              Next: remove the line, or ask the admin to set the price.
+              Next: remove the line, or ask the admin to set the price per kWh.
             </KindNotice>
           )}
           {/* Phone: one card per line; laptop: the table below. */}
@@ -246,7 +207,7 @@ export default function PriceCalculator({ api, initial }: { api: PriceCalculator
                 <li key={l.packId} className="flex flex-col gap-2 rounded-genie-md border border-genie-border p-3 text-sm">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium">{packLabel(p)}</span>
-                    <LinkButton danger onClick={() => setLines((old) => old.filter((x) => x.packId !== l.packId))}>
+                    <LinkButton danger onClick={() => removeLine(l.packId)}>
                       Remove
                     </LinkButton>
                   </div>
@@ -256,6 +217,8 @@ export default function PriceCalculator({ api, initial }: { api: PriceCalculator
                   </div>
                   {priced && (
                     <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
+                      <dt className="text-genie-text-secondary">{priced.kwh} kWh × {inr(priced.ratePerKwh)}</dt>
+                      <dd className="text-right">{inr(priced.unitPrice)} each</dd>
                       <dt className="text-genie-text-secondary">Before GST</dt>
                       <dd className="text-right">{inr(priced.amount)}</dd>
                       <dt className="text-genie-text-secondary">GST {priced.gstPct}%</dt>
@@ -273,6 +236,7 @@ export default function PriceCalculator({ api, initial }: { api: PriceCalculator
               <thead className="text-xs text-genie-text-secondary">
                 <tr>
                   <th className="py-2 pr-3 font-medium">Pack</th>
+                  <th className="py-2 pr-3 font-medium">kWh</th>
                   <th className="py-2 pr-3 font-medium">Qty</th>
                   <th className="py-2 pr-3 text-right font-medium">Price each</th>
                   <th className="py-2 pr-3 text-right font-medium">Before GST</th>
@@ -289,6 +253,7 @@ export default function PriceCalculator({ api, initial }: { api: PriceCalculator
                   return (
                     <tr key={l.packId} className="border-t border-genie-border">
                       <td className="py-2 pr-3">{packLabel(p)}</td>
+                      <td className="py-2 pr-3">{packKwh(p)}</td>
                       <td className="py-2 pr-3">
                         <input aria-label={`Quantity of ${packLabel(p)}`} className={`${field} w-20`} type="number" inputMode="numeric" min={1} step={1} value={l.quantity} onChange={(e) => setLineQuantity(l.packId, e.target.value)} />
                       </td>
@@ -297,7 +262,7 @@ export default function PriceCalculator({ api, initial }: { api: PriceCalculator
                       <td className="py-2 pr-3 text-right">{priced ? `${inr(priced.gst)} (${priced.gstPct}%)` : '—'}</td>
                       <td className="py-2 pr-3 text-right font-medium">{priced ? inr(priced.total) : 'No price'}</td>
                       <td className="py-2 text-right">
-                        <LinkButton danger onClick={() => setLines((old) => old.filter((x) => x.packId !== l.packId))}>
+                        <LinkButton danger onClick={() => removeLine(l.packId)}>
                           Remove
                         </LinkButton>
                       </td>
