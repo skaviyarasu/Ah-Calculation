@@ -1,4 +1,4 @@
--- KAN-141 behaviour test: sales leads are private to the salesperson who added them; the admin sees all.
+-- KAN-141 / KAN-142 behaviour test: sales leads are private to the salesperson who added them; the admin sees all.
 -- Run on a scratch database after all migrations:
 --   (echo "BEGIN; SET LOCAL vs_test.scratch = 'yes';"; cat this file; echo ROLLBACK) | psql -At -q -v ON_ERROR_STOP=1   -> every line PASS
 -- SCRATCH DATABASE ONLY: it inserts test users, packs and leads. Never run it on hosted Supabase.
@@ -43,7 +43,7 @@ SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000141b1', false);
 INSERT INTO sp_leads (id, name, phone, location) VALUES
   ('14100000-0000-0000-0000-0000000000a1', 'Sri Balaji EV', '9876543210', 'Madurai'),
-  ('14100000-0000-0000-0000-0000000000a2', 'Kumar Motors', '+919812345678', NULL);
+  ('14100000-0000-0000-0000-0000000000a2', 'Kumar Motors', '+919812345678', 'Trichy');
 INSERT INTO sp_lead_packs (lead_id, pack_id) VALUES
   ('14100000-0000-0000-0000-0000000000a1', '14100000-0000-0000-0000-000000000001'),
   ('14100000-0000-0000-0000-0000000000a1', '14100000-0000-0000-0000-000000000002');
@@ -51,11 +51,11 @@ SELECT pg_temp.ok('owner is the salesperson who added the lead',
   (SELECT count(*) FROM sp_leads WHERE owner_id = '00000000-0000-0000-0000-0000000141b1') = 2);
 SELECT pg_temp.ok('Anu sees her leads and their models', (SELECT count(*) FROM sp_leads) = 2 AND (SELECT count(*) FROM sp_lead_packs) = 2);
 SELECT pg_temp.ok('same phone twice in own leads refused',
-  pg_temp.refused($q$INSERT INTO sp_leads (name, phone) VALUES ('Again', '9876543210')$q$));
-SELECT pg_temp.ok('bad phone refused', pg_temp.refused($q$INSERT INTO sp_leads (name, phone) VALUES ('X', '98765-43210')$q$));
-SELECT pg_temp.ok('empty name refused', pg_temp.refused($q$INSERT INTO sp_leads (name, phone) VALUES ('  ', '9000000001')$q$));
+  pg_temp.refused($q$INSERT INTO sp_leads (name, phone, location) VALUES ('Again', '9876543210', 'Salem')$q$));
+SELECT pg_temp.ok('bad phone refused', pg_temp.refused($q$INSERT INTO sp_leads (name, phone, location) VALUES ('X', '98765-43210', 'Salem')$q$));
+SELECT pg_temp.ok('empty name refused', pg_temp.refused($q$INSERT INTO sp_leads (name, phone, location) VALUES ('  ', '9000000001', 'Salem')$q$));
 SELECT pg_temp.ok('cannot add a lead for another salesperson',
-  pg_temp.refused($q$INSERT INTO sp_leads (owner_id, name, phone) VALUES ('00000000-0000-0000-0000-0000000141b2', 'Planted', '9000000002')$q$));
+  pg_temp.refused($q$INSERT INTO sp_leads (owner_id, name, phone, location) VALUES ('00000000-0000-0000-0000-0000000141b2', 'Planted', '9000000002', 'Salem')$q$));
 SELECT pg_temp.ok('cannot hand a lead to another salesperson',
   pg_temp.refused($q$UPDATE sp_leads SET owner_id = '00000000-0000-0000-0000-0000000141b2' WHERE id = '14100000-0000-0000-0000-0000000000a2'$q$));
 UPDATE sp_leads SET location = 'Madurai East' WHERE id = '14100000-0000-0000-0000-0000000000a1';
@@ -84,7 +84,7 @@ SELECT pg_temp.ok('Bala''s update and deletes changed nothing of Anu',
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000141c1', false);
 SELECT pg_temp.ok('no sales role: no leads', (SELECT count(*) FROM sp_leads) = 0);
-SELECT pg_temp.ok('no sales role: cannot add a lead', pg_temp.refused($q$INSERT INTO sp_leads (name, phone) VALUES ('X', '9000000003')$q$));
+SELECT pg_temp.ok('no sales role: cannot add a lead', pg_temp.refused($q$INSERT INTO sp_leads (name, phone, location) VALUES ('X', '9000000003', 'Salem')$q$));
 RESET ROLE;
 
 -- Admin: sees everyone's leads and can hand one to another salesperson.
@@ -111,3 +111,19 @@ SELECT pg_temp.ok('Anu deletes her lead with its models; the handed-over lead is
   (SELECT count(*) FROM sp_leads) = 0 AND (SELECT count(*) FROM sp_lead_packs) = 0);
 RESET ROLE;
 SELECT pg_temp.ok('RLS on for both tables', (SELECT bool_and(relrowsecurity) FROM pg_class WHERE relname IN ('sp_leads', 'sp_lead_packs')));
+
+-- KAN-142: company (optional), location required, optional map location.
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000141b1', false);
+INSERT INTO sp_leads (name, phone, location, company, latitude, longitude, map_link) VALUES
+  ('Ravi', '9000000011', 'Madurai', 'Ravi EV Motors', 9.925201, 78.119775, 'https://maps.google.com/?q=9.925201,78.119775');
+INSERT INTO sp_leads (name, phone, location) VALUES ('Siva', '9000000012', 'Salem');
+SELECT pg_temp.ok('company and map location are optional', (SELECT count(*) FROM sp_leads WHERE phone IN ('9000000011', '9000000012')) = 2
+  AND (SELECT company = 'Ravi EV Motors' AND latitude = 9.925201 FROM sp_leads WHERE phone = '9000000011'));
+SELECT pg_temp.ok('location is required', pg_temp.refused($q$INSERT INTO sp_leads (name, phone) VALUES ('No place', '9000000013')$q$)
+  AND pg_temp.refused($q$INSERT INTO sp_leads (name, phone, location) VALUES ('Blank place', '9000000014', '   ')$q$));
+SELECT pg_temp.ok('latitude without longitude refused', pg_temp.refused($q$INSERT INTO sp_leads (name, phone, location, latitude) VALUES ('A', '9000000015', 'X', 9.9)$q$));
+SELECT pg_temp.ok('latitude out of range refused', pg_temp.refused($q$INSERT INTO sp_leads (name, phone, location, latitude, longitude) VALUES ('A', '9000000016', 'X', 99, 78)$q$));
+SELECT pg_temp.ok('map link must be a web link', pg_temp.refused($q$INSERT INTO sp_leads (name, phone, location, map_link) VALUES ('A', '9000000017', 'X', 'javascript:alert(1)')$q$));
+SELECT pg_temp.ok('company longer than 120 refused', pg_temp.refused($q$INSERT INTO sp_leads (name, phone, location, company) VALUES ('A', '9000000018', 'X', repeat('c', 121))$q$));
+RESET ROLE;

@@ -1,11 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { Chemistry, Pack, Rate } from '../../lib/priceCalculator/index.ts';
 import { CHEMISTRIES, gstOn, inr, packLabel, packPrice, packWh, rateMap, sortPacks, whText } from '../../lib/priceCalculator/index.ts';
-import type { Lead, LeadInput, UploadPlan } from '../../lib/salesLeads/index.ts';
-import { assignPlan, cleanLead, leadProblem, matchesLead, planUpload, priceList, priceListFileName } from '../../lib/salesLeads/index.ts';
+import type { Lead, LeadInput, LeadRow, UploadPlan } from '../../lib/salesLeads/index.ts';
+import { assignPlan, cleanLead, leadProblem, mapText, mapUrl, matchesLead, parseMap, planUpload, priceList, priceListFileName } from '../../lib/salesLeads/index.ts';
 import { ConfirmButton, ErrorBox, Field, KindNotice, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
 
-type LeadRow = { name: string; phone: string; location: string | null };
 
 export interface LeadsApi {
   listPacks(): Promise<Pack[]>;
@@ -27,7 +26,79 @@ export interface LeadsApi {
 
 type Salesperson = { user_id: string; name: string };
 
-const EMPTY: LeadInput = { name: '', phone: '', location: '' };
+const EMPTY: LeadInput = { name: '', phone: '', location: '', company: '', map: '' };
+
+/** The lead's own details as the form holds them. */
+const toInput = (l: Lead): LeadInput => ({ name: l.name, phone: l.phone, location: l.location ?? '', company: l.company ?? '', map: mapText(l) });
+
+/**
+ * Name, company (optional), phone, location (required), map location (optional: this phone's GPS, a pasted
+ * map link, or "latitude, longitude") (KAN-142).
+ */
+function LeadFields({ draft, setDraft, idPrefix }: { draft: LeadInput; setDraft: (d: LeadInput) => void; idPrefix: string }) {
+  const [locating, setLocating] = useState(false);
+  const [gpsError, setGpsError] = useState<string | null>(null);
+  const map = parseMap(draft.map);
+  const url = map ? mapUrl(map) : null;
+  const useMyLocation = () => {
+    if (!('geolocation' in navigator)) {
+      setGpsError('This browser cannot give the location. Paste a map link instead.');
+      return;
+    }
+    setLocating(true);
+    setGpsError(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocating(false);
+        setDraft({ ...draft, map: `${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}` });
+      },
+      (err) => {
+        setLocating(false);
+        setGpsError(err.code === err.PERMISSION_DENIED ? 'Location is blocked for this app. Allow it in the browser settings, or paste a map link.' : 'Could not get the location. Try again outside, or paste a map link.');
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
+    );
+  };
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Name" className="basis-56 grow">
+          <input id={`${idPrefix}-name`} className={field} value={draft.name} maxLength={120} autoComplete="off" onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+        </Field>
+        <Field label="Company (optional)" className="basis-56 grow">
+          <input className={field} value={draft.company ?? ''} maxLength={120} autoComplete="off" onChange={(e) => setDraft({ ...draft, company: e.target.value })} />
+        </Field>
+        <Field label="Phone" className="basis-44 grow">
+          <input className={field} value={draft.phone} type="tel" inputMode="tel" autoComplete="off" onChange={(e) => setDraft({ ...draft, phone: e.target.value })} />
+        </Field>
+        <Field label="Location" className="basis-44 grow">
+          <input className={field} value={draft.location} maxLength={200} autoComplete="off" placeholder="Town or area" onChange={(e) => setDraft({ ...draft, location: e.target.value })} />
+        </Field>
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Map location (optional)" className="basis-72 grow">
+          <input
+            className={field}
+            value={draft.map ?? ''}
+            maxLength={500}
+            autoComplete="off"
+            placeholder="Paste a Google Maps link, or 9.9252, 78.1198"
+            onChange={(e) => setDraft({ ...draft, map: e.target.value })}
+          />
+        </Field>
+        <button type="button" className="genie-btn-secondary" disabled={locating} onClick={useMyLocation}>
+          {locating ? 'Finding…' : 'Use my location'}
+        </button>
+        {url && (
+          <a className="genie-btn-secondary" href={url} target="_blank" rel="noopener noreferrer">
+            Open map
+          </a>
+        )}
+      </div>
+      {gpsError && <KindNotice title="No location from the phone" next={gpsError} />}
+    </div>
+  );
+}
 
 /**
  * KAN-141: a salesperson's own leads (name, phone, location), the battery models each lead wants, and a
@@ -208,7 +279,7 @@ function LeadList({
     setSaving(true);
     onError(null);
     try {
-      const n = await api.addLeads(upload.plan.add.map(({ name, phone, location }) => ({ name, phone, location })));
+      const n = await api.addLeads(upload.plan.add.map(({ row: _row, ...lead }) => lead));
       await onUploaded();
       setUploaded(`${n} ${n === 1 ? 'lead' : 'leads'} added from ${upload.file}.`);
       setUpload(null);
@@ -226,16 +297,8 @@ function LeadList({
           <h3 className="genie-card-title">Add a lead</h3>
           <p className="text-xs text-genie-text-secondary">Your leads are yours: other salespeople cannot see them{isAdmin ? '' : ' (the admin can)'}.</p>
         </div>
-        <div className="flex flex-wrap items-end gap-3">
-          <Field label="Name" className="basis-56 grow">
-            <input className={field} value={draft.name} maxLength={120} autoComplete="off" onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-          </Field>
-          <Field label="Phone" className="basis-44 grow">
-            <input className={field} value={draft.phone} type="tel" inputMode="tel" autoComplete="off" onChange={(e) => setDraft({ ...draft, phone: e.target.value })} />
-          </Field>
-          <Field label="Location (optional)" className="basis-44 grow">
-            <input className={field} value={draft.location} maxLength={200} autoComplete="off" onChange={(e) => setDraft({ ...draft, location: e.target.value })} />
-          </Field>
+        <LeadFields draft={draft} setDraft={setDraft} idPrefix="new-lead" />
+        <div>
           <button type="button" className="genie-btn-primary" disabled={saving} onClick={add}>
             Add lead
           </button>
@@ -249,7 +312,7 @@ function LeadList({
       <section className="genie-card">
         <div>
           <h3 className="genie-card-title">Upload leads</h3>
-          <p className="text-xs text-genie-text-secondary">Excel (.xlsx, .xls) or .csv with a first row of headings: Name, Phone, Location (Mobile, City and Place also work).</p>
+          <p className="text-xs text-genie-text-secondary">Excel (.xlsx, .xls) or .csv with a first row of headings: Name, Phone, Location; Company and Map are optional (Mobile, City, Place also work).</p>
         </div>
         {!upload && (
           <label className="genie-btn-secondary w-fit cursor-pointer">
@@ -276,7 +339,7 @@ function LeadList({
         </div>
         {leads.length > 0 && (
           <div className="flex flex-wrap items-end gap-3">
-            <Field label="Search name, phone or place" className="basis-64 grow">
+            <Field label="Search name, company, phone or place" className="basis-64 grow">
               <input className={field} value={query} type="search" onChange={(e) => setQuery(e.target.value)} />
             </Field>
             {isAdmin && ownerIds.length > 1 && (
@@ -337,10 +400,13 @@ function LeadList({
                 )}
                 <button type="button" className="flex min-h-12 min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-left hover:bg-genie-muted" onClick={() => onOpen(l.id)}>
                   <span className="min-w-0">
-                    <span className="block font-medium text-genie-text">{l.name}</span>
+                    <span className="block font-medium text-genie-text">
+                      {l.name}
+                      {l.company ? <span className="font-normal text-genie-text-secondary"> · {l.company}</span> : null}
+                    </span>
                     <span className="block text-sm text-genie-text-secondary">
                       {l.phone}
-                      {l.location ? ` · ${l.location}` : ''}
+                      {` · ${l.location}`}
                       {isAdmin ? ` · ${ownerName(l.owner_id)}` : ''}
                     </span>
                   </span>
@@ -361,7 +427,7 @@ function UploadPreview({ upload, saving, onAdd, onCancel }: { upload: { file: st
   const { plan, file } = upload;
   if (plan.missingColumns.length)
     return (
-      <KindNotice title={`${file}: no ${plan.missingColumns.join(' or ')} column`} next="Next: put headings in the first row (Name, Phone, Location) and choose the file again." actions={<LinkButton onClick={onCancel}>Choose another file</LinkButton>} />
+      <KindNotice title={`${file}: no ${plan.missingColumns.join(' or ')} column`} next="Next: put headings in the first row (Name, Phone, Location; Company and Map if you have them) and choose the file again." actions={<LinkButton onClick={onCancel}>Choose another file</LinkButton>} />
     );
   return (
     <div className="flex flex-col gap-3">
@@ -374,8 +440,9 @@ function UploadPreview({ upload, saving, onAdd, onCancel }: { upload: { file: st
         <ul className="max-h-48 overflow-auto rounded-genie-md border border-genie-border px-3 py-1 text-sm">
           {plan.add.map((r) => (
             <li key={r.row} className="py-1">
-              {r.name} · {r.phone}
-              {r.location ? ` · ${r.location}` : ''}
+              {r.name}
+              {r.company ? ` (${r.company})` : ''} · {r.phone} · {r.location}
+              {r.latitude != null || r.map_link ? ' · map' : ''}
             </li>
           ))}
         </ul>
@@ -432,7 +499,7 @@ function LeadPage({
   onDeleted: () => void;
   onError: (m: string | null) => void;
 }) {
-  const [draft, setDraft] = useState<LeadInput>({ name: lead.name, phone: lead.phone, location: lead.location ?? '' });
+  const [draft, setDraft] = useState<LeadInput>(toInput(lead));
   const [chemistry, setChemistry] = useState<Chemistry>('LFP');
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState<string | null>(null);
@@ -441,7 +508,8 @@ function LeadPage({
   const offered = sortPacks(packs.filter((p) => p.active && p.chemistry === chemistry));
   const chosen = new Set(lead.pack_ids);
   const problem = leadProblem(draft);
-  const changed = draft.name.trim() !== lead.name || (cleanLead(draft).phone ?? draft.phone) !== lead.phone || draft.location.trim() !== (lead.location ?? '');
+  const saved = JSON.stringify(cleanLead(toInput(lead)));
+  const changed = problem ? JSON.stringify(draft) !== JSON.stringify(toInput(lead)) : JSON.stringify(cleanLead(draft)) !== saved;
   const canShareFiles = typeof navigator !== 'undefined' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File([''], 'x.pdf', { type: 'application/pdf' })] });
 
   const run = async (f: () => Promise<void>) => {
@@ -502,26 +570,23 @@ function LeadPage({
       <section className="genie-card">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h3 className="genie-card-title">{lead.name}</h3>
+            <h3 className="genie-card-title">
+              {lead.name}
+              {lead.company ? <span className="font-normal text-genie-text-secondary"> · {lead.company}</span> : null}
+            </h3>
             <p className="text-xs text-genie-text-secondary">
               {ownerName ? `${ownerName}'s lead · ` : ''}added {formatDateTime(lead.created_at)}
               {lead.assigned_at ? ` · ${assign ? 'assigned' : 'assigned to you'} ${formatDateTime(lead.assigned_at)}` : ''}
             </p>
           </div>
-          <a className="genie-btn-secondary" href={`tel:${lead.phone}`}>
-            Call {lead.phone}
-          </a>
+          <div className="flex flex-wrap gap-2">
+            <a className="genie-btn-secondary" href={`tel:${lead.phone}`}>
+              Call {lead.phone}
+            </a>
+          </div>
         </div>
-        <div className="flex flex-wrap items-end gap-3">
-          <Field label="Name" className="basis-56 grow">
-            <input className={field} value={draft.name} maxLength={120} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-          </Field>
-          <Field label="Phone" className="basis-44 grow">
-            <input className={field} value={draft.phone} type="tel" inputMode="tel" onChange={(e) => setDraft({ ...draft, phone: e.target.value })} />
-          </Field>
-          <Field label="Location (optional)" className="basis-44 grow">
-            <input className={field} value={draft.location} maxLength={200} onChange={(e) => setDraft({ ...draft, location: e.target.value })} />
-          </Field>
+        <LeadFields draft={draft} setDraft={setDraft} idPrefix="lead" />
+        <div>
           <button type="button" className="genie-btn-secondary" disabled={busy || !changed || !!problem} onClick={save}>
             Save changes
           </button>
@@ -582,7 +647,7 @@ function LeadPage({
       <section className="genie-card">
         <div>
           <h3 className="genie-card-title">Price list for {lead.name}</h3>
-          <p className="text-xs text-genie-text-secondary">PDF with the lead's name, phone and location; prepared by {preparedBy || 'you'}.</p>
+          <p className="text-xs text-genie-text-secondary">PDF with the lead's name, company, phone and location; prepared by {preparedBy || 'you'}.</p>
         </div>
         {list.left.length > 0 && (
           <KindNotice title="Not in the price list">

@@ -12,7 +12,12 @@ export interface Lead {
   owner_id: string;
   name: string;
   phone: string;
-  location: string | null;
+  location: string;
+  /** KAN-142: optional company, optional map location. */
+  company?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  map_link?: string | null;
   created_at: string;
   updated_at: string;
   /** Set when the admin gave the lead to its owner (KAN-141). */
@@ -26,6 +31,56 @@ export interface LeadInput {
   name: string;
   phone: string;
   location: string;
+  /** Optional (KAN-142). */
+  company?: string;
+  /** Optional map location as typed: "9.9252, 78.1198" or a map link (KAN-142). */
+  map?: string;
+}
+
+export interface MapPoint {
+  latitude: number | null;
+  longitude: number | null;
+  map_link: string | null;
+}
+
+const NO_MAP: MapPoint = { latitude: null, longitude: null, map_link: null };
+const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
+const point = (lat: number, lng: number) => (Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { latitude: round6(lat), longitude: round6(lng) } : null);
+
+/**
+ * Reads an optional map location: empty = none; "9.9252, 78.1198" = coordinates; a web link (Google Maps
+ * or any other) is kept, with its coordinates when the link carries them (@lat,lng, q=lat,lng, ll=…).
+ * Undefined when the text is neither.
+ */
+export function parseMap(text: string | undefined): MapPoint | undefined {
+  const t = String(text ?? '').trim();
+  if (!t) return NO_MAP;
+  const pair = /^(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/.exec(t);
+  if (pair) {
+    const p = point(Number(pair[1]), Number(pair[2]));
+    return p ? { ...p, map_link: null } : undefined;
+  }
+  if (!/^https?:\/\/\S+$/i.test(t) || t.length > 500) return undefined;
+  let readable = t;
+  try {
+    readable = decodeURIComponent(t.replace(/\+/g, ' '));
+  } catch {
+    /* a link with a stray % sign: read it as it is */
+  }
+  const inLink = /[@=](-?\d{1,3}\.\d+),\s*(-?\d{1,3}\.\d+)/.exec(readable);
+  const p = inLink ? point(Number(inLink[1]), Number(inLink[2])) : null;
+  return { latitude: p?.latitude ?? null, longitude: p?.longitude ?? null, map_link: t };
+}
+
+/** Text for the map box of a saved lead. */
+export const mapText = (lead: Pick<Lead, 'latitude' | 'longitude' | 'map_link'>): string =>
+  lead.map_link ?? (lead.latitude != null && lead.longitude != null ? `${Number(lead.latitude)}, ${Number(lead.longitude)}` : '');
+
+/** Where "Open map" goes: the saved link, else Google Maps at the coordinates; null when no map location. */
+export function mapUrl(lead: Pick<Lead, 'latitude' | 'longitude' | 'map_link'>): string | null {
+  if (lead.map_link) return lead.map_link;
+  if (lead.latitude != null && lead.longitude != null) return `https://www.google.com/maps/search/?api=1&query=${Number(lead.latitude)},${Number(lead.longitude)}`;
+  return null;
 }
 
 /**
@@ -44,16 +99,23 @@ export function leadProblem(input: LeadInput): string | null {
   if (!name) return 'Type the name.';
   if (name.length > 120) return 'The name is longer than 120 letters.';
   if (!normalizePhone(input.phone)) return 'Type a phone number of 7 to 15 digits, for example 9876543210 or +91 98765 43210.';
+  if (!input.location.trim()) return 'Type the location (town or area).';
   if (input.location.trim().length > 200) return 'The location is longer than 200 letters.';
+  if ((input.company ?? '').trim().length > 120) return 'The company name is longer than 120 letters.';
+  if (parseMap(input.map) === undefined) return 'Map location: paste a map link (https://…) or type latitude, longitude such as 9.9252, 78.1198, or leave it empty.';
   return null;
 }
 
-/** A lead ready to save: trimmed, phone normalized, empty location as null. Call after leadProblem. */
+/** A lead ready to save: trimmed, phone normalized, empty company as null, map read. Call after leadProblem. */
 export const cleanLead = (input: LeadInput) => ({
   name: input.name.trim(),
   phone: normalizePhone(input.phone) as string,
-  location: input.location.trim() || null,
+  location: input.location.trim(),
+  company: (input.company ?? '').trim() || null,
+  ...(parseMap(input.map) ?? NO_MAP),
 });
+
+export type LeadRow = ReturnType<typeof cleanLead>;
 
 // ---- Upload (Excel or CSV) ----
 
@@ -62,7 +124,11 @@ export interface UploadRow {
   row: number;
   name: string;
   phone: string;
-  location: string | null;
+  location: string;
+  company: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  map_link: string | null;
 }
 
 export interface UploadProblem {
@@ -83,6 +149,8 @@ export interface UploadPlan {
 const NAME_HEADERS = ['name', 'lead name', 'customer name', 'customer', 'dealer', 'dealer name', 'full name', 'contact name'];
 const PHONE_HEADERS = ['phone', 'phone number', 'mobile', 'mobile number', 'mobile no', 'phone no', 'contact', 'contact number', 'number', 'whatsapp'];
 const LOCATION_HEADERS = ['location', 'place', 'city', 'town', 'area', 'district', 'address'];
+const COMPANY_HEADERS = ['company', 'company name', 'firm', 'firm name', 'business', 'business name', 'shop', 'shop name', 'organisation', 'organization'];
+const MAP_HEADERS = ['map', 'map link', 'map location', 'google map', 'google maps', 'gps', 'coordinates', 'location link'];
 
 const headerKey = (h: unknown) => String(h ?? '').trim().toLowerCase().replace(/[._:]/g, ' ').replace(/\s+/g, ' ');
 
@@ -94,7 +162,7 @@ export function planUpload(rows: unknown[][], existingPhones: Iterable<string>):
   const plan: UploadPlan = { add: [], already: [], problems: [], missingColumns: [] };
   const headerAt = rows.findIndex((r) => Array.isArray(r) && r.some((c) => String(c ?? '').trim() !== ''));
   if (headerAt < 0) {
-    plan.missingColumns = ['Name', 'Phone'];
+    plan.missingColumns = ['Name', 'Phone', 'Location'];
     return plan;
   }
   const header = rows[headerAt].map(headerKey);
@@ -102,8 +170,11 @@ export function planUpload(rows: unknown[][], existingPhones: Iterable<string>):
   const nameCol = col(NAME_HEADERS);
   const phoneCol = col(PHONE_HEADERS);
   const locationCol = col(LOCATION_HEADERS);
+  const companyCol = col(COMPANY_HEADERS);
+  const mapCol = col(MAP_HEADERS);
   if (nameCol < 0) plan.missingColumns.push('Name');
   if (phoneCol < 0) plan.missingColumns.push('Phone');
+  if (locationCol < 0) plan.missingColumns.push('Location');
   if (plan.missingColumns.length) return plan;
 
   const seen = new Set(existingPhones);
@@ -113,14 +184,17 @@ export function planUpload(rows: unknown[][], existingPhones: Iterable<string>):
     const name = cell(nameCol);
     const rawPhone = cell(phoneCol);
     const location = cell(locationCol);
-    if (!name && !rawPhone && !location) continue; // empty row
+    const company = cell(companyCol);
+    const map = cell(mapCol);
+    if (!name && !rawPhone && !location && !company) continue; // empty row
     const row = i + 1;
-    const problem = leadProblem({ name, phone: rawPhone, location });
+    const input = { name, phone: rawPhone, location, company, map };
+    const problem = leadProblem(input);
     if (problem) {
       plan.problems.push({ row, text: `${name || 'No name'}${rawPhone ? ` (${rawPhone})` : ''}: ${problem}` });
       continue;
     }
-    const lead = { row, ...cleanLead({ name, phone: rawPhone, location }) };
+    const lead = { row, ...cleanLead(input) };
     if (seen.has(lead.phone)) plan.already.push(lead);
     else {
       seen.add(lead.phone);
@@ -200,13 +274,14 @@ export function assignPlan(ids: string[], ownerId: string, leads: Pick<Lead, 'id
   return { move, clash, already };
 }
 
-/** Search leads by name, phone or location. */
-export function matchesLead(lead: Pick<Lead, 'name' | 'phone' | 'location'>, query: string): boolean {
+/** Search leads by name, company, phone or location. */
+export function matchesLead(lead: Pick<Lead, 'name' | 'phone' | 'location' | 'company'>, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   const digits = q.replace(/\D/g, '');
   return (
     lead.name.toLowerCase().includes(q) ||
+    (lead.company ?? '').toLowerCase().includes(q) ||
     (lead.location ?? '').toLowerCase().includes(q) ||
     (digits.length >= 3 && lead.phone.replace(/\D/g, '').includes(digits))
   );
