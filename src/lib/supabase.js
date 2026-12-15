@@ -3711,6 +3711,16 @@ export const salesLeads = {
     spData(await supabase.from('sp_lead_packs').delete().eq('lead_id', leadId).eq('pack_id', packId))
   },
 
+  /** Price lists shared or downloaded (KAN-143), newest first: own leads' (admin: all). */
+  async listPriceLists(limit = 500) {
+    return spData(await supabase.from('sp_price_lists').select('*').order('made_at', { ascending: false }).limit(limit)) || []
+  },
+
+  /** Record a price list just shared or downloaded against its lead. */
+  async addPriceList(row) {
+    return spData(await supabase.from('sp_price_lists').insert(row).select('*').single())
+  },
+
   /** Admin: give leads to another salesperson (the database checks they have Sales access). */
   async assignLeads(ids, ownerId) {
     if (!ids.length) return 0

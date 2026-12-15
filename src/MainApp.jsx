@@ -24,6 +24,7 @@ import CustomerMeasures from "./components/vehicleService/CustomerMeasures";
 import PriceCalculator from "./components/sales/PriceCalculator";
 import PriceRates from "./components/sales/PriceRates";
 import Leads from "./components/sales/Leads";
+import PriceLists from "./components/sales/PriceLists";
 import { useRole } from "./hooks/useRole";
 import { recordView, restoreState, startView, syncView } from "./lib/appHistory";
 import PullToRefresh from "./components/PullToRefresh";
@@ -70,10 +71,17 @@ function MainApp() {
 
   // Pages are history entries, so the phone's back button steps back through them
   // (src/lib/appHistory.ts). Redirects below only replace the entry.
+  // KAN-143: Price lists → open a lead on the Leads screen.
+  const [leadToOpen, setLeadToOpen] = useState(null);
   const openView = useCallback((view) => {
     recordView(view);
     setCurrentView(view);
   }, []);
+  // From the menu, Leads opens on its list (not on a lead picked earlier from Price lists).
+  const openMenuView = useCallback((view) => {
+    setLeadToOpen(null);
+    openView(view);
+  }, [openView]);
   useEffect(() => {
     syncView(currentView);
   }, [currentView]);
@@ -155,7 +163,7 @@ function MainApp() {
   // Redirect away from the sales views without access (KAN-139)
   useEffect(() => {
     if (salesLoading) return;
-    if (((currentView === "sales-price-calculator" || currentView === "sales-leads") && !canUsePriceCalculator) || (currentView === "sales-price-rates" && !canManagePrices)) {
+    if ((["sales-price-calculator", "sales-leads", "sales-price-lists"].includes(currentView) && !canUsePriceCalculator) || (currentView === "sales-price-rates" && !canManagePrices)) {
       setCurrentView("ah-balancer");
     }
   }, [currentView, canUsePriceCalculator, canManagePrices, salesLoading]);
@@ -219,7 +227,8 @@ function MainApp() {
         label: "Sales",
         breadcrumb: "Sales",
         items: [
-          ...(canUsePriceCalculator ? [{ id: "sales-leads", label: "Leads", description: "Your leads, the battery models they want and their price list (KAN-141)" }] : []),
+          ...(canUsePriceCalculator ? [{ id: "sales-price-lists", label: "Price lists", description: "Choose the lead, tick the batteries, send the price list; price lists sent (KAN-143)" }] : []),
+          ...(canUsePriceCalculator ? [{ id: "sales-leads", label: "Leads", description: "Your leads, the batteries they want and their price lists (KAN-141)" }] : []),
           ...(canUsePriceCalculator ? [{ id: "sales-price-calculator", label: "Price calculator", description: "Price of LFP and NMC packs: V × Ah × price per Wh, with 18% GST" }] : []),
           ...(canManagePrices ? [{ id: "sales-price-rates", label: "Price per Wh", description: "LFP and NMC price per Wh and their pack lists (admin)" }] : []),
         ],
@@ -326,7 +335,7 @@ function MainApp() {
       <GenieShell
         groups={navigationGroups}
         currentView={currentView}
-        onSelect={openView}
+        onSelect={openMenuView}
         user={shellUser}
         onSignOut={handleSignOut}
         topBarRight={
@@ -418,7 +427,18 @@ function MainApp() {
             {currentView === "sales-price-calculator" && canUsePriceCalculator && <PriceCalculator api={priceCalculator} />}
             {currentView === "sales-price-rates" && canManagePrices && <PriceRates api={priceCalculator} />}
             {currentView === "sales-leads" && canUsePriceCalculator && currentUser && (
-              <Leads api={salesLeads} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={isAdmin} />
+              <Leads key={leadToOpen ?? "list"} api={salesLeads} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={isAdmin} initial={leadToOpen ? { openLeadId: leadToOpen } : undefined} />
+            )}
+            {currentView === "sales-price-lists" && canUsePriceCalculator && currentUser && (
+              <PriceLists
+                api={salesLeads}
+                me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }}
+                isAdmin={isAdmin}
+                onOpenLead={(id) => {
+                  setLeadToOpen(id);
+                  openView("sales-leads");
+                }}
+              />
             )}
             {currentView === "inventory" && <InventoryManagement />}
             {currentView === "accounting" && <AccountingDashboard />}
@@ -476,7 +496,7 @@ function MainApp() {
                       <button
                         key={item.id}
                         onClick={() => {
-                          openView(item.id);
+                          openMenuView(item.id);
                           handleCommandClose();
                         }}
                         className={`flex w-full flex-col items-start gap-1 rounded-xl px-4 py-3 text-left transition ${

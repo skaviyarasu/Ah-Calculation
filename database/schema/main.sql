@@ -522,6 +522,9 @@
 -- atlas:import functions/sp_lead_owner_ok.sql
 -- atlas:import policies/own_leads.sql
 -- atlas:import policies/own_lead_packs.sql
+-- atlas:import tables/sp_price_lists.sql
+-- atlas:import policies/price_lists_of_own_leads_readable.sql
+-- atlas:import policies/price_lists_of_own_leads_added.sql
 -- atlas:import policies/price_packs_readable.sql
 -- atlas:import policies/price_packs_managed.sql
 -- atlas:import policies/price_rates_readable.sql

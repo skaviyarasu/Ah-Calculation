@@ -288,3 +288,119 @@ export function matchesLead(lead: Pick<Lead, 'name' | 'phone' | 'location' | 'co
 }
 
 export { packLabel };
+
+// ---- Price lists sent (KAN-143) ----
+
+/** A price list is valid for this many days from its date. */
+export const PRICE_LIST_VALID_DAYS = 7;
+
+/** One battery line as it was sent (kept in sp_price_lists.lines). */
+export interface SentLine {
+  label: string;
+  chemistry: Chemistry;
+  voltage_v: number;
+  capacity_ah: number;
+  wh: number;
+  rate_per_wh: number;
+  price: number;
+  gst_pct: number;
+  gst: number;
+  with_gst: number;
+}
+
+export type SentHow = 'shared' | 'downloaded';
+
+/** A price list as recorded against its lead (table sp_price_lists). */
+export interface SentPriceList {
+  id: string;
+  lead_id: string;
+  made_by: string | null;
+  made_by_name: string;
+  made_at: string;
+  /** "2026-12-15" */
+  list_date: string;
+  valid_until: string;
+  sent_how: SentHow;
+  resent_from: string | null;
+  lead_name: string;
+  lead_company: string | null;
+  lead_phone: string;
+  lead_location: string | null;
+  lines: SentLine[];
+}
+
+export type NewPriceList = Omit<SentPriceList, 'id' | 'made_by' | 'made_at'>;
+
+/** "2026-12-15" for a local date. */
+export const isoDate = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** Local date of "2026-12-15". */
+export const fromIsoDate = (s: string): Date => {
+  const [y, m, d] = s.slice(0, 10).split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+export const addDays = (d: Date, n: number): Date => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+
+/** The priced lines as they will be sent. */
+export const sentLines = (lines: PriceListLine[]): SentLine[] =>
+  lines.map((l) => ({
+    label: packLabel(l.pack),
+    chemistry: l.pack.chemistry,
+    voltage_v: Number(l.pack.voltage_v),
+    capacity_ah: Number(l.pack.capacity_ah),
+    wh: l.wh,
+    rate_per_wh: l.ratePerWh,
+    price: l.price,
+    gst_pct: l.gstPct,
+    gst: l.gst,
+    with_gst: l.withGst,
+  }));
+
+/** A new price list for a lead, dated today, valid for 7 days. */
+export function newPriceList(
+  lead: Pick<Lead, 'id' | 'name' | 'company' | 'phone' | 'location'>,
+  lines: PriceListLine[],
+  preparedBy: string,
+  date: Date,
+  how: SentHow
+): NewPriceList {
+  return {
+    lead_id: lead.id,
+    made_by_name: preparedBy || 'Salesperson',
+    list_date: isoDate(date),
+    valid_until: isoDate(addDays(date, PRICE_LIST_VALID_DAYS)),
+    sent_how: how,
+    resent_from: null,
+    lead_name: lead.name,
+    lead_company: lead.company ?? null,
+    lead_phone: lead.phone,
+    lead_location: lead.location ?? null,
+    lines: sentLines(lines),
+  };
+}
+
+/** An old price list sent again as it was: same date, prices and valid-until; recorded as a re-send. */
+export const resend = (old: SentPriceList, preparedBy: string, how: SentHow): NewPriceList => ({
+  lead_id: old.lead_id,
+  made_by_name: preparedBy || old.made_by_name,
+  list_date: old.list_date,
+  valid_until: old.valid_until,
+  sent_how: how,
+  resent_from: old.id,
+  lead_name: old.lead_name,
+  lead_company: old.lead_company,
+  lead_phone: old.lead_phone,
+  lead_location: old.lead_location,
+  lines: old.lines,
+});
+
+/** True when the price list's valid-until date has passed. */
+export const isExpired = (p: Pick<SentPriceList, 'valid_until'>, today: Date): boolean => p.valid_until < isoDate(today);
+
+/** What goes into the PDF for a price list (new or re-sent). */
+export const pdfInput = (p: NewPriceList) => ({
+  lead: { name: p.lead_name, company: p.lead_company, phone: p.lead_phone, location: p.lead_location },
+  preparedBy: p.made_by_name,
+  date: fromIsoDate(p.list_date),
+  validUntil: fromIsoDate(p.valid_until),
+  lines: p.lines,
+});
