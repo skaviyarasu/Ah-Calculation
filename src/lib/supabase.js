@@ -3670,7 +3670,7 @@ export const priceCalculator = {
 
 // KAN-141: sales leads (sp_leads, sp_lead_packs; migration 20261215120000_sales_leads). Row-level security
 // shows a salesperson only their own leads; the admin sees everyone's.
-const LEAD_COLUMNS = 'id, owner_id, name, phone, location, created_at, updated_at, assigned_by, assigned_at, sp_lead_packs(pack_id)'
+const LEAD_COLUMNS = 'id, owner_id, name, company, phone, location, latitude, longitude, map_link, created_at, updated_at, assigned_by, assigned_at, sp_lead_packs(pack_id)'
 const toLead = (row) => {
   const { sp_lead_packs: chosen, ...lead } = row
   return { ...lead, pack_ids: (chosen || []).map((c) => c.pack_id) }

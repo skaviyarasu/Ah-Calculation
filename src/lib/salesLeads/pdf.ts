@@ -7,7 +7,7 @@ import { dateText, packLabel, rs } from './index.ts';
 import { whText } from '../priceCalculator/index.ts';
 
 export interface PriceListDoc {
-  lead: { name: string; phone: string; location: string | null };
+  lead: { name: string; phone: string; location: string | null; company?: string | null };
   preparedBy: string;
   date: Date;
   lines: PriceListLine[];
@@ -48,6 +48,10 @@ export async function priceListPdf(doc: PriceListDoc): Promise<Blob> {
   };
   pair('For', doc.lead.name, left, y);
   pair('Date', dateText(doc.date), 110, y);
+  if (doc.lead.company) {
+    y += 6;
+    pair('Company', doc.lead.company, left, y);
+  }
   y += 6;
   pair('Phone', doc.lead.phone, left, y);
   pair('Prepared by', doc.preparedBy || '-', 110, y);
