@@ -103,7 +103,7 @@ function MainApp() {
     canSeeCost,
     loading: serviceLoading,
   } = useVehicleServiceAccess(isAdmin, loading);
-  // KAN-139: sales price calculator (Sales role) and price per kWh + packs (admin).
+  // KAN-139: sales price calculator (Sales role) and price per Wh + packs (admin).
   const { canUse: canUsePriceCalculator, canManage: canManagePrices, loading: salesLoading } = useSalesAccess(isAdmin, loading);
   // A scanned unit sticker opens the app at ?unit=TAG: show that unit under Job cards.
   const [scannedUnitTag] = useState(() => new URLSearchParams(window.location.search).get("unit"));
@@ -218,8 +218,8 @@ function MainApp() {
         label: "Sales",
         breadcrumb: "Sales",
         items: [
-          ...(canUsePriceCalculator ? [{ id: "sales-price-calculator", label: "Price calculator", description: "Price of LFP and NMC packs from the price per kWh, with 18% GST" }] : []),
-          ...(canManagePrices ? [{ id: "sales-price-rates", label: "Price per kWh", description: "LFP and NMC price per kWh and their pack lists (admin)" }] : []),
+          ...(canUsePriceCalculator ? [{ id: "sales-price-calculator", label: "Price calculator", description: "Price of LFP and NMC packs: V × Ah × price per Wh, with 18% GST" }] : []),
+          ...(canManagePrices ? [{ id: "sales-price-rates", label: "Price per Wh", description: "LFP and NMC price per Wh and their pack lists (admin)" }] : []),
         ],
       },
       {

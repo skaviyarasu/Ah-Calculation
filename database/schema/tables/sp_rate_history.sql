@@ -2,8 +2,8 @@
 CREATE TABLE "sp_rate_history" (
   "id" uuid NOT NULL DEFAULT gen_random_uuid(),
   "chemistry" text NOT NULL,
-  "old_rate" numeric(12,2) NULL,
-  "new_rate" numeric(12,2) NULL,
+  "old_rate" numeric(12,4) NULL,
+  "new_rate" numeric(12,4) NULL,
   "old_gst_pct" numeric(5,2) NULL,
   "new_gst_pct" numeric(5,2) NULL,
   "changed_by" uuid NULL,
@@ -13,6 +13,6 @@ CREATE TABLE "sp_rate_history" (
 );
 -- create index
 CREATE INDEX "sp_rate_history_changed_at_idx" ON "sp_rate_history" ("changed_at");
-COMMENT ON TABLE "sp_rate_history" IS 'Every change of a chemistry''s price per kWh or GST % (null = not set), written by a trigger (KAN-139).';
+COMMENT ON TABLE "sp_rate_history" IS 'Every change of a chemistry''s price per Wh or GST % (null = not set), written by a trigger (KAN-139, KAN-140). Rates entered per kWh before KAN-140 were divided by 1000.';
 -- enable row-level security for "sp_rate_history" table
 ALTER TABLE "sp_rate_history" ENABLE ROW LEVEL SECURITY;

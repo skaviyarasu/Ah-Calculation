@@ -1,19 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Chemistry, Pack, Rate, RateChange } from '../../lib/priceCalculator/index.ts';
-import { CHEMISTRIES, gstOn, inr, packKwh, packPrice, parsePrice, rateMap, sortPacks } from '../../lib/priceCalculator/index.ts';
+import { CHEMISTRIES, gstOn, inr, inrRate, packPrice, packWh, parseRate, rateMap, sortPacks, whText } from '../../lib/priceCalculator/index.ts';
 import { ConfirmButton, ErrorBox, Field, KindNotice, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
 import type { PriceCalculatorApi } from './PriceCalculator.tsx';
 
 export interface PriceRatesApi extends PriceCalculatorApi {
   savePack(pack: Partial<Pack> & Pick<Pack, 'chemistry' | 'voltage_v' | 'capacity_ah' | 'active'>): Promise<Pack>;
-  setRate(chemistry: Chemistry, ratePerKwh: number, gstPct: number): Promise<unknown>;
+  setRate(chemistry: Chemistry, ratePerWh: number, gstPct: number): Promise<unknown>;
   listRateHistory(): Promise<RateChange[]>;
 }
 
 type RateDraft = { rate: string; gst: string };
 
 /**
- * KAN-139: the admin sets the price per kWh (before GST) and GST % for LFP and for NMC, the same for
+ * KAN-139 / KAN-140: the admin sets the price per Wh (before GST) and GST % for LFP and for NMC, the same for
  * every dealer, and keeps a separate list of packs (voltage, Ah) for each chemistry. The sales team's
  * Price calculator reads these, so a change here is the price everyone uses from their next load.
  */
@@ -56,11 +56,11 @@ export default function PriceRates({ api }: { api: PriceRatesApi }) {
   const current = useMemo(() => rateMap(rates), [rates]);
   const draftOf = (c: Chemistry): RateDraft => {
     const r = current.get(c);
-    return drafts[c] ?? { rate: r ? String(r.rate_per_kwh) : '', gst: r ? String(r.gst_pct) : '18' };
+    return drafts[c] ?? { rate: r ? String(r.rate_per_wh) : '', gst: r ? String(r.gst_pct) : '18' };
   };
   const parsedOf = (c: Chemistry) => {
     const d = draftOf(c);
-    const rate = parsePrice(d.rate);
+    const rate = parseRate(d.rate);
     const gst = d.gst.trim() === '' ? null : Number(d.gst);
     return { rate, gst: gst !== null && gst >= 0 && gst <= 100 ? gst : null };
   };
@@ -73,7 +73,7 @@ export default function PriceRates({ api }: { api: PriceRatesApi }) {
     if (invalid.includes(c)) return false;
     const { rate, gst } = parsedOf(c);
     const r = current.get(c);
-    return !r || r.rate_per_kwh !== rate || r.gst_pct !== gst;
+    return !r || r.rate_per_wh !== rate || r.gst_pct !== gst;
   });
 
   const saveRates = () =>
@@ -110,9 +110,9 @@ export default function PriceRates({ api }: { api: PriceRatesApi }) {
 
       <section className="genie-card">
         <div>
-          <h3 className="genie-card-title">Price per kWh</h3>
+          <h3 className="genie-card-title">Price per Wh</h3>
           <p className="text-xs text-genie-text-secondary">
-            Before GST, the same for every dealer. Pack price = V × Ah ÷ 1000 × price per kWh. The sales team's Price calculator uses these prices; they cannot change them.
+            Before GST, the same for every dealer. Pack price = V × Ah × price per Wh (for example 48 V × 30 Ah × 11.9). The sales team's Price calculator uses these prices; they cannot change them.
           </p>
         </div>
         <div className="flex flex-col gap-4">
@@ -123,7 +123,7 @@ export default function PriceRates({ api }: { api: PriceRatesApi }) {
             return (
               <div key={c} className="flex flex-wrap items-end gap-3">
                 <span className="w-12 pb-3 text-base font-semibold">{c}</span>
-                <Field label={`${c} price per kWh ₹`} className="basis-44 grow sm:grow-0">
+                <Field label={`${c} price per Wh ₹`} className="basis-44 grow sm:grow-0">
                   <input
                     className={`${field} ${bad ? 'border-genie-danger-fg' : changes.includes(c) ? 'border-genie-primary' : ''}`}
                     inputMode="decimal"
@@ -136,13 +136,13 @@ export default function PriceRates({ api }: { api: PriceRatesApi }) {
                   <input className={field} type="number" inputMode="decimal" min={0} max={100} step="0.01" value={d.gst} onChange={(e) => setDrafts({ ...drafts, [c]: { ...d, gst: e.target.value } })} />
                 </Field>
                 <span className="pb-3 text-xs text-genie-text-secondary">
-                  {r ? `now ${inr(r.rate_per_kwh)} · GST ${r.gst_pct}% · since ${formatDateTime(r.updated_at)}` : 'not set yet: the calculator cannot price ' + c}
+                  {r ? `now ${inrRate(r.rate_per_wh)} · GST ${r.gst_pct}% · since ${formatDateTime(r.updated_at)}` : 'not set yet: the calculator cannot price ' + c}
                 </span>
               </div>
             );
           })}
         </div>
-        {invalid.length > 0 && <KindNotice title="Check the price" next="Next: type a number such as 16000 or 16000.50, and GST from 0 to 100." />}
+        {invalid.length > 0 && <KindNotice title="Check the price" next="Next: type a number such as 11.9 or 11.95 (up to 4 decimals), and GST from 0 to 100." />}
         {saved && <p className="text-sm text-genie-success-fg">{saved}</p>}
         <div className="flex flex-wrap gap-3">
           <button type="button" className="genie-btn-primary" disabled={busy || changes.length === 0 || invalid.length > 0} onClick={saveRates}>
@@ -176,7 +176,7 @@ export default function PriceRates({ api }: { api: PriceRatesApi }) {
                     <tr>
                       <th className="py-2 pr-3 font-medium">Voltage</th>
                       <th className="py-2 pr-3 font-medium">Ah</th>
-                      <th className="hidden py-2 pr-3 font-medium sm:table-cell">kWh</th>
+                      <th className="hidden py-2 pr-3 font-medium sm:table-cell">Wh</th>
                       <th className="py-2 pr-3 text-right font-medium">Price before GST</th>
                       <th className="hidden py-2 pr-3 text-right font-medium sm:table-cell">With GST</th>
                       <th className="py-2" />
@@ -184,14 +184,14 @@ export default function PriceRates({ api }: { api: PriceRatesApi }) {
                   </thead>
                   <tbody>
                     {list.map((p) => {
-                      const price = r ? packPrice(p, r.rate_per_kwh) : null;
+                      const price = r ? packPrice(p, r.rate_per_wh) : null;
                       return (
                         <tr key={p.id} className={`border-t border-genie-border ${p.active ? '' : 'text-genie-text-secondary'}`}>
                           <td className="py-2 pr-3">{Number(p.voltage_v)} V</td>
                           <td className="py-2 pr-3">
                             {Number(p.capacity_ah)} Ah{!p.active && <span className="ml-2 text-xs">(hidden)</span>}
                           </td>
-                          <td className="hidden py-2 pr-3 sm:table-cell">{packKwh(p)}</td>
+                          <td className="hidden py-2 pr-3 sm:table-cell">{whText(packWh(p))}</td>
                           <td className="py-2 pr-3 text-right">{price === null ? '—' : inr(price)}</td>
                           <td className="hidden py-2 pr-3 text-right sm:table-cell">{price === null || !r ? '—' : inr(price + gstOn(price, r.gst_pct))}</td>
                           <td className="py-2 text-right">
@@ -238,8 +238,8 @@ export default function PriceRates({ api }: { api: PriceRatesApi }) {
                 <tr>
                   <th className="py-2 pr-3 font-medium">When</th>
                   <th className="py-2 pr-3 font-medium">Chemistry</th>
-                  <th className="py-2 pr-3 text-right font-medium">Old per kWh</th>
-                  <th className="py-2 pr-3 text-right font-medium">New per kWh</th>
+                  <th className="py-2 pr-3 text-right font-medium">Old per Wh</th>
+                  <th className="py-2 pr-3 text-right font-medium">New per Wh</th>
                   <th className="hidden py-2 pr-3 text-right font-medium sm:table-cell">GST</th>
                 </tr>
               </thead>
@@ -248,8 +248,8 @@ export default function PriceRates({ api }: { api: PriceRatesApi }) {
                   <tr key={h.id} className="border-t border-genie-border">
                     <td className="py-2 pr-3">{formatDateTime(h.changed_at)}</td>
                     <td className="py-2 pr-3">{h.chemistry}</td>
-                    <td className="py-2 pr-3 text-right">{h.old_rate === null ? '—' : inr(h.old_rate)}</td>
-                    <td className="py-2 pr-3 text-right">{h.new_rate === null ? 'removed' : inr(h.new_rate)}</td>
+                    <td className="py-2 pr-3 text-right">{h.old_rate === null ? '—' : inrRate(h.old_rate)}</td>
+                    <td className="py-2 pr-3 text-right">{h.new_rate === null ? 'removed' : inrRate(h.new_rate)}</td>
                     <td className="hidden py-2 pr-3 text-right sm:table-cell">
                       {h.old_gst_pct !== null && h.new_gst_pct !== null && Number(h.old_gst_pct) !== Number(h.new_gst_pct) ? `${h.old_gst_pct}% → ${h.new_gst_pct}%` : `${h.new_gst_pct ?? h.old_gst_pct}%`}
                     </td>

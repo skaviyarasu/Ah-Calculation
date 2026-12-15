@@ -6,13 +6,16 @@ import {
   findPack,
   gstOn,
   inr,
-  packKwh,
+  inrRate,
   packLabel,
   packPrice,
+  packWh,
   parsePrice,
+  parseRate,
   rateMap,
   sortPacks,
   voltagesFor,
+  whText,
 } from '../../src/lib/priceCalculator/index.ts';
 import type { Pack, Rate } from '../../src/lib/priceCalculator/index.ts';
 
@@ -27,9 +30,10 @@ const packs: Pack[] = [
   pack('p6', 'LFP', 72, 40, false),
   pack('p7', 'NMC', 48, 30),
 ];
+// The admin's prices on 15 Dec 2026 (KAN-140): LFP ₹11.9 per Wh, NMC ₹12.9 per Wh.
 const rates: Rate[] = [
-  { chemistry: 'LFP', rate_per_kwh: 16000, gst_pct: 18, updated_at: '' },
-  { chemistry: 'NMC', rate_per_kwh: 18333.33, gst_pct: 18, updated_at: '' },
+  { chemistry: 'LFP', rate_per_wh: 11.9, gst_pct: 18, updated_at: '' },
+  { chemistry: 'NMC', rate_per_wh: 12.9, gst_pct: 18, updated_at: '' },
 ];
 
 describe('pack lists', () => {
@@ -45,55 +49,58 @@ describe('pack lists', () => {
     expect(findPack(packs, 'NMC', 48, 30)?.id).toBe('p7');
     expect(findPack(packs, 'LFP', 72, 40)).toBeNull();
     expect(packLabel(packs[4])).toBe('LFP 51.2 V 100 Ah');
-    expect(packKwh(packs[4])).toBe(5.12);
+  });
+  it('works out Wh as V × Ah', () => {
+    expect(packWh(packs[0])).toBe(1440);
+    expect(packWh(packs[4])).toBe(5120);
+    expect(packWh({ voltage_v: 51.2, capacity_ah: 10.5 })).toBe(537.6);
+    expect(whText(5120)).toBe('5,120');
   });
   it('sorts LFP before NMC, then by voltage and capacity', () => {
     expect(sortPacks(packs).map((p) => p.id)).toEqual(['p2', 'p1', 'p5', 'p3', 'p6', 'p7', 'p4']);
   });
 });
 
-describe('pack price from the rate per kWh', () => {
-  it('is V × Ah ÷ 1000 × rate', () => {
-    expect(packPrice({ voltage_v: 48, capacity_ah: 30 }, 16000)).toBe(23040); // 1.44 kWh
-    expect(packPrice({ voltage_v: 51.2, capacity_ah: 100 }, 15500)).toBe(79360); // 5.12 kWh, exact
-    expect(packPrice({ voltage_v: 60, capacity_ah: 24 }, 18333.33)).toBe(26400); // 1.44 × 18333.33 = 26399.9952 → 26400.00
+describe('pack price = V × Ah × price per Wh', () => {
+  it('uses the price per Wh directly', () => {
+    expect(packPrice({ voltage_v: 48, capacity_ah: 30 }, 11.9)).toBe(17136); // 1,440 Wh × 11.9
+    expect(packPrice({ voltage_v: 48, capacity_ah: 30 }, 12.9)).toBe(18576);
+    expect(packPrice({ voltage_v: 51.2, capacity_ah: 100 }, 11.9)).toBe(60928); // exact, no float drift
   });
-  it('rounds to the paisa', () => {
-    expect(packPrice({ voltage_v: 48, capacity_ah: 30 }, 15555.55)).toBe(22399.99); // 1.44 × 15555.55 = 22399.992
+  it('takes up to four decimals and rounds to the paisa', () => {
+    expect(packPrice({ voltage_v: 48, capacity_ah: 30 }, 12.3456)).toBe(17777.66); // 17777.664
+    expect(packPrice({ voltage_v: 51.2, capacity_ah: 10.5 }, 11.9)).toBe(6397.44); // 537.6 Wh
   });
 });
 
 describe('calculate', () => {
-  it('prices with the chemistry rate and adds 18% GST', () => {
+  it('prices with the chemistry price per Wh and adds 18% GST', () => {
     const r = calculate([{ packId: 'p1', quantity: 2 }], packs, rateMap(rates));
-    expect(r.lines[0].unitPrice).toBe(23040);
-    expect(r.amount).toBe(46080);
-    expect(r.gst).toBe(8294.4);
-    expect(r.total).toBe(54374.4);
+    expect(r.lines[0].wh).toBe(1440);
+    expect(r.lines[0].unitPrice).toBe(17136);
+    expect(r.amount).toBe(34272);
+    expect(r.gst).toBe(6168.96);
+    expect(r.total).toBe(40440.96);
   });
-  it('uses the NMC rate for NMC packs of the same size', () => {
+  it('uses the NMC price for NMC packs of the same size', () => {
     const r = calculate([{ packId: 'p1', quantity: 1 }, { packId: 'p7', quantity: 1 }], packs, rateMap(rates));
-    expect(r.lines.map((l) => l.unitPrice)).toEqual([23040, 26400]);
-    expect(r.amount).toBe(49440);
-    expect(r.gst).toBe(8899.2);
-    expect(r.total).toBe(58339.2);
+    expect(r.lines.map((l) => l.unitPrice)).toEqual([17136, 18576]);
+    expect(r.amount).toBe(35712);
+    expect(r.gst).toBe(6428.16);
+    expect(r.total).toBe(42140.16);
   });
   it('groups GST by rate', () => {
-    const r = calculate(
-      [{ packId: 'p1', quantity: 1 }, { packId: 'p7', quantity: 1 }],
-      packs,
-      rateMap([rates[0], { ...rates[1], gst_pct: 5 }])
-    );
+    const r = calculate([{ packId: 'p1', quantity: 1 }, { packId: 'p7', quantity: 1 }], packs, rateMap([rates[0], { ...rates[1], gst_pct: 5 }]));
     expect(r.gstByRate).toEqual([
-      { pct: 5, gst: 1320 },
-      { pct: 18, gst: 4147.2 },
+      { pct: 5, gst: 928.8 },
+      { pct: 18, gst: 3084.48 },
     ]);
   });
-  it('keeps packs of a chemistry without a rate out of the totals', () => {
+  it('keeps packs of a chemistry without a price out of the totals', () => {
     const r = calculate([{ packId: 'p1', quantity: 1 }, { packId: 'p4', quantity: 1 }], packs, rateMap([rates[0]]));
     expect(r.lines).toHaveLength(1);
     expect(r.unpriced.map((p) => p.id)).toEqual(['p4']);
-    expect(r.total).toBe(27187.2);
+    expect(r.total).toBe(20220.48);
   });
   it('ignores quantities below 1 and unknown packs', () => {
     const r = calculate([{ packId: 'p1', quantity: 0 }, { packId: 'nope', quantity: 1 }], packs, rateMap(rates));
@@ -106,25 +113,31 @@ describe('calculate', () => {
 });
 
 describe('text and input', () => {
-  it('formats rupees in Indian grouping', () => {
+  it('formats rupees and prices per Wh', () => {
     expect(inr(123456.5)).toBe('₹1,23,456.50');
+    expect(inrRate(11.9)).toBe('₹11.90');
+    expect(inrRate(12.3456)).toBe('₹12.3456');
   });
-  it('reads an admin amount', () => {
-    expect(parsePrice('16000')).toBe(16000);
+  it('reads a price per Wh with up to four decimals', () => {
+    expect(parseRate('11.9')).toBe(11.9);
+    expect(parseRate(' 12.3456 ')).toBe(12.3456);
+    expect(parseRate('12.34567')).toBeNull();
+    expect(parseRate('-1')).toBeNull();
+    expect(parseRate('')).toBeNull();
+  });
+  it('reads an amount with up to two decimals', () => {
     expect(parsePrice(' 16,000.50 ')).toBe(16000.5);
-    expect(parsePrice('-1')).toBeNull();
     expect(parsePrice('12.345')).toBeNull();
-    expect(parsePrice('')).toBeNull();
   });
   it('writes a calculation as text', () => {
     const r = calculate([{ packId: 'p1', quantity: 2 }], packs, rateMap(rates));
     expect(calcText(r, 'Sri Balaji EV')).toBe(
       [
         'For: Sri Balaji EV',
-        'LFP 48 V 30 Ah (1.44 kWh × ₹16,000.00/kWh) × 2: ₹46,080.00 + GST 18% ₹8,294.40 = ₹54,374.40',
-        'Price before GST: ₹46,080.00',
-        'GST 18%: ₹8,294.40',
-        'Total: ₹54,374.40',
+        'LFP 48 V 30 Ah (1,440 Wh × ₹11.90/Wh) × 2: ₹34,272.00 + GST 18% ₹6,168.96 = ₹40,440.96',
+        'Price before GST: ₹34,272.00',
+        'GST 18%: ₹6,168.96',
+        'Total: ₹40,440.96',
       ].join('\n')
     );
     expect(calcText(r).startsWith('LFP')).toBe(true);

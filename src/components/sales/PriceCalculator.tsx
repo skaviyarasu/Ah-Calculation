@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { CalcLine, Chemistry, Pack, Rate } from '../../lib/priceCalculator/index.ts';
-import { CHEMISTRIES, calcText, calculate, capacitiesFor, findPack, inr, packKwh, packLabel, packPrice, rateMap, voltagesFor } from '../../lib/priceCalculator/index.ts';
+import { CHEMISTRIES, calcText, calculate, capacitiesFor, findPack, inr, inrRate, packLabel, packPrice, packWh, rateMap, voltagesFor, whText } from '../../lib/priceCalculator/index.ts';
 import { ErrorBox, Field, KindNotice, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
 
 export interface PriceCalculatorApi {
@@ -9,9 +9,9 @@ export interface PriceCalculatorApi {
 }
 
 /**
- * KAN-139: the sales team prices LFP and NMC packs. Each chemistry has one price per kWh (before GST) set
- * by the admin, the same for every dealer, so everyone quotes the same price. Pack price = V × Ah ÷ 1000 ×
- * rate; GST (18%) is added.
+ * KAN-139 / KAN-140: the sales team prices LFP and NMC packs. Each chemistry has one price per Wh (before
+ * GST) set by the admin, the same for every dealer, so everyone quotes the same price.
+ * Pack price = V × Ah × price per Wh; GST (18%) is added.
  */
 export default function PriceCalculator({ api, initial }: { api: PriceCalculatorApi; /** UI audit: open with lines. */ initial?: { lines: CalcLine[]; forWhom?: string } }) {
   const [packs, setPacks] = useState<Pack[]>([]);
@@ -99,14 +99,14 @@ export default function PriceCalculator({ api, initial }: { api: PriceCalculator
       <section className="genie-card">
         <div>
           <h3 className="genie-card-title">Price calculator</h3>
-          <p className="text-xs text-genie-text-secondary">Price per kWh set by the admin, the same for every dealer. Pack price = V × Ah ÷ 1000 × price per kWh, before GST.</p>
+          <p className="text-xs text-genie-text-secondary">Price per Wh set by the admin, the same for every dealer. Pack price = V × Ah × price per Wh, before GST.</p>
         </div>
         <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
           {CHEMISTRIES.map((c) => {
             const r = byChemistry.get(c);
             return (
               <span key={c}>
-                <span className="font-medium">{c}</span> {r ? `${inr(r.rate_per_kwh)} per kWh · GST ${r.gst_pct}%` : <span className="text-genie-warning-fg">no price yet</span>}
+                <span className="font-medium">{c}</span> {r ? `${inrRate(r.rate_per_wh)} per Wh · GST ${r.gst_pct}%` : <span className="text-genie-warning-fg">no price yet</span>}
               </span>
             );
           })}
@@ -115,7 +115,7 @@ export default function PriceCalculator({ api, initial }: { api: PriceCalculator
       </section>
 
       {packs.length === 0 ? (
-        <KindNotice title="No packs yet" next="Next: ask the admin to add the LFP and NMC packs in Price per kWh." />
+        <KindNotice title="No packs yet" next="Next: ask the admin to add the LFP and NMC packs in Price per Wh." />
       ) : (
         <section className="genie-card">
           <h3 className="genie-card-title">Add a pack</h3>
@@ -133,9 +133,9 @@ export default function PriceCalculator({ api, initial }: { api: PriceCalculator
               })}
             </div>
           </div>
-          {!rate && <KindNotice title={`No ${chemistry} price yet`} next={`Next: ask the admin to set the ${chemistry} price per kWh.`} />}
+          {!rate && <KindNotice title={`No ${chemistry} price yet`} next={`Next: ask the admin to set the ${chemistry} price per Wh.`} />}
           {voltages.length === 0 ? (
-            <KindNotice title={`No ${chemistry} packs listed`} next="Next: ask the admin to add the pack in Price per kWh." />
+            <KindNotice title={`No ${chemistry} packs listed`} next="Next: ask the admin to add the pack in Price per Wh." />
           ) : (
             <div className="flex flex-wrap items-end gap-3">
               <Field label="Voltage" className="basis-36 grow sm:grow-0">
@@ -168,7 +168,7 @@ export default function PriceCalculator({ api, initial }: { api: PriceCalculator
           )}
           {pack && rate && (
             <p className="text-sm text-genie-text">
-              {packLabel(pack)} · {packKwh(pack)} kWh × {inr(rate.rate_per_kwh)} = <span className="font-medium">{inr(packPrice(pack, rate.rate_per_kwh))}</span> before GST
+              {packLabel(pack)} · {whText(packWh(pack))} Wh × {inrRate(rate.rate_per_wh)} = <span className="font-medium">{inr(packPrice(pack, rate.rate_per_wh))}</span> before GST
             </p>
           )}
         </section>
@@ -191,10 +191,10 @@ export default function PriceCalculator({ api, initial }: { api: PriceCalculator
             <input className={field} value={forWhom} onChange={(e) => changed(() => setForWhom(e.target.value))} />
           </Field>
           {result.unpriced.length > 0 && (
-            <KindNotice title="No price per kWh yet">
+            <KindNotice title="No price per Wh yet">
               {result.unpriced.map(packLabel).join(', ')}: not counted in the total.
               <br />
-              Next: remove the line, or ask the admin to set the price per kWh.
+              Next: remove the line, or ask the admin to set the price per Wh.
             </KindNotice>
           )}
           {/* Phone: one card per line; laptop: the table below. */}
@@ -217,7 +217,7 @@ export default function PriceCalculator({ api, initial }: { api: PriceCalculator
                   </div>
                   {priced && (
                     <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
-                      <dt className="text-genie-text-secondary">{priced.kwh} kWh × {inr(priced.ratePerKwh)}</dt>
+                      <dt className="text-genie-text-secondary">{whText(priced.wh)} Wh × {inrRate(priced.ratePerWh)}</dt>
                       <dd className="text-right">{inr(priced.unitPrice)} each</dd>
                       <dt className="text-genie-text-secondary">Before GST</dt>
                       <dd className="text-right">{inr(priced.amount)}</dd>
@@ -236,7 +236,7 @@ export default function PriceCalculator({ api, initial }: { api: PriceCalculator
               <thead className="text-xs text-genie-text-secondary">
                 <tr>
                   <th className="py-2 pr-3 font-medium">Pack</th>
-                  <th className="py-2 pr-3 font-medium">kWh</th>
+                  <th className="py-2 pr-3 font-medium">Wh</th>
                   <th className="py-2 pr-3 font-medium">Qty</th>
                   <th className="py-2 pr-3 text-right font-medium">Price each</th>
                   <th className="py-2 pr-3 text-right font-medium">Before GST</th>
@@ -253,7 +253,7 @@ export default function PriceCalculator({ api, initial }: { api: PriceCalculator
                   return (
                     <tr key={l.packId} className="border-t border-genie-border">
                       <td className="py-2 pr-3">{packLabel(p)}</td>
-                      <td className="py-2 pr-3">{packKwh(p)}</td>
+                      <td className="py-2 pr-3">{whText(packWh(p))}</td>
                       <td className="py-2 pr-3">
                         <input aria-label={`Quantity of ${packLabel(p)}`} className={`${field} w-20`} type="number" inputMode="numeric" min={1} step={1} value={l.quantity} onChange={(e) => setLineQuantity(l.packId, e.target.value)} />
                       </td>

@@ -1,8 +1,8 @@
 /**
- * KAN-139: sales price calculator. One price per kWh (before GST) for LFP and one for NMC, the same for
- * every dealer, set by the admin; a fixed list of packs (voltage, Ah) per chemistry (database tables
- * sp_rates and sp_packs). Pack price = V × Ah ÷ 1000 × rate. Money is worked in paise so totals do not
- * drift: pack price and GST are each rounded to the paisa.
+ * KAN-139 / KAN-140: sales price calculator. One price per Wh (before GST) for LFP and one for NMC, the
+ * same for every dealer, set by the admin; a fixed list of packs (voltage, Ah) per chemistry (database
+ * tables sp_rates and sp_packs). Pack price = V × Ah × price per Wh. Money is worked in paise so totals
+ * do not drift: pack price and GST are each rounded to the paisa.
  */
 
 export type Chemistry = 'LFP' | 'NMC';
@@ -18,8 +18,8 @@ export interface Pack {
 
 export interface Rate {
   chemistry: Chemistry;
-  /** Rupees per kWh, before GST. */
-  rate_per_kwh: number;
+  /** Rupees per Wh, before GST (up to 4 decimals). */
+  rate_per_wh: number;
   gst_pct: number;
   updated_at: string;
 }
@@ -44,8 +44,8 @@ export interface CalcLine {
 export interface PricedLine {
   pack: Pack;
   quantity: number;
-  kwh: number;
-  ratePerKwh: number;
+  wh: number;
+  ratePerWh: number;
   /** Price of one pack before GST (rupees). */
   unitPrice: number;
   /** unitPrice × quantity. */
@@ -73,18 +73,20 @@ const toRupees = (paise: number): number => paise / 100;
 const num = (n: number): string => String(Number(n));
 export const packLabel = (p: Pick<Pack, 'chemistry' | 'voltage_v' | 'capacity_ah'>): string => `${p.chemistry} ${num(p.voltage_v)} V ${num(p.capacity_ah)} Ah`;
 
-/** Energy in kWh (V × Ah ÷ 1000), exact to the Wh. */
-export const packKwh = (p: Pick<Pack, 'voltage_v' | 'capacity_ah'>): number => Math.round(Number(p.voltage_v) * Number(p.capacity_ah)) / 1000;
+/** Energy in Wh (V × Ah), to two decimals (voltage and Ah have one decimal each). */
+export const packWh = (p: Pick<Pack, 'voltage_v' | 'capacity_ah'>): number =>
+  (Math.round(Number(p.voltage_v) * 10) * Math.round(Number(p.capacity_ah) * 10)) / 100;
 
 /**
- * Price of one pack before GST: V × Ah ÷ 1000 × rate, rounded to the paisa. Worked in whole numbers
- * (voltage and Ah have one decimal, the rate two) so 51.2 V × 100 Ah × ₹15,500 is exact.
+ * Price of one pack before GST: V × Ah × price per Wh, rounded to the paisa. Worked in whole numbers
+ * (voltage and Ah have one decimal, the price four) so 51.2 V × 100 Ah × ₹11.9 is exact.
  */
-export function packPrice(p: Pick<Pack, 'voltage_v' | 'capacity_ah'>, ratePerKwh: number): number {
+export function packPrice(p: Pick<Pack, 'voltage_v' | 'capacity_ah'>, ratePerWh: number): number {
   const v10 = Math.round(Number(p.voltage_v) * 10);
   const ah10 = Math.round(Number(p.capacity_ah) * 10);
-  const ratePaise = toPaise(ratePerKwh);
-  return toRupees(Math.round((v10 * ah10 * ratePaise) / 100000));
+  const rate4 = Math.round(Number(ratePerWh) * 10000);
+  // V × Ah × rate × 100 paise = (v10 × ah10 ÷ 100) × (rate4 ÷ 10000) × 100
+  return toRupees(Math.round((v10 * ah10 * rate4) / 10000));
 }
 
 const byNumber = (a: number, b: number) => a - b;
@@ -105,7 +107,7 @@ export const sortPacks = (packs: Pack[]): Pack[] =>
   [...packs].sort((a, b) => CHEMISTRIES.indexOf(a.chemistry) - CHEMISTRIES.indexOf(b.chemistry) || Number(a.voltage_v) - Number(b.voltage_v) || Number(a.capacity_ah) - Number(b.capacity_ah));
 
 /** chemistry → rate. */
-export const rateMap = (rates: Rate[]): Map<Chemistry, Rate> => new Map(rates.map((r) => [r.chemistry, { ...r, rate_per_kwh: Number(r.rate_per_kwh), gst_pct: Number(r.gst_pct) }]));
+export const rateMap = (rates: Rate[]): Map<Chemistry, Rate> => new Map(rates.map((r) => [r.chemistry, { ...r, rate_per_wh: Number(r.rate_per_wh), gst_pct: Number(r.gst_pct) }]));
 
 /** GST on an amount (rupees), rounded to paise. */
 export const gstOn = (amount: number, pct: number): number => toRupees(Math.round((toPaise(amount) * Number(pct)) / 100));
@@ -127,7 +129,7 @@ export function calculate(lines: CalcLine[], packs: Pack[], rates: Map<Chemistry
       unpriced.push(pack);
       continue;
     }
-    const unitP = toPaise(packPrice(pack, rate.rate_per_kwh));
+    const unitP = toPaise(packPrice(pack, rate.rate_per_wh));
     const lineAmountP = unitP * quantity;
     const pct = Number(rate.gst_pct);
     const lineGstP = Math.round((lineAmountP * pct) / 100);
@@ -137,8 +139,8 @@ export function calculate(lines: CalcLine[], packs: Pack[], rates: Map<Chemistry
     priced.push({
       pack,
       quantity,
-      kwh: packKwh(pack),
-      ratePerKwh: Number(rate.rate_per_kwh),
+      wh: packWh(pack),
+      ratePerWh: Number(rate.rate_per_wh),
       unitPrice: toRupees(unitP),
       amount: toRupees(lineAmountP),
       gstPct: pct,
@@ -160,6 +162,20 @@ export function calculate(lines: CalcLine[], packs: Pack[], rates: Map<Chemistry
 export const inr = (n: number): string =>
   `₹${Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+/** A price per Wh: "₹11.90", "₹12.3456" (two to four decimals). */
+export const inrRate = (n: number): string =>
+  `₹${Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+
+/** "1,440" Wh (Indian grouping, up to two decimals). */
+export const whText = (n: number): string => Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+
+/** A price per Wh typed by the admin: a number ≥ 0 with at most four decimals, or null when not valid. */
+export function parseRate(text: string): number | null {
+  const t = text.trim().replace(/,/g, '');
+  if (!/^\d+(\.\d{1,4})?$/.test(t)) return null;
+  return Number(t);
+}
+
 /** An amount typed by the admin: a number ≥ 0 with at most two decimals, or null when not valid. */
 export function parsePrice(text: string): number | null {
   const t = text.trim().replace(/,/g, '');
@@ -170,7 +186,7 @@ export function parsePrice(text: string): number | null {
 /** Plain text of a calculation, to paste into WhatsApp or an email. */
 export function calcText(result: CalcResult, forWhom?: string): string {
   const rows = result.lines.map(
-    (l) => `${packLabel(l.pack)} (${l.kwh} kWh × ${inr(l.ratePerKwh)}/kWh) × ${l.quantity}: ${inr(l.amount)} + GST ${num(l.gstPct)}% ${inr(l.gst)} = ${inr(l.total)}`
+    (l) => `${packLabel(l.pack)} (${whText(l.wh)} Wh × ${inrRate(l.ratePerWh)}/Wh) × ${l.quantity}: ${inr(l.amount)} + GST ${num(l.gstPct)}% ${inr(l.gst)} = ${inr(l.total)}`
   );
   return [
     ...(forWhom?.trim() ? [`For: ${forWhom.trim()}`] : []),
