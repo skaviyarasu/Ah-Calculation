@@ -22,6 +22,9 @@ import ServiceSetup from '../../src/components/vehicleService/ServiceSetup.tsx';
 import MyWork from '../../src/components/vehicleService/MyWork.tsx';
 import TechnicianSkills from '../../src/components/vehicleService/TechnicianSkills.tsx';
 import TechnicianTime from '../../src/components/vehicleService/TechnicianTime.tsx';
+import PriceCalculator from '../../src/components/sales/PriceCalculator.tsx';
+import DealerPrices from '../../src/components/sales/DealerPrices.tsx';
+import { salesApi } from './salesFixtures.ts';
 import PullToRefresh from '../../src/components/PullToRefresh.tsx';
 import LoginGate from '../../src/LoginGate.jsx';
 import { fakeApi, fullAccess, technicianAccess } from './fixtures.ts';
@@ -46,6 +49,9 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'service-skills': { label: 'Technician skills', render: () => <TechnicianSkills api={api} access={a} /> },
   'service-time': { label: 'Technician time', render: () => <TechnicianTime api={api} access={a} /> },
   'service-time-open': { label: 'Technician time (days open)', render: () => <TechnicianTime api={api} access={a} initialTechnicianId="t1" /> },
+  // KAN-139: sales price calculator (a dealer chosen, two packs added; one without a price) and dealer prices.
+  'sales-price-calculator': { label: 'Price calculator', render: () => <PriceCalculator api={salesApi} initial={{ dealerId: 'dl1', lines: [{ packId: 'sp2', quantity: 2 }, { packId: 'sp5', quantity: 1 }, { packId: 'sp6', quantity: 1 }] }} /> },
+  'sales-dealer-prices': { label: 'Dealer prices', render: () => <DealerPrices api={salesApi} initialDealerId="dl1" /> },
   'service-skills-cell': { label: 'Technician skills (cell open)', render: () => <TechnicianSkills api={api} access={a} initialSelection={{ technicianId: 't2', problemTypeId: 'pt2' }} /> },
 };
 

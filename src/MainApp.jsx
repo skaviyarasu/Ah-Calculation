@@ -21,6 +21,8 @@ import MyWork from "./components/vehicleService/MyWork";
 import { KindNotice, KindNoticeButton } from "./components/vehicleService/ui.tsx";
 import ProblemSolving from "./components/vehicleService/ProblemSolving";
 import CustomerMeasures from "./components/vehicleService/CustomerMeasures";
+import PriceCalculator from "./components/sales/PriceCalculator";
+import DealerPrices from "./components/sales/DealerPrices";
 import { useRole } from "./hooks/useRole";
 import { recordView, restoreState, startView, syncView } from "./lib/appHistory";
 import PullToRefresh from "./components/PullToRefresh";
@@ -29,7 +31,8 @@ import { LAPTOP_ONLY_NOTICE, forDevice, useTouchOnlyDevice, viewAllowedOnDevice 
 import { useBranch } from "./hooks/useBranch";
 import { useCellGroupingAccess } from "./hooks/useCellGroupingAccess";
 import { useVehicleServiceAccess } from "./hooks/useVehicleServiceAccess";
-import { auth, cellGrouping, vehicleService } from "./lib/supabase";
+import { useSalesAccess } from "./hooks/useSalesAccess";
+import { auth, cellGrouping, priceCalculator, vehicleService } from "./lib/supabase";
 import { ROLE_METADATA } from "./constants/rolePermissionMatrix";
 
 // Office-network restriction for Group cells (database/20_cell_grouping_office_network.sql)
@@ -100,6 +103,8 @@ function MainApp() {
     canSeeCost,
     loading: serviceLoading,
   } = useVehicleServiceAccess(isAdmin, loading);
+  // KAN-139: sales price calculator (Sales role) and dealer prices (admin).
+  const { canUse: canUsePriceCalculator, canManage: canManagePrices, loading: salesLoading } = useSalesAccess(isAdmin, loading);
   // A scanned unit sticker opens the app at ?unit=TAG: show that unit under Job cards.
   const [scannedUnitTag] = useState(() => new URLSearchParams(window.location.search).get("unit"));
   useEffect(() => {
@@ -145,6 +150,14 @@ function MainApp() {
       setCurrentView("ah-balancer");
     }
   }, [currentView, canViewJobCards, canManageServiceSetup, canRecordOwnWork, canManageJobCards, canSeeCost, isAdmin, serviceLoading]);
+
+  // Redirect away from the sales views without access (KAN-139)
+  useEffect(() => {
+    if (salesLoading) return;
+    if ((currentView === "sales-price-calculator" && !canUsePriceCalculator) || (currentView === "sales-dealer-prices" && !canManagePrices)) {
+      setCurrentView("ah-balancer");
+    }
+  }, [currentView, canUsePriceCalculator, canManagePrices, salesLoading]);
 
   // Redirect away from inventory/accounting views if user doesn't have permission
   useEffect(() => {
@@ -201,6 +214,15 @@ function MainApp() {
         ],
       },
       {
+        id: "sales",
+        label: "Sales",
+        breadcrumb: "Sales",
+        items: [
+          ...(canUsePriceCalculator ? [{ id: "sales-price-calculator", label: "Price calculator", description: "Dealer price of LFP and NMC packs with 18% GST" }] : []),
+          ...(canManagePrices ? [{ id: "sales-dealer-prices", label: "Dealer prices", description: "Packs, dealers and each dealer's price before GST (admin)" }] : []),
+        ],
+      },
+      {
         id: "stores",
         label: "Inventory & accounts",
         breadcrumb: "Inventory & accounts",
@@ -219,16 +241,16 @@ function MainApp() {
       },
     ].filter((group) => group.items.length > 0),
     touchOnly
-  ), [canViewInventory, isAdmin, canUseCellGrouping, canViewJobCards, canManageJobCards, canManageServiceSetup, canRecordOwnWork, canSeeCost, touchOnly]);
+  ), [canViewInventory, isAdmin, canUseCellGrouping, canViewJobCards, canManageJobCards, canManageServiceSetup, canRecordOwnWork, canSeeCost, canUsePriceCalculator, canManagePrices, touchOnly]);
 
   // KAN-112: a page restored after a refresh that is not in the menu (any more) goes to the default page:
   // Job Optimizer on a laptop; on a phone or tablet (KAN-114) the first page the person may use there.
   useEffect(() => {
-    if (loading || groupingLoading || serviceLoading) return;
+    if (loading || groupingLoading || serviceLoading || salesLoading) return;
     if (navigationGroups.some((g) => g.items.some((i) => i.id === currentView))) return;
     const fallback = touchOnly ? navigationGroups[0]?.items[0]?.id : "ah-balancer";
     if (fallback && fallback !== currentView) setCurrentView(fallback);
-  }, [currentView, navigationGroups, loading, groupingLoading, serviceLoading, touchOnly]);
+  }, [currentView, navigationGroups, loading, groupingLoading, serviceLoading, salesLoading, touchOnly]);
   const allowedHere = viewAllowedOnDevice(currentView, touchOnly);
 
   const navigationItems = useMemo(() => navigationGroups.flatMap((group) => group.items), [navigationGroups]);
@@ -391,6 +413,8 @@ function MainApp() {
             {currentView === "service-setup" && canManageServiceSetup && (
               <ServiceSetup api={vehicleService} branchId={currentBranch?.id ?? null} />
             )}
+            {currentView === "sales-price-calculator" && canUsePriceCalculator && <PriceCalculator api={priceCalculator} />}
+            {currentView === "sales-dealer-prices" && canManagePrices && <DealerPrices api={priceCalculator} />}
             {currentView === "inventory" && <InventoryManagement />}
             {currentView === "accounting" && <AccountingDashboard />}
             {currentView === "admin" && isAdmin ? (

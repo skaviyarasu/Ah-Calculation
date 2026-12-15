@@ -27,6 +27,10 @@ export const ROLE_METADATA = {
     label: 'Service Advisor',
     description: 'Creates service job cards (vehicle, electronics, battery) and records problems, stages, time taken and technicians.'
   },
+  sales: {
+    label: 'Sales',
+    description: 'Uses the price calculator: dealer prices for LFP and NMC packs with GST. Cannot change prices.'
+  },
   operator: {
     label: 'Operator',
     description: 'Processes cell grading reports with the grouping rules published by an administrator.'
@@ -163,6 +167,20 @@ export const PERMISSION_MATRIX = [
         label: 'Service Set-up',
         actions: {
           others: [makeEntry('manage_service_setup', 'vehicle_service', 'Manage service set-up', 'Maintain the service stages and the technician list.')]
+        }
+      }
+    ]
+  },
+  {
+    module: 'Sales price calculator',
+    description: 'Dealer prices for LFP and NMC packs and the price calculator (KAN-139).',
+    rows: [
+      {
+        key: 'sales_price_calculator',
+        label: 'Price calculator',
+        actions: {
+          view: [makeEntry('use_price_calculator', 'sales', 'Use the price calculator', 'Read dealer prices and work out the price with GST.')],
+          others: [makeEntry('manage_prices', 'sales', 'Manage dealer prices', 'Change packs, dealers and each dealer\'s price before GST.')]
         }
       }
     ]

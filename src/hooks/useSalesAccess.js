@@ -1,0 +1,33 @@
+import { useEffect, useState } from 'react';
+import { priceCalculator } from '../lib/supabase';
+
+/**
+ * KAN-139: sales price calculator access for the signed-in user (migration 20261215090000_price_calculator):
+ *   canUse    - Price calculator (Sales role, admin)
+ *   canManage - Dealer prices: packs, dealers and prices (admin)
+ */
+export function useSalesAccess(isAdmin, roleLoading) {
+  const [access, setAccess] = useState({ canUse: false, canManage: false });
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (roleLoading) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const fromDb = await priceCalculator.getAccess();
+        if (!cancelled) setAccess(isAdmin ? { canUse: true, canManage: true } : fromDb);
+      } catch (error) {
+        console.error('Error checking price calculator access:', error);
+        if (!cancelled) setAccess({ canUse: isAdmin, canManage: isAdmin });
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin, roleLoading]);
+
+  return { ...access, loading };
+}
