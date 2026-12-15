@@ -3616,7 +3616,7 @@ export const vehicleService = {
 }
 
 // KAN-139: sales price calculator (sp_ tables, migration 20261215090000_price_calculator).
-// One price per kWh for LFP and for NMC, the same for every dealer; read from the database each time,
+// One price per Wh for LFP and for NMC (KAN-140), the same for every dealer; read from the database each time,
 // so the whole sales team sees the admin's latest prices.
 const spData = ({ data, error }) => {
   if (error) throw error
@@ -3643,7 +3643,7 @@ export const priceCalculator = {
   },
 
   async listRates() {
-    return spData(await supabase.from('sp_rates').select('chemistry, rate_per_kwh, gst_pct, updated_at')) || []
+    return spData(await supabase.from('sp_rates').select('chemistry, rate_per_wh, gst_pct, updated_at')) || []
   },
 
   async savePack(pack) {
@@ -3652,9 +3652,9 @@ export const priceCalculator = {
     return spData(await supabase.from('sp_packs').insert(row).select().single())
   },
 
-  /** Set a chemistry's price per kWh (before GST) and GST %. Every change goes into the history. */
-  async setRate(chemistry, ratePerKwh, gstPct) {
-    return spData(await supabase.from('sp_rates').upsert({ chemistry, rate_per_kwh: ratePerKwh, gst_pct: gstPct }, { onConflict: 'chemistry' }).select().single())
+  /** Set a chemistry's price per Wh (before GST) and GST %. Every change goes into the history. */
+  async setRate(chemistry, ratePerWh, gstPct) {
+    return spData(await supabase.from('sp_rates').upsert({ chemistry, rate_per_wh: ratePerWh, gst_pct: gstPct }, { onConflict: 'chemistry' }).select().single())
   },
 
   async listRateHistory(limit = 200) {

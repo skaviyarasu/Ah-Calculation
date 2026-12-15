@@ -49,9 +49,9 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'service-skills': { label: 'Technician skills', render: () => <TechnicianSkills api={api} access={a} /> },
   'service-time': { label: 'Technician time', render: () => <TechnicianTime api={api} access={a} /> },
   'service-time-open': { label: 'Technician time (days open)', render: () => <TechnicianTime api={api} access={a} initialTechnicianId="t1" /> },
-  // KAN-139: sales price calculator (LFP and NMC packs added) and price per kWh + pack lists.
+  // KAN-139: sales price calculator (LFP and NMC packs added) and price per Wh + pack lists.
   'sales-price-calculator': { label: 'Price calculator', render: () => <PriceCalculator api={salesApi} initial={{ lines: [{ packId: 'sp2', quantity: 2 }, { packId: 'sp5', quantity: 1 }], forWhom: 'Sri Balaji EV Motors' }} /> },
-  'sales-price-rates': { label: 'Price per kWh', render: () => <PriceRates api={salesApi} /> },
+  'sales-price-rates': { label: 'Price per Wh', render: () => <PriceRates api={salesApi} /> },
   'service-skills-cell': { label: 'Technician skills (cell open)', render: () => <TechnicianSkills api={api} access={a} initialSelection={{ technicianId: 't2', problemTypeId: 'pt2' }} /> },
 };
 
