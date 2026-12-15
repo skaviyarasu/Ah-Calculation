@@ -3616,14 +3616,15 @@ export const vehicleService = {
 }
 
 // KAN-139: sales price calculator (sp_ tables, migration 20261215090000_price_calculator).
-// Prices are read from the database each time, so the whole sales team sees the admin's latest prices.
+// One price per kWh for LFP and for NMC, the same for every dealer; read from the database each time,
+// so the whole sales team sees the admin's latest prices.
 const spData = ({ data, error }) => {
   if (error) throw error
   return data
 }
 
 export const priceCalculator = {
-  /** canUse: price calculator (Sales, admin); canManage: change packs, dealers and prices (admin). */
+  /** canUse: price calculator (Sales, admin); canManage: change rates and packs (admin). */
   async getAccess() {
     const check = async (permission) => {
       const { data, error } = await supabase.rpc('sp_can', { p_permission: permission })
@@ -3638,46 +3639,29 @@ export const priceCalculator = {
   },
 
   async listPacks() {
-    return spData(await supabase.from('sp_packs').select('id, chemistry, voltage_v, capacity_ah, gst_pct, active').order('chemistry').order('voltage_v').order('capacity_ah')) || []
+    return spData(await supabase.from('sp_packs').select('id, chemistry, voltage_v, capacity_ah, active').order('chemistry').order('voltage_v').order('capacity_ah')) || []
   },
 
-  async listDealers() {
-    return spData(await supabase.from('sp_dealers').select('id, name, city, phone, active').order('name')) || []
-  },
-
-  async listDealerPrices(dealerId) {
-    let query = supabase.from('sp_dealer_prices').select('dealer_id, pack_id, price, updated_at')
-    if (dealerId) query = query.eq('dealer_id', dealerId)
-    return spData(await query) || []
+  async listRates() {
+    return spData(await supabase.from('sp_rates').select('chemistry, rate_per_kwh, gst_pct, updated_at')) || []
   },
 
   async savePack(pack) {
-    const row = { chemistry: pack.chemistry, voltage_v: pack.voltage_v, capacity_ah: pack.capacity_ah, gst_pct: pack.gst_pct, active: pack.active }
+    const row = { chemistry: pack.chemistry, voltage_v: pack.voltage_v, capacity_ah: pack.capacity_ah, active: pack.active }
     if (pack.id) return spData(await supabase.from('sp_packs').update(row).eq('id', pack.id).select().single())
     return spData(await supabase.from('sp_packs').insert(row).select().single())
   },
 
-  async saveDealer(dealer) {
-    const row = { name: dealer.name, city: dealer.city || null, phone: dealer.phone || null, active: dealer.active }
-    if (dealer.id) return spData(await supabase.from('sp_dealers').update(row).eq('id', dealer.id).select().single())
-    return spData(await supabase.from('sp_dealers').insert(row).select().single())
+  /** Set a chemistry's price per kWh (before GST) and GST %. Every change goes into the history. */
+  async setRate(chemistry, ratePerKwh, gstPct) {
+    return spData(await supabase.from('sp_rates').upsert({ chemistry, rate_per_kwh: ratePerKwh, gst_pct: gstPct }, { onConflict: 'chemistry' }).select().single())
   },
 
-  /** Set a dealer's price for a pack (before GST); null removes it. Every change goes into the history. */
-  async setDealerPrice(dealerId, packId, price) {
-    if (price === null) {
-      spData(await supabase.from('sp_dealer_prices').delete().eq('dealer_id', dealerId).eq('pack_id', packId))
-      return null
-    }
-    return spData(await supabase.from('sp_dealer_prices').upsert({ dealer_id: dealerId, pack_id: packId, price }, { onConflict: 'dealer_id,pack_id' }).select().single())
-  },
-
-  async listPriceHistory(dealerId, limit = 200) {
+  async listRateHistory(limit = 200) {
     return spData(
       await supabase
-        .from('sp_price_history')
-        .select('id, dealer_id, pack_id, old_price, new_price, changed_by, changed_at')
-        .eq('dealer_id', dealerId)
+        .from('sp_rate_history')
+        .select('id, chemistry, old_rate, new_rate, old_gst_pct, new_gst_pct, changed_by, changed_at')
         .order('changed_at', { ascending: false })
         .limit(limit)
     ) || []

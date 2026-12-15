@@ -1,4 +1,4 @@
-h1:igGpZNKoiupOggopBUP9si17cNWfB/FapdftVAQ7Q/M=
+h1:w2ZM6tiTyD2Is2XCth/XS80EAGH8qgyiBvA/bgcR9rI=
 20261207113121_baseline.sql h1:4MPvfJVF34sxPbj3B5957a5EBvwDEpdtRRNfJRJCMS4=
 20261209082929_function_privileges.sql h1:t8c5i3m83bm+o3wn6BkXYhjtXIDoHkA8pLrNyyLjMF8=
 20261209092601_vehicle_service.sql h1:fKc/qzeBJIRWBGAk35bL1tE+qkIu2R8Wr6MXP7Mn3R0=
@@ -35,3 +35,4 @@ h1:igGpZNKoiupOggopBUP9si17cNWfB/FapdftVAQ7Q/M=
 20261214110000_field_visit.sql h1:Yk4TuagcfWoTC3ubYo/li/yxo4tXrbwDrItB/DtWWTo=
 20261214120000_one_running_stage.sql h1:X5abZZSLzL7bZaHExip4hTTQvpQHQZYrGS0mUHusLkk=
 20261215090000_price_calculator.sql h1:VDhWQxRtuKOpw76/iRDzM2GeqadGMq2UdYGXfPwpnZo=
+20261215100000_price_per_kwh.sql h1:LOTkQzXiTDbFXD4Z+m7aMro/JgKy8uD1LV8LcXIUBVQ=
