@@ -27,3 +27,26 @@ export const salesApi: PriceRatesApi = {
   savePack: async (p) => ({ id: 'new', ...p }) as Pack,
   setRate: async () => null,
 };
+
+// KAN-141: sample leads for the Leads screens (u-me = the signed-in salesperson).
+import type { LeadsApi } from '../../src/components/sales/Leads.tsx';
+import type { Lead } from '../../src/lib/salesLeads/index.ts';
+const leads: Lead[] = [
+  { id: 'ld1', owner_id: 'u-me', name: 'Sri Balaji EV Motors', phone: '+919876543210', location: 'Madurai', created_at: '2026-12-14T06:10:00Z', updated_at: '2026-12-15T06:10:00Z', pack_ids: ['sp2', 'sp3', 'sp5'] },
+  { id: 'ld2', owner_id: 'u-me', name: 'Kumar E-Rickshaw Dealers', phone: '9812345678', location: 'Trichy', created_at: '2026-12-13T06:10:00Z', updated_at: '2026-12-13T06:10:00Z', pack_ids: [] },
+  { id: 'ld3', owner_id: 'u-other', name: 'Lakshmi Traders', phone: '9000000001', location: null, created_at: '2026-12-12T06:10:00Z', updated_at: '2026-12-12T06:10:00Z', assigned_by: 'u-admin', assigned_at: '2026-12-14T09:00:00Z', pack_ids: ['sp1'] },
+];
+export const leadsApi: LeadsApi = {
+  listPacks: async () => structuredClone(packs),
+  listRates: async () => structuredClone(rates),
+  listLeads: async () => structuredClone(leads),
+  addLead: async (l) => ({ ...leads[1], ...l, id: 'new', pack_ids: [] }),
+  addLeads: async (l) => l.length,
+  updateLead: async (id, l) => ({ ...(leads.find((x) => x.id === id) as Lead), ...l }),
+  deleteLead: async () => undefined,
+  addLeadPack: async () => undefined,
+  removeLeadPack: async () => undefined,
+  listOwnerNames: async () => ({ 'u-me': 'Anu', 'u-other': 'Bala' }),
+  listSalespeople: async () => [{ user_id: 'u-me', name: 'Anu' }, { user_id: 'u-other', name: 'Bala' }, { user_id: 'u-3', name: 'Chitra' }],
+  assignLeads: async (ids) => ids.length,
+};

@@ -3667,3 +3667,66 @@ export const priceCalculator = {
     ) || []
   }
 }
+
+// KAN-141: sales leads (sp_leads, sp_lead_packs; migration 20261215120000_sales_leads). Row-level security
+// shows a salesperson only their own leads; the admin sees everyone's.
+const LEAD_COLUMNS = 'id, owner_id, name, phone, location, created_at, updated_at, assigned_by, assigned_at, sp_lead_packs(pack_id)'
+const toLead = (row) => {
+  const { sp_lead_packs: chosen, ...lead } = row
+  return { ...lead, pack_ids: (chosen || []).map((c) => c.pack_id) }
+}
+
+export const salesLeads = {
+  listPacks: priceCalculator.listPacks,
+  listRates: priceCalculator.listRates,
+
+  async listLeads() {
+    return (spData(await supabase.from('sp_leads').select(LEAD_COLUMNS).order('updated_at', { ascending: false })) || []).map(toLead)
+  },
+
+  async addLead(lead) {
+    return toLead(spData(await supabase.from('sp_leads').insert(lead).select(LEAD_COLUMNS).single()))
+  },
+
+  /** Add many leads at once (upload); all or none. Returns how many were added. */
+  async addLeads(leads) {
+    if (!leads.length) return 0
+    const rows = spData(await supabase.from('sp_leads').insert(leads).select('id')) || []
+    return rows.length
+  },
+
+  async updateLead(id, lead) {
+    return toLead(spData(await supabase.from('sp_leads').update(lead).eq('id', id).select(LEAD_COLUMNS).single()))
+  },
+
+  async deleteLead(id) {
+    spData(await supabase.from('sp_leads').delete().eq('id', id))
+  },
+
+  async addLeadPack(leadId, packId) {
+    spData(await supabase.from('sp_lead_packs').upsert({ lead_id: leadId, pack_id: packId }, { onConflict: 'lead_id,pack_id', ignoreDuplicates: true }))
+  },
+
+  async removeLeadPack(leadId, packId) {
+    spData(await supabase.from('sp_lead_packs').delete().eq('lead_id', leadId).eq('pack_id', packId))
+  },
+
+  /** Admin: give leads to another salesperson (the database checks they have Sales access). */
+  async assignLeads(ids, ownerId) {
+    if (!ids.length) return 0
+    const rows = spData(await supabase.from('sp_leads').update({ owner_id: ownerId }).in('id', ids).select('id')) || []
+    return rows.length
+  },
+
+  /** Admin: who leads can be assigned to (Sales role or admin); empty for others. */
+  async listSalespeople() {
+    return spData(await supabase.rpc('sp_salespeople')) || []
+  },
+
+  /** Admin: names of the salespeople who own leads (empty for others). */
+  async listOwnerNames() {
+    const { data, error } = await supabase.rpc('admin_get_all_users')
+    if (error) return {}
+    return Object.fromEntries((data || []).map((u) => [u.user_id, u.full_name || u.email || 'Unknown']))
+  }
+}

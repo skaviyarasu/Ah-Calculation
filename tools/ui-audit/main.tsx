@@ -24,7 +24,8 @@ import TechnicianSkills from '../../src/components/vehicleService/TechnicianSkil
 import TechnicianTime from '../../src/components/vehicleService/TechnicianTime.tsx';
 import PriceCalculator from '../../src/components/sales/PriceCalculator.tsx';
 import PriceRates from '../../src/components/sales/PriceRates.tsx';
-import { salesApi } from './salesFixtures.ts';
+import Leads from '../../src/components/sales/Leads.tsx';
+import { leadsApi, salesApi } from './salesFixtures.ts';
 import PullToRefresh from '../../src/components/PullToRefresh.tsx';
 import LoginGate from '../../src/LoginGate.jsx';
 import { fakeApi, fullAccess, technicianAccess } from './fixtures.ts';
@@ -52,6 +53,10 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   // KAN-139: sales price calculator (LFP and NMC packs added) and price per Wh + pack lists.
   'sales-price-calculator': { label: 'Price calculator', render: () => <PriceCalculator api={salesApi} initial={{ lines: [{ packId: 'sp2', quantity: 2 }, { packId: 'sp5', quantity: 1 }], forWhom: 'Sri Balaji EV Motors' }} /> },
   'sales-price-rates': { label: 'Price per Wh', render: () => <PriceRates api={salesApi} /> },
+  // KAN-141: leads (admin view: all salespeople) and one lead with models and its price list.
+  'sales-leads': { label: 'Leads', render: () => <Leads api={leadsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin /> },
+  'sales-lead-admin': { label: 'Leads', render: () => <Leads api={leadsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin initial={{ openLeadId: 'ld3' }} /> },
+  'sales-lead': { label: 'Leads', render: () => <Leads api={leadsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} initial={{ openLeadId: 'ld1' }} /> },
   'service-skills-cell': { label: 'Technician skills (cell open)', render: () => <TechnicianSkills api={api} access={a} initialSelection={{ technicianId: 't2', problemTypeId: 'pt2' }} /> },
 };
 

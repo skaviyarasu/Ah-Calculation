@@ -29,7 +29,7 @@ export const ROLE_METADATA = {
   },
   sales: {
     label: 'Sales',
-    description: 'Uses the price calculator: LFP and NMC pack prices from the price per Wh, with GST. Cannot change prices.'
+    description: 'Uses the price calculator (LFP and NMC pack prices from the price per Wh, with GST) and keeps own leads with price lists. Cannot change prices or see other salespeople\'s leads.'
   },
   operator: {
     label: 'Operator',

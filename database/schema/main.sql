@@ -513,6 +513,15 @@
 -- atlas:import functions/sp_rates_log.sql
 -- atlas:import triggers/sp_rates_sp_rates_stamp.sql
 -- atlas:import triggers/sp_rates_sp_rates_log.sql
+-- atlas:import tables/sp_leads.sql
+-- atlas:import tables/sp_lead_packs.sql
+-- atlas:import functions/sp_is_salesperson.sql
+-- atlas:import functions/sp_salespeople.sql
+-- atlas:import functions/sp_leads_stamp.sql
+-- atlas:import triggers/sp_leads_sp_leads_stamp.sql
+-- atlas:import functions/sp_lead_owner_ok.sql
+-- atlas:import policies/own_leads.sql
+-- atlas:import policies/own_lead_packs.sql
 -- atlas:import policies/price_packs_readable.sql
 -- atlas:import policies/price_packs_managed.sql
 -- atlas:import policies/price_rates_readable.sql

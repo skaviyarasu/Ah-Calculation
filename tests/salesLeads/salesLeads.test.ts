@@ -1,0 +1,128 @@
+import { describe, expect, it } from 'vitest';
+import { cleanLead, leadProblem, matchesLead, normalizePhone, planUpload, priceList, priceListFileName, rs } from '../../src/lib/salesLeads/index.ts';
+import { priceListPdf } from '../../src/lib/salesLeads/pdf.ts';
+import { rateMap } from '../../src/lib/priceCalculator/index.ts';
+import type { Pack, Rate } from '../../src/lib/priceCalculator/index.ts';
+
+const pack = (id: string, chemistry: 'LFP' | 'NMC', voltage_v: number, capacity_ah: number, active = true): Pack => ({ id, chemistry, voltage_v, capacity_ah, active });
+const packs: Pack[] = [pack('p1', 'LFP', 48, 30), pack('p2', 'NMC', 60, 24), pack('p3', 'LFP', 48, 24), pack('p4', 'LFP', 72, 40, false)];
+const rates: Rate[] = [
+  { chemistry: 'LFP', rate_per_wh: 11.9, gst_pct: 18, updated_at: '' },
+  { chemistry: 'NMC', rate_per_wh: 12.9, gst_pct: 18, updated_at: '' },
+];
+
+describe('phone', () => {
+  it('keeps digits and a leading +', () => {
+    expect(normalizePhone('98765 43210')).toBe('9876543210');
+    expect(normalizePhone('+91 98765-43210')).toBe('+919876543210');
+    expect(normalizePhone('0091 9876543210')).toBe('+919876543210');
+    expect(normalizePhone('(044) 2345 6789')).toBe('04423456789');
+  });
+  it('refuses what is not a phone number', () => {
+    expect(normalizePhone('12345')).toBeNull();
+    expect(normalizePhone('98765abc10')).toBeNull();
+    expect(normalizePhone('')).toBeNull();
+    expect(normalizePhone('1234567890123456')).toBeNull();
+  });
+});
+
+describe('lead input', () => {
+  it('needs a name and a phone; location is optional', () => {
+    expect(leadProblem({ name: 'Sri Balaji EV', phone: '9876543210', location: '' })).toBeNull();
+    expect(leadProblem({ name: '  ', phone: '9876543210', location: '' })).toBe('Type the name.');
+    expect(leadProblem({ name: 'A', phone: '98', location: '' })).toMatch(/phone number/);
+    expect(leadProblem({ name: 'A', phone: '9876543210', location: 'x'.repeat(201) })).toMatch(/location/);
+  });
+  it('cleans before saving', () => {
+    expect(cleanLead({ name: ' Kumar Motors ', phone: '+91 98123 45678', location: ' ' })).toEqual({ name: 'Kumar Motors', phone: '+919812345678', location: null });
+  });
+});
+
+describe('upload', () => {
+  it('reads Name / Mobile / City headers and skips phones already in my leads', () => {
+    const rows = [
+      ['Customer Name', 'Mobile No', 'City'],
+      ['Sri Balaji EV', 9876543210, 'Madurai'],
+      ['Kumar Motors', '+91 98123 45678', ''],
+      ['', '', ''],
+      ['Same again', '98765 43210', 'Trichy'],
+      ['Old lead', '9000000001', 'Salem'],
+      ['', '9000000002', 'Erode'],
+      ['Bad phone', '12-34', 'Erode'],
+    ];
+    const plan = planUpload(rows, ['9000000001']);
+    expect(plan.missingColumns).toEqual([]);
+    expect(plan.add).toEqual([
+      { row: 2, name: 'Sri Balaji EV', phone: '9876543210', location: 'Madurai' },
+      { row: 3, name: 'Kumar Motors', phone: '+919812345678', location: null },
+    ]);
+    expect(plan.already.map((r) => r.row)).toEqual([5, 6]);
+    expect(plan.problems.map((p) => p.row)).toEqual([7, 8]);
+    expect(plan.problems[0].text).toMatch(/^No name \(9000000002\): Type the name/);
+  });
+  it('says which columns are missing', () => {
+    expect(planUpload([['Name', 'Place']], []).missingColumns).toEqual(['Phone']);
+    expect(planUpload([], []).missingColumns).toEqual(['Name', 'Phone']);
+  });
+  it('finds the header below empty rows', () => {
+    const plan = planUpload([[], ['', ''], ['name', 'phone'], ['A', '9876543210']], []);
+    expect(plan.add).toEqual([{ row: 4, name: 'A', phone: '9876543210', location: null }]);
+  });
+});
+
+describe('price list', () => {
+  it('prices one of each chosen pack from the price per Wh, with GST', () => {
+    const list = priceList(['p2', 'p1'], packs, rateMap(rates));
+    expect(list.lines.map((l) => [l.pack.id, l.price, l.gst, l.withGst])).toEqual([
+      ['p1', 17136, 3084.48, 20220.48],
+      ['p2', 18576, 3343.68, 21919.68],
+    ]);
+    expect(list.left).toEqual([]);
+  });
+  it('leaves out hidden packs and chemistries without a price', () => {
+    const list = priceList(['p1', 'p2', 'p4'], packs, rateMap([rates[0]]));
+    expect(list.lines.map((l) => l.pack.id)).toEqual(['p1']);
+    expect(list.left.map((x) => [x.pack.id, x.why])).toEqual([
+      ['p4', 'no longer offered'],
+      ['p2', 'no NMC price yet'],
+    ]);
+  });
+  it('names the file after the lead and the date', () => {
+    expect(priceListFileName('Sri Balaji EV / Madurai', new Date(2026, 11, 15))).toBe('Price list - Sri Balaji EV Madurai - 15 Dec 2026.pdf');
+    expect(priceListFileName('  ', new Date(2026, 11, 15))).toBe('Price list - Lead - 15 Dec 2026.pdf');
+    expect(rs(20220.48)).toBe('Rs. 20,220.48');
+  });
+  it('makes a PDF', async () => {
+    const list = priceList(['p1', 'p2', 'p3'], packs, rateMap(rates));
+    const blob = await priceListPdf({ lead: { name: 'Sri Balaji EV', phone: '9876543210', location: 'Madurai' }, preparedBy: 'Anu', date: new Date(2026, 11, 15), lines: list.lines });
+    const head = new TextDecoder().decode(new Uint8Array(await blob.arrayBuffer()).slice(0, 5));
+    expect(head).toBe('%PDF-');
+    expect(blob.size).toBeGreaterThan(2000);
+  });
+});
+
+describe('search', () => {
+  it('finds by name, location or phone digits', () => {
+    const lead = { name: 'Sri Balaji EV', phone: '+919876543210', location: 'Madurai' };
+    expect(matchesLead(lead, 'balaji')).toBe(true);
+    expect(matchesLead(lead, 'madu')).toBe(true);
+    expect(matchesLead(lead, '98765 4')).toBe(true);
+    expect(matchesLead(lead, 'salem')).toBe(false);
+    expect(matchesLead(lead, '')).toBe(true);
+  });
+});
+
+describe('assign (admin)', () => {
+  it('moves leads, skipping ones already theirs and phones they already have', async () => {
+    const { assignPlan } = await import('../../src/lib/salesLeads/index.ts');
+    const leads = [
+      { id: 'a', owner_id: 'anu', phone: '9000000001', name: 'A' },
+      { id: 'b', owner_id: 'anu', phone: '9000000002', name: 'B' },
+      { id: 'c', owner_id: 'bala', phone: '9000000002', name: 'C' },
+      { id: 'd', owner_id: 'bala', phone: '9000000003', name: 'D' },
+      { id: 'e', owner_id: 'admin', phone: '9000000003', name: 'E' },
+    ];
+    expect(assignPlan(['a', 'b', 'c', 'x'], 'bala', leads)).toEqual({ move: ['a'], clash: ['B'], already: 1 });
+    expect(assignPlan(['d', 'e'], 'anu', leads)).toEqual({ move: ['d'], clash: ['E'], already: 0 });
+  });
+});
