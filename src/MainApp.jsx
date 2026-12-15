@@ -23,6 +23,7 @@ import ProblemSolving from "./components/vehicleService/ProblemSolving";
 import CustomerMeasures from "./components/vehicleService/CustomerMeasures";
 import PriceCalculator from "./components/sales/PriceCalculator";
 import PriceRates from "./components/sales/PriceRates";
+import Leads from "./components/sales/Leads";
 import { useRole } from "./hooks/useRole";
 import { recordView, restoreState, startView, syncView } from "./lib/appHistory";
 import PullToRefresh from "./components/PullToRefresh";
@@ -32,7 +33,7 @@ import { useBranch } from "./hooks/useBranch";
 import { useCellGroupingAccess } from "./hooks/useCellGroupingAccess";
 import { useVehicleServiceAccess } from "./hooks/useVehicleServiceAccess";
 import { useSalesAccess } from "./hooks/useSalesAccess";
-import { auth, cellGrouping, priceCalculator, vehicleService } from "./lib/supabase";
+import { auth, cellGrouping, priceCalculator, salesLeads, vehicleService } from "./lib/supabase";
 import { ROLE_METADATA } from "./constants/rolePermissionMatrix";
 
 // Office-network restriction for Group cells (database/20_cell_grouping_office_network.sql)
@@ -154,7 +155,7 @@ function MainApp() {
   // Redirect away from the sales views without access (KAN-139)
   useEffect(() => {
     if (salesLoading) return;
-    if ((currentView === "sales-price-calculator" && !canUsePriceCalculator) || (currentView === "sales-price-rates" && !canManagePrices)) {
+    if (((currentView === "sales-price-calculator" || currentView === "sales-leads") && !canUsePriceCalculator) || (currentView === "sales-price-rates" && !canManagePrices)) {
       setCurrentView("ah-balancer");
     }
   }, [currentView, canUsePriceCalculator, canManagePrices, salesLoading]);
@@ -218,6 +219,7 @@ function MainApp() {
         label: "Sales",
         breadcrumb: "Sales",
         items: [
+          ...(canUsePriceCalculator ? [{ id: "sales-leads", label: "Leads", description: "Your leads, the battery models they want and their price list (KAN-141)" }] : []),
           ...(canUsePriceCalculator ? [{ id: "sales-price-calculator", label: "Price calculator", description: "Price of LFP and NMC packs: V × Ah × price per Wh, with 18% GST" }] : []),
           ...(canManagePrices ? [{ id: "sales-price-rates", label: "Price per Wh", description: "LFP and NMC price per Wh and their pack lists (admin)" }] : []),
         ],
@@ -415,6 +417,9 @@ function MainApp() {
             )}
             {currentView === "sales-price-calculator" && canUsePriceCalculator && <PriceCalculator api={priceCalculator} />}
             {currentView === "sales-price-rates" && canManagePrices && <PriceRates api={priceCalculator} />}
+            {currentView === "sales-leads" && canUsePriceCalculator && currentUser && (
+              <Leads api={salesLeads} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={isAdmin} />
+            )}
             {currentView === "inventory" && <InventoryManagement />}
             {currentView === "accounting" && <AccountingDashboard />}
             {currentView === "admin" && isAdmin ? (
