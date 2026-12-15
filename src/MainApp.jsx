@@ -22,7 +22,7 @@ import { KindNotice, KindNoticeButton } from "./components/vehicleService/ui.tsx
 import ProblemSolving from "./components/vehicleService/ProblemSolving";
 import CustomerMeasures from "./components/vehicleService/CustomerMeasures";
 import PriceCalculator from "./components/sales/PriceCalculator";
-import DealerPrices from "./components/sales/DealerPrices";
+import PriceRates from "./components/sales/PriceRates";
 import { useRole } from "./hooks/useRole";
 import { recordView, restoreState, startView, syncView } from "./lib/appHistory";
 import PullToRefresh from "./components/PullToRefresh";
@@ -103,7 +103,7 @@ function MainApp() {
     canSeeCost,
     loading: serviceLoading,
   } = useVehicleServiceAccess(isAdmin, loading);
-  // KAN-139: sales price calculator (Sales role) and dealer prices (admin).
+  // KAN-139: sales price calculator (Sales role) and price per kWh + packs (admin).
   const { canUse: canUsePriceCalculator, canManage: canManagePrices, loading: salesLoading } = useSalesAccess(isAdmin, loading);
   // A scanned unit sticker opens the app at ?unit=TAG: show that unit under Job cards.
   const [scannedUnitTag] = useState(() => new URLSearchParams(window.location.search).get("unit"));
@@ -154,7 +154,7 @@ function MainApp() {
   // Redirect away from the sales views without access (KAN-139)
   useEffect(() => {
     if (salesLoading) return;
-    if ((currentView === "sales-price-calculator" && !canUsePriceCalculator) || (currentView === "sales-dealer-prices" && !canManagePrices)) {
+    if ((currentView === "sales-price-calculator" && !canUsePriceCalculator) || (currentView === "sales-price-rates" && !canManagePrices)) {
       setCurrentView("ah-balancer");
     }
   }, [currentView, canUsePriceCalculator, canManagePrices, salesLoading]);
@@ -218,8 +218,8 @@ function MainApp() {
         label: "Sales",
         breadcrumb: "Sales",
         items: [
-          ...(canUsePriceCalculator ? [{ id: "sales-price-calculator", label: "Price calculator", description: "Dealer price of LFP and NMC packs with 18% GST" }] : []),
-          ...(canManagePrices ? [{ id: "sales-dealer-prices", label: "Dealer prices", description: "Packs, dealers and each dealer's price before GST (admin)" }] : []),
+          ...(canUsePriceCalculator ? [{ id: "sales-price-calculator", label: "Price calculator", description: "Price of LFP and NMC packs from the price per kWh, with 18% GST" }] : []),
+          ...(canManagePrices ? [{ id: "sales-price-rates", label: "Price per kWh", description: "LFP and NMC price per kWh and their pack lists (admin)" }] : []),
         ],
       },
       {
@@ -414,7 +414,7 @@ function MainApp() {
               <ServiceSetup api={vehicleService} branchId={currentBranch?.id ?? null} />
             )}
             {currentView === "sales-price-calculator" && canUsePriceCalculator && <PriceCalculator api={priceCalculator} />}
-            {currentView === "sales-dealer-prices" && canManagePrices && <DealerPrices api={priceCalculator} />}
+            {currentView === "sales-price-rates" && canManagePrices && <PriceRates api={priceCalculator} />}
             {currentView === "inventory" && <InventoryManagement />}
             {currentView === "accounting" && <AccountingDashboard />}
             {currentView === "admin" && isAdmin ? (

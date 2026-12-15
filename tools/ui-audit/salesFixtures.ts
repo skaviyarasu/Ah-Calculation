@@ -1,37 +1,29 @@
-/** KAN-139: sample packs, dealers and prices for the Price calculator and Dealer prices screens. */
-import type { Dealer, DealerPrice, Pack, PriceChange } from '../../src/lib/priceCalculator/index.ts';
-import type { DealerPricesApi } from '../../src/components/sales/DealerPrices.tsx';
+/** KAN-139: sample packs and prices per kWh for the Price calculator and Price per kWh screens. */
+import type { Pack, Rate, RateChange } from '../../src/lib/priceCalculator/index.ts';
+import type { PriceRatesApi } from '../../src/components/sales/PriceRates.tsx';
 
 const packs: Pack[] = [
-  { id: 'sp1', chemistry: 'LFP', voltage_v: 48, capacity_ah: 24, gst_pct: 18, active: true },
-  { id: 'sp2', chemistry: 'LFP', voltage_v: 48, capacity_ah: 30, gst_pct: 18, active: true },
-  { id: 'sp3', chemistry: 'LFP', voltage_v: 60, capacity_ah: 30, gst_pct: 18, active: true },
-  { id: 'sp4', chemistry: 'LFP', voltage_v: 72, capacity_ah: 40, gst_pct: 18, active: false },
-  { id: 'sp5', chemistry: 'NMC', voltage_v: 48, capacity_ah: 26, gst_pct: 18, active: true },
-  { id: 'sp6', chemistry: 'NMC', voltage_v: 60, capacity_ah: 30, gst_pct: 18, active: true },
+  { id: 'sp1', chemistry: 'LFP', voltage_v: 48, capacity_ah: 24, active: true },
+  { id: 'sp2', chemistry: 'LFP', voltage_v: 48, capacity_ah: 30, active: true },
+  { id: 'sp3', chemistry: 'LFP', voltage_v: 51.2, capacity_ah: 100, active: true },
+  { id: 'sp4', chemistry: 'LFP', voltage_v: 72, capacity_ah: 40, active: false },
+  { id: 'sp5', chemistry: 'NMC', voltage_v: 48, capacity_ah: 26, active: true },
+  { id: 'sp6', chemistry: 'NMC', voltage_v: 60, capacity_ah: 30, active: true },
 ];
-const dealers: Dealer[] = [
-  { id: 'dl1', name: 'Sri Balaji EV Motors', city: 'Chennai', phone: '98400 12345', active: true },
-  { id: 'dl2', name: 'Kovai E-Mobility', city: 'Coimbatore', phone: null, active: true },
-  { id: 'dl3', name: 'Old Town Scooters', city: null, phone: null, active: false },
+const rates: Rate[] = [
+  { chemistry: 'LFP', rate_per_kwh: 15500, gst_pct: 18, updated_at: '2026-12-14T06:10:00Z' },
+  { chemistry: 'NMC', rate_per_kwh: 18000, gst_pct: 18, updated_at: '2026-12-12T05:30:00Z' },
 ];
-const prices: DealerPrice[] = [
-  { dealer_id: 'dl1', pack_id: 'sp1', price: 21500, updated_at: '2026-12-12T05:30:00Z' },
-  { dealer_id: 'dl1', pack_id: 'sp2', price: 25000, updated_at: '2026-12-14T06:10:00Z' },
-  { dealer_id: 'dl1', pack_id: 'sp5', price: 23999.5, updated_at: '2026-12-10T09:00:00Z' },
-  { dealer_id: 'dl2', pack_id: 'sp2', price: 25800, updated_at: '2026-12-11T09:00:00Z' },
-];
-const history: PriceChange[] = [
-  { id: 'h2', dealer_id: 'dl1', pack_id: 'sp2', old_price: 26000, new_price: 25000, changed_by: 'u1', changed_at: '2026-12-14T06:10:00Z' },
-  { id: 'h1', dealer_id: 'dl1', pack_id: 'sp2', old_price: null, new_price: 26000, changed_by: 'u1', changed_at: '2026-12-01T06:10:00Z' },
+const history: RateChange[] = [
+  { id: 'h3', chemistry: 'LFP', old_rate: 16000, new_rate: 15500, old_gst_pct: 18, new_gst_pct: 18, changed_by: 'u1', changed_at: '2026-12-14T06:10:00Z' },
+  { id: 'h2', chemistry: 'NMC', old_rate: null, new_rate: 18000, old_gst_pct: null, new_gst_pct: 18, changed_by: 'u1', changed_at: '2026-12-12T05:30:00Z' },
+  { id: 'h1', chemistry: 'LFP', old_rate: null, new_rate: 16000, old_gst_pct: null, new_gst_pct: 18, changed_by: 'u1', changed_at: '2026-12-01T06:10:00Z' },
 ];
 
-export const salesApi: DealerPricesApi = {
+export const salesApi: PriceRatesApi = {
   listPacks: async () => structuredClone(packs),
-  listDealers: async () => structuredClone(dealers),
-  listDealerPrices: async (dealerId?: string) => structuredClone(prices.filter((p) => !dealerId || p.dealer_id === dealerId)),
-  listPriceHistory: async (dealerId: string) => structuredClone(history.filter((h) => h.dealer_id === dealerId)),
+  listRates: async () => structuredClone(rates),
+  listRateHistory: async () => structuredClone(history),
   savePack: async (p) => ({ id: 'new', ...p }) as Pack,
-  saveDealer: async (d) => ({ id: 'new', city: null, phone: null, ...d }) as Dealer,
-  setDealerPrice: async () => null,
+  setRate: async () => null,
 };

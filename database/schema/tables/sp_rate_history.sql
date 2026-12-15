@@ -1,0 +1,18 @@
+-- create "sp_rate_history" table
+CREATE TABLE "sp_rate_history" (
+  "id" uuid NOT NULL DEFAULT gen_random_uuid(),
+  "chemistry" text NOT NULL,
+  "old_rate" numeric(12,2) NULL,
+  "new_rate" numeric(12,2) NULL,
+  "old_gst_pct" numeric(5,2) NULL,
+  "new_gst_pct" numeric(5,2) NULL,
+  "changed_by" uuid NULL,
+  "changed_at" timestamptz NOT NULL DEFAULT timezone('utc'::text, now()),
+  PRIMARY KEY ("id"),
+  CONSTRAINT "sp_rate_history_changed_by_fkey" FOREIGN KEY ("changed_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE SET NULL
+);
+-- create index
+CREATE INDEX "sp_rate_history_changed_at_idx" ON "sp_rate_history" ("changed_at");
+COMMENT ON TABLE "sp_rate_history" IS 'Every change of a chemistry''s price per kWh or GST % (null = not set), written by a trigger (KAN-139).';
+-- enable row-level security for "sp_rate_history" table
+ALTER TABLE "sp_rate_history" ENABLE ROW LEVEL SECURITY;

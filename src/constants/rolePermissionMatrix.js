@@ -29,7 +29,7 @@ export const ROLE_METADATA = {
   },
   sales: {
     label: 'Sales',
-    description: 'Uses the price calculator: dealer prices for LFP and NMC packs with GST. Cannot change prices.'
+    description: 'Uses the price calculator: LFP and NMC pack prices from the price per kWh, with GST. Cannot change prices.'
   },
   operator: {
     label: 'Operator',
@@ -173,14 +173,14 @@ export const PERMISSION_MATRIX = [
   },
   {
     module: 'Sales price calculator',
-    description: 'Dealer prices for LFP and NMC packs and the price calculator (KAN-139).',
+    description: 'Price per kWh for LFP and NMC, their pack lists, and the price calculator (KAN-139).',
     rows: [
       {
         key: 'sales_price_calculator',
         label: 'Price calculator',
         actions: {
-          view: [makeEntry('use_price_calculator', 'sales', 'Use the price calculator', 'Read dealer prices and work out the price with GST.')],
-          others: [makeEntry('manage_prices', 'sales', 'Manage dealer prices', 'Change packs, dealers and each dealer\'s price before GST.')]
+          view: [makeEntry('use_price_calculator', 'sales', 'Use the price calculator', 'Read the packs and price per kWh and work out the price with GST.')],
+          others: [makeEntry('manage_prices', 'sales', 'Manage prices', 'Change the LFP and NMC price per kWh and their pack lists.')]
         }
       }
     ]
