@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { Chemistry, Pack, Rate } from '../../lib/priceCalculator/index.ts';
-import { CHEMISTRIES, gstOn, inr, packLabel, packPrice, packWh, rateMap, sortPacks, whText } from '../../lib/priceCalculator/index.ts';
-import type { Lead, LeadInput, LeadRow, UploadPlan } from '../../lib/salesLeads/index.ts';
-import { assignPlan, cleanLead, leadProblem, mapText, mapUrl, matchesLead, parseMap, planUpload, priceList, priceListFileName } from '../../lib/salesLeads/index.ts';
+import type { Pack, Rate } from '../../lib/priceCalculator/index.ts';
+import type { Lead, LeadInput, LeadRow, SentPriceList, UploadPlan } from '../../lib/salesLeads/index.ts';
+import { assignPlan, cleanLead, leadProblem, mapText, mapUrl, matchesLead, parseMap, planUpload } from '../../lib/salesLeads/index.ts';
+import type { PriceListsApi } from './priceListParts.tsx';
+import { BatteryPicker, PriceListHistory, PriceListMaker } from './priceListParts.tsx';
 import { ConfirmButton, ErrorBox, Field, KindNotice, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
 
 
-export interface LeadsApi {
+export interface LeadsApi extends PriceListsApi {
   listPacks(): Promise<Pack[]>;
   listRates(): Promise<Rate[]>;
   listLeads(): Promise<Lead[]>;
@@ -111,6 +112,7 @@ export default function Leads({ api, me, isAdmin, initial }: { api: LeadsApi; me
   const [leads, setLeads] = useState<Lead[]>([]);
   const [owners, setOwners] = useState<Record<string, string>>({});
   const [salespeople, setSalespeople] = useState<Salesperson[]>([]);
+  const [sent, setSent] = useState<SentPriceList[]>([]);
   const [openId, setOpenId] = useState<string | null>(initial?.openLeadId ?? null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -119,14 +121,16 @@ export default function Leads({ api, me, isAdmin, initial }: { api: LeadsApi; me
     let cancelled = false;
     (async () => {
       try {
-        const [p, r, l, o, sp] = await Promise.all([
+        const [p, r, l, o, sp, pl] = await Promise.all([
           api.listPacks(),
           api.listRates(),
           api.listLeads(),
           isAdmin ? api.listOwnerNames() : Promise.resolve({}),
           isAdmin ? api.listSalespeople() : Promise.resolve([] as Salesperson[]),
+          api.listPriceLists(),
         ]);
         if (cancelled) return;
+        setSent(pl);
         setSalespeople(sp);
         setPacks(p);
         setRates(r);
@@ -160,11 +164,14 @@ export default function Leads({ api, me, isAdmin, initial }: { api: LeadsApi; me
           rates={rates}
           preparedBy={isAdmin && open.owner_id !== me.id ? owners[open.owner_id] ?? me.name : me.name}
           ownerName={isAdmin && open.owner_id !== me.id ? owners[open.owner_id] ?? 'another salesperson' : null}
+          history={sent.filter((x) => x.lead_id === open.id)}
+          onSent={(row) => setSent((old) => [row, ...old])}
           assign={isAdmin ? <AssignBox api={api} ids={[open.id]} leads={leads} salespeople={salespeople} owners={owners} me={me} onAssigned={reload} onError={setError} /> : null}
           onBack={() => setOpenId(null)}
           onChanged={replace}
           onDeleted={() => {
             setLeads((old) => old.filter((l) => l.id !== open.id));
+            setSent((old) => old.filter((x) => x.lead_id !== open.id));
             setOpenId(null);
           }}
           onError={setError}
@@ -481,6 +488,8 @@ function LeadPage({
   preparedBy,
   ownerName,
   assign,
+  history,
+  onSent,
   onBack,
   onChanged,
   onDeleted,
@@ -494,23 +503,19 @@ function LeadPage({
   ownerName: string | null;
   /** Admin: assign to another salesperson. */
   assign: React.ReactNode;
+  /** Price lists sent for this lead, newest first (KAN-143). */
+  history: SentPriceList[];
+  onSent: (row: SentPriceList) => void;
   onBack: () => void;
   onChanged: (lead: Lead) => void;
   onDeleted: () => void;
   onError: (m: string | null) => void;
 }) {
   const [draft, setDraft] = useState<LeadInput>(toInput(lead));
-  const [chemistry, setChemistry] = useState<Chemistry>('LFP');
   const [busy, setBusy] = useState(false);
-  const [made, setMade] = useState<string | null>(null);
-  const byChemistry = useMemo(() => rateMap(rates), [rates]);
-  const list = useMemo(() => priceList(lead.pack_ids, packs, byChemistry), [lead.pack_ids, packs, byChemistry]);
-  const offered = sortPacks(packs.filter((p) => p.active && p.chemistry === chemistry));
-  const chosen = new Set(lead.pack_ids);
   const problem = leadProblem(draft);
   const saved = JSON.stringify(cleanLead(toInput(lead)));
   const changed = problem ? JSON.stringify(draft) !== JSON.stringify(toInput(lead)) : JSON.stringify(cleanLead(draft)) !== saved;
-  const canShareFiles = typeof navigator !== 'undefined' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File([''], 'x.pdf', { type: 'application/pdf' })] });
 
   const run = async (f: () => Promise<void>) => {
     setBusy(true);
@@ -525,42 +530,6 @@ function LeadPage({
   };
 
   const save = () => run(async () => onChanged(await api.updateLead(lead.id, cleanLead(draft))));
-  const toggle = (packId: string) =>
-    run(async () => {
-      if (chosen.has(packId)) await api.removeLeadPack(lead.id, packId);
-      else await api.addLeadPack(lead.id, packId);
-      onChanged({ ...lead, pack_ids: chosen.has(packId) ? lead.pack_ids.filter((id) => id !== packId) : [...lead.pack_ids, packId] });
-      setMade(null);
-    });
-
-  const makePdf = async () => {
-    const { priceListPdf } = await import('../../lib/salesLeads/pdf.ts');
-    const date = new Date();
-    const blob = await priceListPdf({ lead, preparedBy, date, lines: list.lines });
-    return new File([blob], priceListFileName(lead.name, date), { type: 'application/pdf' });
-  };
-  const download = () =>
-    run(async () => {
-      const file = await makePdf();
-      const url = URL.createObjectURL(file);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = file.name;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
-      setMade(`${file.name} downloaded.`);
-    });
-  const share = () =>
-    run(async () => {
-      const file = await makePdf();
-      try {
-        await navigator.share({ files: [file], title: file.name.replace(/\.pdf$/, '') });
-        setMade(`${file.name} shared.`);
-      } catch (e) {
-        if ((e as { name?: string })?.name !== 'AbortError') throw e;
-      }
-    });
-
   return (
     <>
       <div>
@@ -594,113 +563,15 @@ function LeadPage({
         {changed && problem && <KindNotice title="Not saved yet" next={problem} />}
         {assign}
         <div>
-          <ConfirmButton link danger question={`Delete ${lead.name} and the chosen models?`} confirmLabel="Delete lead" disabled={busy} onConfirm={() => run(async () => { await api.deleteLead(lead.id); onDeleted(); })}>
+          <ConfirmButton link danger question={`Delete ${lead.name}, the chosen batteries and the price list history?`} confirmLabel="Delete lead" disabled={busy} onConfirm={() => run(async () => { await api.deleteLead(lead.id); onDeleted(); })}>
             Delete lead
           </ConfirmButton>
         </div>
       </section>
 
-      <section className="genie-card">
-        <div>
-          <h3 className="genie-card-title">Battery models</h3>
-          <p className="text-xs text-genie-text-secondary">Tick the models {lead.name} wants. Price of one pack, from the admin's price per Wh.</p>
-        </div>
-        <div role="radiogroup" aria-label="Chemistry" className="grid max-w-md grid-cols-2 gap-2">
-          {CHEMISTRIES.map((c) => {
-            const on = c === chemistry;
-            const n = lead.pack_ids.filter((id) => packs.find((p) => p.id === id)?.chemistry === c).length;
-            return (
-              <button key={c} type="button" role="radio" aria-checked={on} className={`${on ? 'genie-choice-selected' : 'genie-choice'} w-full min-w-0`} onClick={() => setChemistry(c)}>
-                {on && <span aria-hidden="true">✓</span>}
-                {c}
-                {n > 0 ? ` (${n})` : ''}
-              </button>
-            );
-          })}
-        </div>
-        {!byChemistry.get(chemistry) && <KindNotice title={`No ${chemistry} price yet`} next={`Next: ask the admin to set the ${chemistry} price per Wh.`} />}
-        {offered.length === 0 ? (
-          <KindNotice title={`No ${chemistry} packs listed`} next="Next: ask the admin to add the packs in Price per Wh." />
-        ) : (
-          <ul className="grid gap-x-4 sm:grid-cols-2 lg:grid-cols-3">
-            {offered.map((p) => {
-              const rate = byChemistry.get(p.chemistry);
-              const price = rate ? packPrice(p, rate.rate_per_wh) : null;
-              return (
-                <li key={p.id}>
-                  <label className="flex min-h-12 cursor-pointer items-center gap-3 py-1">
-                    <input type="checkbox" className="h-5 w-5 shrink-0 accent-genie-primary" checked={chosen.has(p.id)} disabled={busy} onChange={() => toggle(p.id)} />
-                    <span className="min-w-0">
-                      <span className="block text-sm font-medium">{packLabel(p)}</span>
-                      <span className="block text-xs text-genie-text-secondary">
-                        {whText(packWh(p))} Wh{price !== null && rate ? ` · ${inr(Math.round((price + gstOn(price, Number(rate.gst_pct))) * 100) / 100)} with GST` : ''}
-                      </span>
-                    </span>
-                  </label>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-
-      <section className="genie-card">
-        <div>
-          <h3 className="genie-card-title">Price list for {lead.name}</h3>
-          <p className="text-xs text-genie-text-secondary">PDF with the lead's name, company, phone and location; prepared by {preparedBy || 'you'}.</p>
-        </div>
-        {list.left.length > 0 && (
-          <KindNotice title="Not in the price list">
-            {list.left.map((x) => `${packLabel(x.pack)}: ${x.why}`).join(' · ')}
-          </KindNotice>
-        )}
-        {list.lines.length === 0 ? (
-          <p className="text-sm text-genie-text-secondary">Tick at least one battery model above.</p>
-        ) : (
-          <>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-genie-border text-left text-genie-text-secondary">
-                    <th className="py-2 pr-3 font-medium">Battery</th>
-                    <th className="hidden py-2 pr-3 text-right font-medium sm:table-cell">Before GST</th>
-                    <th className="hidden py-2 pr-3 text-right font-medium sm:table-cell">GST</th>
-                    <th className="py-2 text-right font-medium">With GST</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {list.lines.map((l) => (
-                    <tr key={l.pack.id} className="border-b border-genie-border last:border-0">
-                      <td className="py-2 pr-3">
-                        {packLabel(l.pack)}
-                        <span className="block text-xs text-genie-text-secondary sm:hidden">
-                          {inr(l.price)} + GST {l.gstPct}% {inr(l.gst)}
-                        </span>
-                      </td>
-                      <td className="hidden py-2 pr-3 text-right sm:table-cell">{inr(l.price)}</td>
-                      <td className="hidden py-2 pr-3 text-right sm:table-cell">
-                        {inr(l.gst)} <span className="text-xs text-genie-text-secondary">({l.gstPct}%)</span>
-                      </td>
-                      <td className="py-2 text-right font-medium">{inr(l.withGst)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {canShareFiles && (
-                <button type="button" className="genie-btn-primary" disabled={busy} onClick={share}>
-                  Share price list
-                </button>
-              )}
-              <button type="button" className={canShareFiles ? 'genie-btn-secondary' : 'genie-btn-primary'} disabled={busy} onClick={download}>
-                Download PDF
-              </button>
-            </div>
-            {made && <p className="text-sm text-genie-success-fg">{made}</p>}
-          </>
-        )}
-      </section>
+      <BatteryPicker api={api} lead={lead} packs={packs} rates={rates} onChanged={onChanged} onError={onError} />
+      <PriceListMaker api={api} lead={lead} packs={packs} rates={rates} preparedBy={preparedBy} onSent={onSent} onError={onError} />
+      <PriceListHistory api={api} lists={history} preparedBy={preparedBy} title={`Price lists sent to ${lead.name}`} onSent={onSent} onError={onError} />
     </>
   );
 }

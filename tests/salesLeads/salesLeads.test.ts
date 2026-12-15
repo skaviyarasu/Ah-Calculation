@@ -128,12 +128,44 @@ describe('price list', () => {
     expect(priceListFileName('  ', new Date(2026, 11, 15))).toBe('Price list - Lead - 15 Dec 2026.pdf');
     expect(rs(20220.48)).toBe('Rs. 20,220.48');
   });
-  it('makes a PDF', async () => {
+  it('makes a PDF (without the logo file in tests: writes "Genie")', async () => {
+    const { newPriceList, pdfInput } = await import('../../src/lib/salesLeads/index.ts');
     const list = priceList(['p1', 'p2', 'p3'], packs, rateMap(rates));
-    const blob = await priceListPdf({ lead: { name: 'Sri Balaji', company: 'Sri Balaji EV', phone: '9876543210', location: 'Madurai' }, preparedBy: 'Anu', date: new Date(2026, 11, 15), lines: list.lines });
+    const lead = { id: 'l1', name: 'Sri Balaji', company: 'Sri Balaji EV', phone: '9876543210', location: 'Madurai' };
+    const blob = await priceListPdf(pdfInput(newPriceList(lead, list.lines, 'Anu', new Date(2026, 11, 15), 'shared')));
     const head = new TextDecoder().decode(new Uint8Array(await blob.arrayBuffer()).slice(0, 5));
     expect(head).toBe('%PDF-');
     expect(blob.size).toBeGreaterThan(2000);
+  });
+});
+
+describe('price lists sent (KAN-143)', () => {
+  it('records the lead and each battery as sent, valid for 7 days', async () => {
+    const { newPriceList } = await import('../../src/lib/salesLeads/index.ts');
+    const list = priceList(['p1'], packs, rateMap(rates));
+    const row = newPriceList({ id: 'l1', name: 'Ravi', company: null, phone: '9000000101', location: 'Madurai' }, list.lines, 'Anu', new Date(2026, 11, 28, 18, 30), 'downloaded');
+    expect(row).toEqual({
+      lead_id: 'l1',
+      made_by_name: 'Anu',
+      list_date: '2026-12-28',
+      valid_until: '2027-01-04',
+      sent_how: 'downloaded',
+      resent_from: null,
+      lead_name: 'Ravi',
+      lead_company: null,
+      lead_phone: '9000000101',
+      lead_location: 'Madurai',
+      lines: [{ label: 'LFP 48 V 30 Ah', chemistry: 'LFP', voltage_v: 48, capacity_ah: 30, wh: 1440, rate_per_wh: 11.9, price: 17136, gst_pct: 18, gst: 3084.48, with_gst: 20220.48 }],
+    });
+  });
+  it('sends an old one again as it was, and knows when it has expired', async () => {
+    const { isExpired, newPriceList, pdfInput, resend } = await import('../../src/lib/salesLeads/index.ts');
+    const first = { ...newPriceList({ id: 'l1', name: 'Ravi', phone: '9000000101', location: 'Madurai' }, priceList(['p1'], packs, rateMap(rates)).lines, 'Anu', new Date(2026, 11, 15), 'shared'), id: 'pl1', made_by: 'u1', made_at: '2026-12-15T06:00:00Z' };
+    const again = resend(first, 'Bala', 'downloaded');
+    expect(again).toMatchObject({ resent_from: 'pl1', list_date: '2026-12-15', valid_until: '2026-12-22', made_by_name: 'Bala', sent_how: 'downloaded', lines: first.lines });
+    expect(pdfInput(again).validUntil).toEqual(new Date(2026, 11, 22));
+    expect(isExpired(first, new Date(2026, 11, 22, 23, 0))).toBe(false);
+    expect(isExpired(first, new Date(2026, 11, 23, 0, 30))).toBe(true);
   });
 });
 
