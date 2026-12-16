@@ -1,3 +1,4 @@
+import { liveUrl } from './speech/stream.ts'
 import { createClient } from '@supabase/supabase-js'
 
 // Supabase configuration
@@ -2402,6 +2403,16 @@ export const speech = {
       throw err
     }
     return { text: String(data?.text ?? '') }
+  },
+
+  // Live voice typing (KAN-152): where to connect and the token to send first
+  // (supabase/functions/speech-stream). Null when not signed in or no project is set.
+  async liveConnection() {
+    if (!supabaseUrl) return null
+    const { data } = await supabase.auth.getSession()
+    const token = data?.session?.access_token
+    if (!token) return null
+    return { url: liveUrl(supabaseUrl), token }
   }
 }
 
