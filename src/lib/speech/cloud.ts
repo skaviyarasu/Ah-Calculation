@@ -16,9 +16,20 @@ export const MAX_BYTES = 5 * 1024 * 1024;
 
 export const SARVAM_MODEL = 'saaras:v4';
 
-/** Sarvam settings per language: Tamil keeps English words in English (codemix). */
-export function sarvamParams(lang: SpeechLang): { language_code: SpeechLang; mode: 'transcribe' | 'codemix' } {
-  return lang === 'ta-IN' ? { language_code: 'ta-IN', mode: 'codemix' } : { language_code: 'en-IN', mode: 'transcribe' };
+/**
+ * KAN-151: recordings are sent with lang 'auto'. Sarvam picks Tamil or English by itself
+ * (language_code 'unknown') and writes in codemix: Tamil words in Tamil script, English words
+ * such as "call" or "packs" in English. No language switch is needed.
+ */
+export const CLOUD_LANG = 'auto';
+
+export type CloudLang = typeof CLOUD_LANG | SpeechLang;
+
+/** Sarvam settings for what the app sends; an explicit language still works. */
+export function sarvamParams(lang: CloudLang): { language_code: 'unknown' | SpeechLang; mode: 'transcribe' | 'codemix' } {
+  if (lang === 'en-IN') return { language_code: 'en-IN', mode: 'transcribe' };
+  if (lang === 'ta-IN') return { language_code: 'ta-IN', mode: 'codemix' };
+  return { language_code: 'unknown', mode: 'codemix' };
 }
 
 /** Recording formats in order of preference: Chrome and Android record webm, iPhone records mp4. */
