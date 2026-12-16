@@ -4015,3 +4015,18 @@ export const salesActivities = {
     spData(await supabase.from('sp_challenges').delete().eq('id', id))
   }
 }
+
+// KAN-148: sales dashboard, read only; row-level security gives a salesperson their own rows and the admin all.
+export const salesDashboard = {
+  listPacks: priceCalculator.listPacks,
+  listRates: priceCalculator.listRates,
+  listLeads: salesLeads.listLeads,
+  listStageChances: salesLeads.listStageChances,
+  listSalespeople: salesLeads.listSalespeople,
+  listTargets: (...a) => salesTargets.listTargets(...a),
+  listOrders: (...a) => salesTargets.listOrders(...a),
+  listPlans: (...a) => salesGoals.listPlans(...a),
+  listGoals: (...a) => salesGoals.listGoals(...a),
+  listPlannedActivities: (...a) => salesActivities.listPlannedActivities(...a),
+  listChallenges: (...a) => salesActivities.listChallenges(...a)
+}
