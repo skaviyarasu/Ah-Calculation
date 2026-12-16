@@ -2,6 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { Recognition, SpeechLang } from '../lib/speech/index.ts';
 import { appendSpoken, langLabel, loadLang, otherLang, readResults, recognitionCtor, saveLang, speechErrorText } from '../lib/speech/index.ts';
 import { CLOUD_LANG, FALLBACK_CODES, MAX_SECONDS, MIN_BYTES, canRecord, cloudErrorText, fileNameFor, formatSeconds, micErrorCode, pickRecordType } from '../lib/speech/cloud.ts';
+import { LIVE_FINISH_TIMEOUT_MS, LIVE_MAX_SECONDS, LIVE_READY_TIMEOUT_MS, canStream, parseLive } from '../lib/speech/stream.ts';
+import type { PcmCapture } from '../lib/speech/mic.ts';
+import { newAudioContext, startPcm } from '../lib/speech/mic.ts';
 import { speech } from '../lib/supabase.js';
 
 /**
@@ -11,6 +14,8 @@ import { speech } from '../lib/supabase.js';
  *   speech-to-text). A recording stops by itself after 30 seconds.
  * - KAN-151: Sarvam picks Tamil or English by itself; Tamil comes back in Tamil script with
  *   English words kept in English. The language switch is only for the phone's own engine.
+ * - KAN-152: live first: the words show while the person speaks (edge function speech-stream,
+ *   Sarvam realtime). If live cannot start, record-and-send is used for the rest of the visit.
  * - KAN-149: where the phone cannot record, or the server is not set up, the browser's own
  *   speech recognition is used. Where neither exists, this is a plain text field.
  */
@@ -30,7 +35,10 @@ let active: { stop: () => void } | null = null;
 /** Set when the server voice typing is not set up: the rest of this visit uses the phone's own. */
 let cloudOff = false;
 
-type Phase = 'idle' | 'recording' | 'sending' | 'listening';
+/** Set when live voice typing could not start: the rest of this visit uses record-and-send. */
+let liveOff = false;
+
+type Phase = 'idle' | 'connecting' | 'live' | 'finishing' | 'recording' | 'sending' | 'listening';
 
 function MicIcon({ on }: { on: boolean }) {
   return on ? (
@@ -56,6 +64,7 @@ export default function VoiceInput({ value, onValueChange, voiceLabel, className
   const [error, setError] = useState<string | null>(null);
   const rec = useRef<Recognition | null>(null);
   const recorder = useRef<{ stop: (cancel: boolean) => void } | null>(null);
+  const liveSession = useRef<{ end: () => void; cancel: () => void } | null>(null);
   const mounted = useRef(true);
   // The latest value, so words spoken after the user typed are added to the current text.
   const valueRef = useRef(value);
@@ -199,20 +208,190 @@ export default function VoiceInput({ value, onValueChange, voiceLabel, className
     }
   };
 
+
+  /**
+   * Live voice typing (KAN-152): streams the microphone to the server and shows the words as
+   * they are heard. Falls back to record-and-send when live cannot start.
+   */
+  const goLive = async (audio: AudioContext) => {
+    const closeAudio = () => void audio.close().catch(() => {});
+    active?.stop();
+    setError(null);
+    setHeard('');
+    setSeconds(0);
+    // Show "Starting…" at once; a tap meanwhile cancels.
+    let cancelledEarly = false;
+    const early = { end: () => (cancelledEarly = true), cancel: () => (cancelledEarly = true) };
+    liveSession.current = early;
+    setPhase('connecting');
+    const giveUp = () => {
+      closeAudio();
+      if (liveSession.current === early) liveSession.current = null;
+      if (mounted.current) setPhase('idle');
+    };
+    const conn = await speech.liveConnection().catch(() => null);
+    if (cancelledEarly || !mounted.current) return giveUp();
+    if (!conn) {
+      giveUp();
+      liveOff = true;
+      return void record();
+    }
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    } catch (e) {
+      giveUp();
+      setError(cloudErrorText(micErrorCode((e as { name?: string })?.name)));
+      return;
+    }
+    if (cancelledEarly || !mounted.current) {
+      giveUp();
+      return stream.getTracks().forEach((t) => t.stop());
+    }
+
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(conn.url);
+    } catch {
+      giveUp();
+      stream.getTracks().forEach((t) => t.stop());
+      liveOff = true;
+      return void record();
+    }
+    ws.binaryType = 'arraybuffer';
+    let ready = false;
+    let ended = false;
+    let over = false;
+    let capture: PcmCapture | null = null;
+    let tick: number | undefined;
+    let finishTimer: number | undefined;
+    const startedAt = { t: 0 };
+
+    const cleanup = () => {
+      if (tick) window.clearInterval(tick);
+      if (finishTimer) window.clearTimeout(finishTimer);
+      window.clearTimeout(readyTimer);
+      capture?.stop();
+      capture = null;
+      closeAudio();
+      stream.getTracks().forEach((t) => t.stop());
+      if (liveSession.current === session) liveSession.current = null;
+      if (active === activeHandle) active = null;
+    };
+    const finishUp = (errorCode?: string) => {
+      if (over) return;
+      over = true;
+      cleanup();
+      try {
+        if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) ws.close(1000);
+      } catch {
+        /* already closed */
+      }
+      if (!mounted.current) return;
+      setHeard('');
+      setPhase('idle');
+      if (errorCode) setError(cloudErrorText(errorCode));
+    };
+    /** Live did not start: switch to record-and-send for this visit and start it now. */
+    const fallBack = (code?: string) => {
+      if (over) return;
+      over = true;
+      cleanup();
+      try {
+        ws.close(1000);
+      } catch {
+        /* already closed */
+      }
+      liveOff = true;
+      if (!mounted.current) return;
+      setPhase('idle');
+      if (code === 'not_signed_in' || code === 'not_allowed' || code === 'no_credits') return setError(cloudErrorText(code));
+      void record();
+    };
+    const end = () => {
+      if (over || ended) return;
+      ended = true;
+      capture?.stop();
+      capture = null;
+      if (tick) window.clearInterval(tick);
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'end' }));
+      setPhase('finishing');
+      finishTimer = window.setTimeout(() => finishUp(), LIVE_FINISH_TIMEOUT_MS);
+    };
+    const session = { end, cancel: () => finishUp() };
+    const activeHandle = { stop: () => finishUp() };
+    liveSession.current = session;
+    active = activeHandle;
+    setPhase('connecting');
+    const readyTimer = window.setTimeout(() => {
+      if (!ready) fallBack();
+    }, LIVE_READY_TIMEOUT_MS);
+
+    ws.onopen = () => ws.send(JSON.stringify({ type: 'start', token: conn.token }));
+    ws.onmessage = async (e) => {
+      const m = parseLive(e.data);
+      if (!m || over) return;
+      if (m.type === 'ready' && !ready) {
+        ready = true;
+        window.clearTimeout(readyTimer);
+        try {
+          capture = await startPcm(audio, stream, (pcm) => {
+            if (ws.readyState === WebSocket.OPEN && !ended) ws.send(pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength));
+          });
+        } catch {
+          return fallBack();
+        }
+        if (over) return capture.stop();
+        startedAt.t = Date.now();
+        tick = window.setInterval(() => {
+          const s = (Date.now() - startedAt.t) / 1000;
+          setSeconds(s);
+          if (s >= LIVE_MAX_SECONDS) end();
+        }, 250);
+        setPhase('live');
+      } else if (m.type === 'partial') {
+        setHeard(m.text);
+      } else if (m.type === 'final') {
+        const next = appendSpoken(valueRef.current, m.text, maxLength);
+        valueRef.current = next; // a second sentence before the next render goes after this one
+        onValueChange(next);
+        setHeard('');
+      } else if (m.type === 'error') {
+        if (!ready) fallBack(m.code);
+        else finishUp(m.code);
+      } else if (m.type === 'done') {
+        finishUp();
+      }
+    };
+    ws.onerror = () => {
+      if (!ready) fallBack();
+    };
+    ws.onclose = () => {
+      if (over) return;
+      if (!ready) fallBack();
+      else finishUp(ended ? undefined : navigator.onLine === false ? 'network' : 'dropped');
+    };
+  };
+
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
       stop(true);
       recorder.current?.stop(true);
+      liveSession.current?.cancel();
     };
   }, []);
 
   const toggle = () => {
-    if (phase === 'sending') return;
+    if (phase === 'sending' || phase === 'finishing') return;
+    if (phase === 'connecting') return liveSession.current?.cancel();
+    if (phase === 'live') return liveSession.current?.end();
     if (phase === 'recording') return recorder.current?.stop(false);
     if (phase === 'listening') return stop();
-    if (canRecord() && !cloudOff) void record();
+    const audio = canStream() && !liveOff && !cloudOff ? newAudioContext() : null; // made in the tap
+    if (audio) void goLive(audio);
+    else if (canRecord() && !cloudOff) void record();
     else start(lang);
   };
 
@@ -235,8 +414,8 @@ export default function VoiceInput({ value, onValueChange, voiceLabel, className
   if (!supported) return <input {...rest} type="text" className={className} maxLength={maxLength} value={value} onChange={(e) => onValueChange(e.target.value)} />;
 
   const name = voiceLabel ? `: ${voiceLabel}` : '';
-  const on = phase === 'listening' || phase === 'recording';
-  const sending = phase === 'sending';
+  const on = phase === 'listening' || phase === 'recording' || phase === 'live' || phase === 'connecting';
+  const sending = phase === 'sending' || phase === 'finishing';
   return (
     <span className="flex w-full min-w-0 flex-col gap-1">
       <span className="flex w-full min-w-0 items-center gap-2">
@@ -265,7 +444,23 @@ export default function VoiceInput({ value, onValueChange, voiceLabel, className
           Recording… {formatSeconds(seconds)} / {formatSeconds(MAX_SECONDS)}. Speak in Tamil or English, then tap ■.
         </span>
       )}
-      {sending && (
+      {phase === 'connecting' && (
+        <span role="status" className="text-sm text-genie-text">
+          Starting the microphone…
+        </span>
+      )}
+      {phase === 'live' && (
+        <span role="status" className="text-sm text-genie-text">
+          Listening… {formatSeconds(seconds)} / {formatSeconds(LIVE_MAX_SECONDS)}. Speak in Tamil or English, then tap ■.
+          {heard && <em className="mt-1 block text-base not-italic text-genie-text-secondary">{heard}</em>}
+        </span>
+      )}
+      {phase === 'finishing' && (
+        <span role="status" className="text-sm text-genie-text">
+          Finishing…{heard && <em className="ml-1 not-italic text-genie-text-secondary">{heard}</em>}
+        </span>
+      )}
+      {phase === 'sending' && (
         <span role="status" className="text-sm text-genie-text">
           Typing what you said…
         </span>

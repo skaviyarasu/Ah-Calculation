@@ -100,6 +100,8 @@ export function cloudErrorText(code: string | null | undefined): string {
       return `Keep each recording under ${MAX_SECONDS} seconds.`;
     case 'network':
       return 'Voice typing needs the internet. Check the connection and try again, or type instead.';
+    case 'dropped':
+      return 'The connection dropped. What was heard is in the field; tap the mic to go on.';
     case 'no_speech':
       return 'Nothing was heard. Tap the mic and speak again.';
     case 'mic_blocked':
