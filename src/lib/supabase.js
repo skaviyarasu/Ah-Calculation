@@ -3670,10 +3670,17 @@ export const priceCalculator = {
 
 // KAN-141: sales leads (sp_leads, sp_lead_packs; migration 20261215120000_sales_leads). Row-level security
 // shows a salesperson only their own leads; the admin sees everyone's.
-const LEAD_COLUMNS = 'id, owner_id, name, company, phone, location, latitude, longitude, map_link, created_at, updated_at, assigned_by, assigned_at, sp_lead_packs(pack_id)'
+// KAN-144: type, stage, expected close and the need lines (V, Ah, quantity) come with each lead.
+const NEED_COLUMNS = 'id, lead_id, voltage_v, capacity_ah, quantity, chemistry, use_for, pack_id, created_at'
+const LEAD_COLUMNS = `id, owner_id, name, company, phone, location, latitude, longitude, map_link, created_at, updated_at, assigned_by, assigned_at, lead_type, stage, lost_reason, expected_close, stage_changed_at, sp_lead_packs(pack_id), sp_lead_needs(${NEED_COLUMNS})`
+const toNeed = (n) => ({ ...n, voltage_v: Number(n.voltage_v), capacity_ah: Number(n.capacity_ah), quantity: Number(n.quantity) })
 const toLead = (row) => {
-  const { sp_lead_packs: chosen, ...lead } = row
-  return { ...lead, pack_ids: (chosen || []).map((c) => c.pack_id) }
+  const { sp_lead_packs: chosen, sp_lead_needs: needs, ...lead } = row
+  return {
+    ...lead,
+    pack_ids: (chosen || []).map((c) => c.pack_id),
+    needs: (needs || []).map(toNeed).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
+  }
 }
 
 export const salesLeads = {
@@ -3709,6 +3716,40 @@ export const salesLeads = {
 
   async removeLeadPack(leadId, packId) {
     spData(await supabase.from('sp_lead_packs').delete().eq('lead_id', leadId).eq('pack_id', packId))
+  },
+
+  /** KAN-144: type (end customer / dealer), stage, lost reason, expected close month. The database logs stage changes. */
+  async setLeadStatus(id, status) {
+    return toLead(spData(await supabase.from('sp_leads').update(status).eq('id', id).select(LEAD_COLUMNS).single()))
+  },
+
+  /** KAN-144: add what the customer asks for (V, Ah, quantity, chemistry, use). */
+  async addNeed(leadId, need) {
+    return toNeed(spData(await supabase.from('sp_lead_needs').insert({ ...need, lead_id: leadId }).select(NEED_COLUMNS).single()))
+  },
+
+  /** Change a need line: its values, or the pack of ours matched to it (pack_id null = none). */
+  async updateNeed(id, change) {
+    return toNeed(spData(await supabase.from('sp_lead_needs').update(change).eq('id', id).select(NEED_COLUMNS).single()))
+  },
+
+  async removeNeed(id) {
+    spData(await supabase.from('sp_lead_needs').delete().eq('id', id))
+  },
+
+  /** Chance of closing per stage (the admin may change them). */
+  async listStageChances() {
+    return (spData(await supabase.from('sp_stage_chances').select('stage, chance_pct, updated_at')) || []).map((c) => ({ ...c, chance_pct: Number(c.chance_pct) }))
+  },
+
+  /** Admin: set a stage's chance of closing (0 to 100 %). */
+  async setStageChance(stage, chancePct) {
+    spData(await supabase.from('sp_stage_chances').update({ chance_pct: chancePct }).eq('stage', stage).select('stage').single())
+  },
+
+  /** Stages a lead went through, oldest first. */
+  async listStageLog(leadId) {
+    return spData(await supabase.from('sp_lead_stage_log').select('id, from_stage, to_stage, lost_reason, changed_by, changed_at').eq('lead_id', leadId).order('changed_at')) || []
   },
 
   /** Price lists shared or downloaded (KAN-143), newest first: own leads' (admin: all). */

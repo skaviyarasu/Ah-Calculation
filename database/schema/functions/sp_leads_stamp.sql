@@ -12,8 +12,14 @@ BEGIN
       NEW.assigned_at := timezone('utc'::text, now());
     END IF;
   END IF;
+  IF NEW.stage <> 'lost' THEN
+    NEW.lost_reason := NULL;
+  END IF;
   IF TG_OP = 'UPDATE' THEN
     NEW.updated_at := timezone('utc'::text, now());
+    IF NEW.stage IS DISTINCT FROM OLD.stage THEN
+      NEW.stage_changed_at := timezone('utc'::text, now());
+    END IF;
   END IF;
   RETURN NEW;
 END;

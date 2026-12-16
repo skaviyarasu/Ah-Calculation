@@ -4,10 +4,15 @@ import type { Lead, LeadInput, LeadRow, SentPriceList, UploadPlan } from '../../
 import { assignPlan, cleanLead, leadProblem, mapText, mapUrl, matchesLead, parseMap, planUpload } from '../../lib/salesLeads/index.ts';
 import type { PriceListsApi } from './priceListParts.tsx';
 import { BatteryPicker, PriceListHistory, PriceListMaker } from './priceListParts.tsx';
+import type { LeadNeedsApi } from './LeadNeeds.tsx';
+import { LeadStatusCard, NeedsCard, StageChancesCard, StagePill } from './LeadNeeds.tsx';
+import type { Chances, Stage } from '../../lib/salesLeads/needs.ts';
+import { DEFAULT_CHANCES, STAGES, chanceMap, leadTotals, weighted } from '../../lib/salesLeads/needs.ts';
+import { kwhText, sumKwh } from '../../lib/energy/index.ts';
 import { ConfirmButton, ErrorBox, Field, KindNotice, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
 
 
-export interface LeadsApi extends PriceListsApi {
+export interface LeadsApi extends PriceListsApi, LeadNeedsApi {
   listPacks(): Promise<Pack[]>;
   listRates(): Promise<Rate[]>;
   listLeads(): Promise<Lead[]>;
@@ -113,6 +118,7 @@ export default function Leads({ api, me, isAdmin, initial }: { api: LeadsApi; me
   const [owners, setOwners] = useState<Record<string, string>>({});
   const [salespeople, setSalespeople] = useState<Salesperson[]>([]);
   const [sent, setSent] = useState<SentPriceList[]>([]);
+  const [chances, setChances] = useState<Chances>(DEFAULT_CHANCES);
   const [openId, setOpenId] = useState<string | null>(initial?.openLeadId ?? null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -121,15 +127,17 @@ export default function Leads({ api, me, isAdmin, initial }: { api: LeadsApi; me
     let cancelled = false;
     (async () => {
       try {
-        const [p, r, l, o, sp, pl] = await Promise.all([
+        const [p, r, l, o, sp, pl, ch] = await Promise.all([
           api.listPacks(),
           api.listRates(),
           api.listLeads(),
           isAdmin ? api.listOwnerNames() : Promise.resolve({}),
           isAdmin ? api.listSalespeople() : Promise.resolve([] as Salesperson[]),
           api.listPriceLists(),
+          api.listStageChances(),
         ]);
         if (cancelled) return;
+        setChances(chanceMap(ch));
         setSent(pl);
         setSalespeople(sp);
         setPacks(p);
@@ -164,6 +172,7 @@ export default function Leads({ api, me, isAdmin, initial }: { api: LeadsApi; me
           rates={rates}
           preparedBy={isAdmin && open.owner_id !== me.id ? owners[open.owner_id] ?? me.name : me.name}
           ownerName={isAdmin && open.owner_id !== me.id ? owners[open.owner_id] ?? 'another salesperson' : null}
+          chances={chances}
           history={sent.filter((x) => x.lead_id === open.id)}
           onSent={(row) => setSent((old) => [row, ...old])}
           assign={isAdmin ? <AssignBox api={api} ids={[open.id]} leads={leads} salespeople={salespeople} owners={owners} me={me} onAssigned={reload} onError={setError} /> : null}
@@ -177,9 +186,14 @@ export default function Leads({ api, me, isAdmin, initial }: { api: LeadsApi; me
           onError={setError}
         />
       ) : (
+        <>
+        {isAdmin && <StageChancesCard api={api} chances={chances} onSaved={setChances} onError={setError} />}
         <LeadList
           api={api}
           leads={leads}
+          packs={packs}
+          rates={rates}
+          chances={chances}
           me={me}
           isAdmin={isAdmin}
           owners={owners}
@@ -193,6 +207,7 @@ export default function Leads({ api, me, isAdmin, initial }: { api: LeadsApi; me
           onUploaded={reload}
           onError={setError}
         />
+        </>
       )}
     </div>
   );
@@ -203,6 +218,9 @@ export default function Leads({ api, me, isAdmin, initial }: { api: LeadsApi; me
 function LeadList({
   api,
   leads,
+  packs,
+  rates,
+  chances,
   me,
   isAdmin,
   owners,
@@ -215,6 +233,9 @@ function LeadList({
 }: {
   api: LeadsApi;
   leads: Lead[];
+  packs: Pack[];
+  rates: Rate[];
+  chances: Chances;
   me: { id: string; name: string };
   isAdmin: boolean;
   owners: Record<string, string>;
@@ -230,6 +251,7 @@ function LeadList({
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState('');
   const [owner, setOwner] = useState('');
+  const [stage, setStage] = useState<'' | 'open' | Stage>('open');
   const [upload, setUpload] = useState<{ file: string; plan: UploadPlan } | null>(null);
   const [uploaded, setUploaded] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -237,7 +259,12 @@ function LeadList({
   const mine = useMemo(() => leads.filter((l) => l.owner_id === me.id), [leads, me.id]);
   const problem = leadProblem(draft);
   const duplicate = !problem && mine.find((l) => l.phone === cleanLead(draft).phone);
-  const shown = leads.filter((l) => (!owner || l.owner_id === owner) && matchesLead(l, query));
+  const stageOf = (l: Lead): Stage => l.stage ?? 'lead';
+  const inStage = (l: Lead) => !stage || (stage === 'open' ? stageOf(l) !== 'customer' && stageOf(l) !== 'lost' : stageOf(l) === stage);
+  const shown = leads.filter((l) => (!owner || l.owner_id === owner) && inStage(l) && matchesLead(l, query));
+  const kwhOf = useMemo(() => new Map(leads.map((l) => [l.id, leadTotals(l.needs ?? [], packs, rates).kwh])), [leads, packs, rates]);
+  const shownKwh = sumKwh(shown.map((l) => kwhOf.get(l.id) ?? 0));
+  const shownWeighted = sumKwh(shown.map((l) => weighted(kwhOf.get(l.id) ?? 0, stageOf(l), chances)));
   const ownerIds = [...new Set(leads.map((l) => l.owner_id))];
   const ownerName = (id: string) => (id === me.id ? 'You' : owners[id] ?? 'Another salesperson');
   const pickedShown = shown.filter((l) => picked.has(l.id));
@@ -349,6 +376,17 @@ function LeadList({
             <Field label="Search name, company, phone or place" className="basis-64 grow">
               <input className={field} value={query} type="search" onChange={(e) => setQuery(e.target.value)} />
             </Field>
+            <Field label="Stage" className="basis-44">
+              <select className={field} value={stage} onChange={(e) => setStage(e.target.value as '' | 'open' | Stage)}>
+                <option value="open">Open</option>
+                <option value="">All stages</option>
+                {STAGES.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
             {isAdmin && ownerIds.length > 1 && (
               <Field label="Salesperson" className="basis-48">
                 <select className={field} value={owner} onChange={(e) => setOwner(e.target.value)}>
@@ -362,6 +400,12 @@ function LeadList({
               </Field>
             )}
           </div>
+        )}
+        {shown.length > 0 && (
+          <p className="text-sm text-genie-text-secondary">
+            {shown.length} {shown.length === 1 ? 'lead' : 'leads'} shown · need <span className="font-semibold text-genie-text">{kwhText(shownKwh)}</span> · weighted by chance of closing{' '}
+            <span className="font-semibold text-genie-text">{kwhText(shownWeighted)}</span>
+          </p>
         )}
         {isAdmin && leads.length > 0 && (
           <div className="flex flex-col gap-2 rounded-genie-md border border-genie-border p-3">
@@ -417,8 +461,17 @@ function LeadList({
                       {isAdmin ? ` · ${ownerName(l.owner_id)}` : ''}
                     </span>
                   </span>
-                  <span className="text-sm text-genie-text-secondary">
-                    {l.pack_ids.length === 0 ? 'no models yet' : `${l.pack_ids.length} ${l.pack_ids.length === 1 ? 'model' : 'models'}`} ›
+                  <span className="flex flex-wrap items-center gap-2 text-sm text-genie-text-secondary">
+                    <StagePill stage={stageOf(l)} />
+                    {(kwhOf.get(l.id) ?? 0) > 0 ? (
+                      <span className="font-medium text-genie-text">
+                        {kwhText(kwhOf.get(l.id) ?? 0)}
+                        {l.lead_type === 'dealer' ? ' / month' : ''}
+                      </span>
+                    ) : (
+                      'no need yet'
+                    )}
+                    {` · ${l.pack_ids.length === 0 ? 'no models' : `${l.pack_ids.length} ${l.pack_ids.length === 1 ? 'model' : 'models'}`} ›`}
                   </span>
                 </button>
               </li>
@@ -483,6 +536,7 @@ function UploadPreview({ upload, saving, onAdd, onCancel }: { upload: { file: st
 function LeadPage({
   api,
   lead,
+  chances,
   packs,
   rates,
   preparedBy,
@@ -505,6 +559,7 @@ function LeadPage({
   assign: React.ReactNode;
   /** Price lists sent for this lead, newest first (KAN-143). */
   history: SentPriceList[];
+  chances: Chances;
   onSent: (row: SentPriceList) => void;
   onBack: () => void;
   onChanged: (lead: Lead) => void;
@@ -569,6 +624,8 @@ function LeadPage({
         </div>
       </section>
 
+      <LeadStatusCard key={`${lead.id}-${lead.updated_at}`} api={api} lead={lead} chances={chances} onChanged={onChanged} onError={onError} />
+      <NeedsCard api={api} lead={lead} packs={packs} rates={rates} chances={chances} onChanged={onChanged} onError={onError} />
       <BatteryPicker api={api} lead={lead} packs={packs} rates={rates} onChanged={onChanged} onError={onError} />
       <PriceListMaker api={api} lead={lead} packs={packs} rates={rates} preparedBy={preparedBy} onSent={onSent} onError={onError} />
       <PriceListHistory api={api} lists={history} preparedBy={preparedBy} title={`Price lists sent to ${lead.name}`} onSent={onSent} onError={onError} />
