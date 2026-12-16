@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { Recognition, SpeechLang } from '../lib/speech/index.ts';
 import { appendSpoken, langLabel, loadLang, otherLang, readResults, recognitionCtor, saveLang, speechErrorText } from '../lib/speech/index.ts';
-import { FALLBACK_CODES, MAX_SECONDS, MIN_BYTES, canRecord, cloudErrorText, fileNameFor, formatSeconds, micErrorCode, pickRecordType } from '../lib/speech/cloud.ts';
+import { CLOUD_LANG, FALLBACK_CODES, MAX_SECONDS, MIN_BYTES, canRecord, cloudErrorText, fileNameFor, formatSeconds, micErrorCode, pickRecordType } from '../lib/speech/cloud.ts';
 import { speech } from '../lib/supabase.js';
 
 /**
@@ -9,6 +9,8 @@ import { speech } from '../lib/supabase.js';
  * the text already there.
  * - KAN-150: the phone records the audio and Sarvam AI turns it into text (edge function
  *   speech-to-text). A recording stops by itself after 30 seconds.
+ * - KAN-151: Sarvam picks Tamil or English by itself; Tamil comes back in Tamil script with
+ *   English words kept in English. The language switch is only for the phone's own engine.
  * - KAN-149: where the phone cannot record, or the server is not set up, the browser's own
  *   speech recognition is used. Where neither exists, this is a plain text field.
  */
@@ -49,8 +51,6 @@ export default function VoiceInput({ value, onValueChange, voiceLabel, className
   const [phase, setPhase] = useState<Phase>('idle');
   const listening = phase === 'listening';
   const [lang, setLang] = useState<SpeechLang>(() => loadLang());
-  const langRef = useRef(lang);
-  langRef.current = lang;
   const [heard, setHeard] = useState('');
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -173,7 +173,7 @@ export default function VoiceInput({ value, onValueChange, voiceLabel, className
       }
       setPhase('sending');
       try {
-        const { text } = await speech.transcribe(blob, langRef.current, fileNameFor(blob.type));
+        const { text } = await speech.transcribe(blob, CLOUD_LANG, fileNameFor(blob.type));
         if (!mounted.current) return;
         if (text.trim()) onValueChange(appendSpoken(valueRef.current, text, maxLength));
         else setError(cloudErrorText('no_speech'));
@@ -219,7 +219,6 @@ export default function VoiceInput({ value, onValueChange, voiceLabel, className
   const switchLang = () => {
     const next = otherLang(lang);
     setLang(next);
-    langRef.current = next; // a recording in progress is sent in the new language
     saveLang(next);
     if (listening) {
       const r = rec.current;
@@ -262,13 +261,8 @@ export default function VoiceInput({ value, onValueChange, voiceLabel, className
         </button>
       </span>
       {phase === 'recording' && (
-        <span role="status" className="flex flex-wrap items-center gap-2 text-sm text-genie-text">
-          <span className="min-w-0 flex-1">
-            Recording in {langLabel(lang)}… {formatSeconds(seconds)} / {formatSeconds(MAX_SECONDS)}. Tap ■ when you finish.
-          </span>
-          <button type="button" onClick={switchLang} className="inline-flex h-12 items-center rounded-genie-md border border-genie-border-strong bg-genie-surface px-3 text-sm font-semibold text-genie-text hover:bg-genie-muted">
-            Switch to {langLabel(otherLang(lang))}
-          </button>
+        <span role="status" className="text-sm text-genie-text">
+          Recording… {formatSeconds(seconds)} / {formatSeconds(MAX_SECONDS)}. Speak in Tamil or English, then tap ■.
         </span>
       )}
       {sending && (

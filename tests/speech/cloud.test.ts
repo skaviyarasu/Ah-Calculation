@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CLOUD_LANG,
   MAX_SECONDS,
   baseType,
   canRecord,
@@ -13,6 +14,10 @@ import {
 } from '../../src/lib/speech/cloud.ts';
 
 describe('sarvamParams', () => {
+  it('lets Sarvam detect the language and write Tamil in Tamil script (KAN-151)', () => {
+    expect(CLOUD_LANG).toBe('auto');
+    expect(sarvamParams(CLOUD_LANG)).toEqual({ language_code: 'unknown', mode: 'codemix' });
+  });
   it('sends English as en-IN transcribe', () => {
     expect(sarvamParams('en-IN')).toEqual({ language_code: 'en-IN', mode: 'transcribe' });
   });
