@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { CalcLine, Chemistry, Pack, Rate } from '../../lib/priceCalculator/index.ts';
 import { CHEMISTRIES, calcText, calculate, capacitiesFor, findPack, inr, inrRate, packLabel, packPrice, packWh, rateMap, voltagesFor, whText } from '../../lib/priceCalculator/index.ts';
 import { ErrorBox, Field, KindNotice, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
+import VoiceInput from '../VoiceInput.tsx';
 
 export interface PriceCalculatorApi {
   listPacks(): Promise<Pack[]>;
@@ -188,7 +189,7 @@ export default function PriceCalculator({ api, initial }: { api: PriceCalculator
             </div>
           </div>
           <Field label="For (dealer or customer, optional)" className="w-full sm:max-w-md">
-            <input className={field} value={forWhom} onChange={(e) => changed(() => setForWhom(e.target.value))} />
+            <VoiceInput voiceLabel="For whom" value={forWhom} onValueChange={(v) => changed(() => setForWhom(v))} />
           </Field>
           {result.unpriced.length > 0 && (
             <KindNotice title="No price per Wh yet">
