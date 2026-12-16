@@ -2375,6 +2375,36 @@ export const cellGrouping = {
   }
 }
 
+// Voice typing (KAN-150): sends a recording to the Edge Function supabase/functions/speech-to-text,
+// which passes it to Sarvam AI. Resolves { text } or rejects with an Error carrying .code
+// (see src/lib/speech/cloud.ts for the codes).
+export const speech = {
+  async transcribe(blob, lang, fileName = 'speech.webm') {
+    const form = new FormData()
+    form.append('file', blob, fileName)
+    form.append('lang', lang)
+    const { data, error } = await supabase.functions.invoke('speech-to-text', { body: form })
+    if (error) {
+      let code = 'failed'
+      let message = error.message
+      const status = error.context?.status
+      try {
+        const body = await error.context?.json?.()
+        if (body?.code) code = body.code
+        if (body?.error) message = body.error
+      } catch {
+        // not JSON
+      }
+      if (error.name === 'FunctionsFetchError') code = typeof navigator !== 'undefined' && navigator.onLine === false ? 'network' : 'not_set_up'
+      else if (status === 404) code = 'not_set_up'
+      const err = new Error(message)
+      err.code = code
+      throw err
+    }
+    return { text: String(data?.text ?? '') }
+  }
+}
+
 // User accounts are created by administrators only (public sign-up is switched off).
 // Calls the Edge Function supabase/functions/admin-create-user, which checks the caller is an admin.
 export const adminUsers = {
