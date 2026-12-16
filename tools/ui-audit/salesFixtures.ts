@@ -37,6 +37,7 @@ import type { TargetsApi } from '../../src/components/sales/Targets.tsx';
 import type { GoalsApi } from '../../src/components/sales/GoalPlan.tsx';
 import type { Goal, GoalPlan as Plan, PlanEvent } from '../../src/lib/salesGoals/index.ts';
 import type { TodayApi } from '../../src/components/sales/Activities.tsx';
+import type { DashboardApi } from '../../src/components/sales/Dashboard.tsx';
 import type { Activity, Challenge } from '../../src/lib/salesActivities/index.ts';
 const leads: Lead[] = [
   { id: 'ld1', owner_id: 'u-me', name: 'Ravi Kumar', company: 'Sri Balaji EV Motors', phone: '+919876543210', location: 'Madurai', latitude: 9.925201, longitude: 78.119775, created_at: '2026-12-14T06:10:00Z', updated_at: '2026-12-15T06:10:00Z', pack_ids: ['sp2', 'sp3', 'sp5'], lead_type: 'dealer', stage: 'negotiation', expected_close: '2027-01-01', stage_changed_at: '2026-12-15T06:10:00Z', needs: [
@@ -188,4 +189,19 @@ export const todayApi: TodayApi = {
   listGoals: goalsApi.listGoals,
   listOrders: targetsApi.listOrders,
   listPlannedActivities: async () => structuredClone(activities.filter((a) => a.status === 'planned')),
+};
+
+// KAN-148
+export const dashboardApi: DashboardApi = {
+  listPacks: goalsApi.listPacks,
+  listRates: goalsApi.listRates,
+  listLeads: leadsApi.listLeads,
+  listStageChances: leadsApi.listStageChances,
+  listSalespeople: targetsApi.listSalespeople,
+  listTargets: targetsApi.listTargets,
+  listOrders: targetsApi.listOrders,
+  listPlans: goalsApi.listPlans,
+  listGoals: goalsApi.listGoals,
+  listPlannedActivities: todayApi.listPlannedActivities,
+  listChallenges: todayApi.listChallenges,
 };
