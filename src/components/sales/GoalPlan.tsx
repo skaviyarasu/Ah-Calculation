@@ -15,6 +15,7 @@ import { GoalNext } from './Activities.tsx';
 import type { Activity } from '../../lib/salesActivities/index.ts';
 import { dateText, todayIso } from './Orders.tsx';
 import { ConfirmButton, ErrorBox, Field, KindNotice, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
+import VoiceInput from '../VoiceInput.tsx';
 
 type Salesperson = { user_id: string; name: string };
 
@@ -311,7 +312,7 @@ function PlanView({
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-end gap-3">
               <Field label="Comment (needed to send back)" className="basis-72 grow">
-                <input className={field} value={comment} maxLength={500} autoComplete="off" placeholder="What to change before approval" onChange={(e) => setComment(e.target.value)} />
+                <VoiceInput voiceLabel="Comment" value={comment} maxLength={500} autoComplete="off" placeholder="What to change before approval" onValueChange={(v) => setComment(v)} />
               </Field>
               <button type="button" className="genie-btn-secondary" disabled={busy || !comment.trim()} onClick={() => move('sent_back', comment.trim())}>
                 Send back
@@ -384,7 +385,7 @@ function GoalFields({ draft, setDraft, month }: { draft: GoalInput; setDraft: (g
         <input className={field} type="date" min={month} max={lastDay(month)} value={draft.close_by} onChange={(e) => setDraft({ ...draft, close_by: e.target.value })} />
       </Field>
       <Field label="Note (optional)" className="basis-56 grow">
-        <input className={field} maxLength={300} autoComplete="off" placeholder="How you will win it" value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} />
+        <VoiceInput voiceLabel="Note" maxLength={300} autoComplete="off" placeholder="How you will win it" value={draft.note} onValueChange={(v) => setDraft({ ...draft, note: v })} />
       </Field>
     </div>
   );

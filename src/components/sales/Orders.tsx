@@ -6,6 +6,7 @@ import type { Lead } from '../../lib/salesLeads/index.ts';
 import type { Order, OrderInput, OrderLineInput, OrderRow, Validation } from '../../lib/salesTargets/index.ts';
 import { VALIDATION_LABELS, cleanOrder, isOffList, offList, orderPreview, orderProblem, startLines } from '../../lib/salesTargets/index.ts';
 import { ConfirmButton, Field, KindNotice, LinkButton, errorText, field } from '../vehicleService/ui.tsx';
+import VoiceInput from '../VoiceInput.tsx';
 
 /** KAN-145: orders on a lead. */
 export interface OrdersApi {
@@ -150,7 +151,7 @@ export function OrderItem({
       {discussing && (
         <div className="flex flex-wrap items-end gap-3">
           <Field label="What to discuss" className="basis-72 grow">
-            <input className={field} value={note} maxLength={500} autoComplete="off" placeholder="Below the price list without approval…" onChange={(e) => setNote(e.target.value)} />
+            <VoiceInput voiceLabel="Note" value={note} maxLength={500} autoComplete="off" placeholder="Below the price list without approval…" onValueChange={(v) => setNote(v)} />
           </Field>
           <button type="button" className="genie-btn-secondary" disabled={busy || !note.trim()} onClick={() => validate('discuss', note.trim())}>
             Save
@@ -289,7 +290,7 @@ export function LeadOrdersCard({
               />
             </Field>
             <Field label="Note (optional)" className="basis-56 grow">
-              <input className={field} maxLength={500} autoComplete="off" placeholder="Discount agreed, delivery terms…" value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} />
+              <VoiceInput voiceLabel="Note" maxLength={500} autoComplete="off" placeholder="Discount agreed, delivery terms…" value={draft.note} onValueChange={(v) => setDraft({ ...draft, note: v })} />
             </Field>
           </div>
           <div className="flex flex-wrap items-center gap-3">

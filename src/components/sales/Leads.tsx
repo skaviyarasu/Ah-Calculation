@@ -14,6 +14,7 @@ import type { Chances, Stage } from '../../lib/salesLeads/needs.ts';
 import { DEFAULT_CHANCES, STAGES, chanceMap, leadTotals, weighted } from '../../lib/salesLeads/needs.ts';
 import { kwhText, sumKwh } from '../../lib/energy/index.ts';
 import { ConfirmButton, ErrorBox, Field, KindNotice, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
+import VoiceInput from '../VoiceInput.tsx';
 
 
 export interface LeadsApi extends PriceListsApi, LeadNeedsApi, OrdersApi, LeadActivitiesApi {
@@ -73,16 +74,16 @@ function LeadFields({ draft, setDraft, idPrefix }: { draft: LeadInput; setDraft:
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Name" className="basis-56 grow">
-          <input id={`${idPrefix}-name`} className={field} value={draft.name} maxLength={120} autoComplete="off" onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+          <VoiceInput voiceLabel="Name" id={`${idPrefix}-name`} value={draft.name} maxLength={120} autoComplete="off" onValueChange={(v) => setDraft({ ...draft, name: v })} />
         </Field>
         <Field label="Company (optional)" className="basis-56 grow">
-          <input className={field} value={draft.company ?? ''} maxLength={120} autoComplete="off" onChange={(e) => setDraft({ ...draft, company: e.target.value })} />
+          <VoiceInput voiceLabel="Company" value={draft.company ?? ''} maxLength={120} autoComplete="off" onValueChange={(v) => setDraft({ ...draft, company: v })} />
         </Field>
         <Field label="Phone" className="basis-44 grow">
           <input className={field} value={draft.phone} type="tel" inputMode="tel" autoComplete="off" onChange={(e) => setDraft({ ...draft, phone: e.target.value })} />
         </Field>
         <Field label="Location" className="basis-44 grow">
-          <input className={field} value={draft.location} maxLength={200} autoComplete="off" placeholder="Town or area" onChange={(e) => setDraft({ ...draft, location: e.target.value })} />
+          <VoiceInput voiceLabel="Location" value={draft.location} maxLength={200} autoComplete="off" placeholder="Town or area" onValueChange={(v) => setDraft({ ...draft, location: v })} />
         </Field>
       </div>
       <div className="flex flex-wrap items-end gap-3">

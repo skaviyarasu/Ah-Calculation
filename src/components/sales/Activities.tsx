@@ -24,6 +24,7 @@ import {
 import { StagePill } from './LeadNeeds.tsx';
 import { dateText, todayIso } from './Orders.tsx';
 import { ConfirmButton, ErrorBox, Field, KindNotice, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
+import VoiceInput from '../VoiceInput.tsx';
 
 type Salesperson = { user_id: string; name: string };
 type NewActivity = { lead_id: string; goal_id: string | null; kind: ActivityKind; title: string | null; due_on: string };
@@ -173,7 +174,7 @@ export function ActivityItem({
               </Field>
             )}
             <Field label={mode === 'done' ? 'Outcome' : mode === 'move' ? 'Why it moves' : 'Why it is cancelled'} className="basis-64 grow">
-              <input className={field} maxLength={300} autoComplete="off" value={text} placeholder={mode === 'done' ? 'What happened, what is next' : ''} onChange={(e) => setText(e.target.value)} />
+              <VoiceInput voiceLabel="Outcome or reason" maxLength={300} autoComplete="off" value={text} placeholder={mode === 'done' ? 'What happened, what is next' : ''} onValueChange={(v) => setText(v)} />
             </Field>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -381,7 +382,7 @@ export function LeadActivitiesCard({ api, lead, onError }: { api: LeadActivities
               <input className={field} type="date" min={today} value={draft.due_on} onChange={(e) => setDraft({ ...draft, due_on: e.target.value })} />
             </Field>
             <Field label="Note (optional)" className="basis-56 grow">
-              <input className={field} maxLength={120} autoComplete="off" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+              <VoiceInput voiceLabel="Title" maxLength={120} autoComplete="off" value={draft.title} onValueChange={(v) => setDraft({ ...draft, title: v })} />
             </Field>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -426,7 +427,7 @@ export function ChallengeItem({ api, challenge, isAdmin, mine, showLead, onChang
       {c.status === 'open' && isAdmin && c.raised && (
         <div className="flex flex-wrap items-end gap-3">
           <Field label="Your reply" className="basis-64 grow">
-            <input className={field} maxLength={500} autoComplete="off" value={reply} onChange={(e) => setReply(e.target.value)} />
+            <VoiceInput voiceLabel="Reply" maxLength={500} autoComplete="off" value={reply} onValueChange={(v) => setReply(v)} />
           </Field>
           <button type="button" className="genie-btn-secondary" disabled={busy || !reply.trim() || reply.trim() === (c.admin_reply ?? '')} onClick={() => update({ admin_reply: reply.trim() })}>
             Send reply
@@ -509,7 +510,7 @@ export function LeadChallengesCard({ api, lead, isAdmin, me, onError }: { api: C
               </select>
             </Field>
             <Field label="What is it" className="basis-64 grow">
-              <input className={field} maxLength={500} autoComplete="off" placeholder="For example: competitor quotes 9.5 per Wh" value={draft.detail} onChange={(e) => setDraft({ ...draft, detail: e.target.value })} />
+              <VoiceInput voiceLabel="Challenge" maxLength={500} autoComplete="off" placeholder="For example: competitor quotes 9.5 per Wh" value={draft.detail} onValueChange={(v) => setDraft({ ...draft, detail: v })} />
             </Field>
           </div>
           <label className="flex min-h-12 cursor-pointer items-center gap-3">
