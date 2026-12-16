@@ -3874,3 +3874,54 @@ export const salesTargets = {
     if (!rows.length) throw new Error('This order is validated; only the admin can delete it.')
   }
 }
+
+// KAN-146: "Plan my month": goal plans per salesperson and month (sp_goal_plans), goals on own leads (sp_goals),
+// the record of submit / approve / send back / reopen (sp_goal_plan_events). Row-level security: own; admin all.
+const toGoal = (g) => ({ ...g, goal_kwh: Number(g.goal_kwh), goal_revenue: Number(g.goal_revenue) })
+
+export const salesGoals = {
+  listPacks: priceCalculator.listPacks,
+  listRates: priceCalculator.listRates,
+  listLeads: salesLeads.listLeads,
+  listStageChances: salesLeads.listStageChances,
+  listSalespeople: salesLeads.listSalespeople,
+  listTargets: (...a) => salesTargets.listTargets(...a),
+  listOrders: (...a) => salesTargets.listOrders(...a),
+
+  async listPlans(month) {
+    return spData(await supabase.from('sp_goal_plans').select('owner_id, month, status, admin_comment, submitted_at, decided_by, decided_at, updated_at').eq('month', month)) || []
+  },
+
+  async listGoals(month) {
+    return (spData(await supabase.from('sp_goals').select('id, owner_id, month, lead_id, goal_kwh, goal_revenue, close_by, note').eq('month', month).order('close_by')) || []).map(toGoal)
+  },
+
+  async listPlanEvents(month) {
+    return (spData(await supabase.from('sp_goal_plan_events').select('*').eq('month', month).order('changed_at', { ascending: false })) || []).map((e) => ({ ...e, goal_kwh: Number(e.goal_kwh) }))
+  },
+
+  /** Make sure the signed-in salesperson has a (draft) plan for the month; returns it. */
+  async ensurePlan(month) {
+    spData(await supabase.from('sp_goal_plans').upsert({ month }, { onConflict: 'owner_id,month', ignoreDuplicates: true }))
+    const { data: { user } } = await supabase.auth.getUser()
+    return spData(await supabase.from('sp_goal_plans').select('owner_id, month, status, admin_comment, submitted_at, decided_by, decided_at, updated_at').eq('month', month).eq('owner_id', user.id).single())
+  },
+
+  async addGoal(row) {
+    return toGoal(spData(await supabase.from('sp_goals').insert(row).select().single()))
+  },
+
+  async updateGoal(id, change) {
+    return toGoal(spData(await supabase.from('sp_goals').update(change).eq('id', id).select().single()))
+  },
+
+  async removeGoal(id) {
+    spData(await supabase.from('sp_goals').delete().eq('id', id))
+  },
+
+  /** Submit / reopen (salesperson) or approve / send back with a comment (admin). */
+  async setPlanStatus(ownerId, month, status, comment) {
+    const change = comment === undefined ? { status } : { status, admin_comment: comment }
+    return spData(await supabase.from('sp_goal_plans').update(change).eq('owner_id', ownerId).eq('month', month).select().single())
+  }
+}

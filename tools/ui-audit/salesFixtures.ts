@@ -34,6 +34,8 @@ import type { Lead, SentPriceList } from '../../src/lib/salesLeads/index.ts';
 import type { LeadNeed } from '../../src/lib/salesLeads/needs.ts';
 import type { Order, Target } from '../../src/lib/salesTargets/index.ts';
 import type { TargetsApi } from '../../src/components/sales/Targets.tsx';
+import type { GoalsApi } from '../../src/components/sales/GoalPlan.tsx';
+import type { Goal, GoalPlan as Plan, PlanEvent } from '../../src/lib/salesGoals/index.ts';
 const leads: Lead[] = [
   { id: 'ld1', owner_id: 'u-me', name: 'Ravi Kumar', company: 'Sri Balaji EV Motors', phone: '+919876543210', location: 'Madurai', latitude: 9.925201, longitude: 78.119775, created_at: '2026-12-14T06:10:00Z', updated_at: '2026-12-15T06:10:00Z', pack_ids: ['sp2', 'sp3', 'sp5'], lead_type: 'dealer', stage: 'negotiation', expected_close: '2027-01-01', stage_changed_at: '2026-12-15T06:10:00Z', needs: [
     { id: 'nd1', lead_id: 'ld1', voltage_v: 48, capacity_ah: 31.5, quantity: 20, chemistry: 'LFP', use_for: 'E-rickshaw', pack_id: null, created_at: '2026-12-14T06:10:00Z' },
@@ -110,4 +112,36 @@ export const targetsApi: TargetsApi = {
   updateOrder: leadsApi.updateOrder,
   validateOrder: leadsApi.validateOrder,
   deleteOrder: leadsApi.deleteOrder,
+};
+
+// KAN-146: sample goal plans (December 2026): Anu draft with 2 goals, Bala submitted with 1 goal on a lost lead.
+const plans: Plan[] = [
+  { owner_id: 'u-me', month: '2026-12-01', status: 'sent_back', admin_comment: 'Add a goal for Kumar E-Rickshaw Dealers', submitted_at: '2026-12-02T05:00:00Z', decided_by: 'u-admin', decided_at: '2026-12-02T08:00:00Z', updated_at: '2026-12-02T08:00:00Z' },
+  { owner_id: 'u-other', month: '2026-12-01', status: 'submitted', admin_comment: null, submitted_at: '2026-12-03T05:00:00Z', decided_by: null, decided_at: null, updated_at: '2026-12-03T05:00:00Z' },
+];
+const goals: Goal[] = [
+  { id: 'g1', owner_id: 'u-me', month: '2026-12-01', lead_id: 'ld1', goal_kwh: 51.84, goal_revenue: 600000, close_by: '2026-12-20', note: 'Dealer reorder after demo' },
+  { id: 'g2', owner_id: 'u-me', month: '2026-12-01', lead_id: 'ld2', goal_kwh: 10, goal_revenue: 120000, close_by: '2026-12-31', note: null },
+  { id: 'g3', owner_id: 'u-other', month: '2026-12-01', lead_id: 'ld3', goal_kwh: 6, goal_revenue: 70000, close_by: '2026-12-10', note: null },
+];
+const planEvents: PlanEvent[] = [
+  { id: 'e2', owner_id: 'u-me', month: '2026-12-01', from_status: 'submitted', to_status: 'sent_back', comment: 'Add a goal for Kumar E-Rickshaw Dealers', goals: 1, goal_kwh: 51.84, changed_by: 'u-admin', changed_at: '2026-12-02T08:00:00Z' },
+  { id: 'e1', owner_id: 'u-me', month: '2026-12-01', from_status: 'draft', to_status: 'submitted', comment: null, goals: 1, goal_kwh: 51.84, changed_by: 'u-me', changed_at: '2026-12-02T05:00:00Z' },
+];
+export const goalsApi: GoalsApi = {
+  listPacks: async () => structuredClone(packs),
+  listRates: async () => structuredClone(rates),
+  listLeads: leadsApi.listLeads,
+  listStageChances: leadsApi.listStageChances,
+  listSalespeople: targetsApi.listSalespeople,
+  listTargets: targetsApi.listTargets,
+  listOrders: targetsApi.listOrders,
+  listPlans: async (month) => structuredClone(plans.filter((p) => p.month === month)),
+  listGoals: async (month) => structuredClone(goals.filter((g) => g.month === month)),
+  listPlanEvents: async (month) => structuredClone(planEvents.filter((e) => e.month === month)),
+  ensurePlan: async () => structuredClone(plans[0]),
+  addGoal: async (row) => ({ ...row, id: 'new-goal', owner_id: 'u-me' }),
+  updateGoal: async (id, change) => ({ ...(goals.find((g) => g.id === id) as Goal), ...change }),
+  removeGoal: async () => undefined,
+  setPlanStatus: async (ownerId, month, status, comment) => ({ ...(plans.find((p) => p.owner_id === ownerId) as Plan), status, admin_comment: comment ?? null }),
 };
