@@ -41,10 +41,10 @@ Deno.serve((req) => {
     client: socket as unknown as Sock,
     auth,
     log: (...a) => console.log('speech-stream', ...a),
-    openSarvam: ({ onOpen, onMessage, onClose }) => {
+    openSarvam: ({ onOpen, onMessage, onClose }, english) => {
       if (!apiKey) throw new Error('SARVAM_API_KEY is not set for this function.');
       // Deno lets a WebSocket client send headers (non-standard option).
-      const ws = new WebSocket(sarvamUrl(), { headers: { 'api-subscription-key': apiKey } } as unknown as string[]);
+      const ws = new WebSocket(sarvamUrl(english), { headers: { 'api-subscription-key': apiKey } } as unknown as string[]);
       ws.onopen = onOpen;
       ws.onmessage = (e) => onMessage(typeof e.data === 'string' ? e.data : new TextDecoder().decode(e.data as ArrayBuffer));
       ws.onclose = (e) => onClose(e.code, e.reason);

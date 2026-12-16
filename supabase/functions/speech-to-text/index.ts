@@ -30,6 +30,8 @@ const LANGS: Record<string, { language_code: string; mode: string }> = {
   // KAN-151: the app sends 'auto'; Sarvam detects Tamil or English. Codemix writes Tamil words
   // in Tamil script and English words in English.
   auto: { language_code: 'unknown', mode: 'codemix' },
+  // KAN-153: English-only fields (names, company, location): Tamil speech comes back in English letters.
+  'auto-en': { language_code: 'unknown', mode: 'translit' },
   'en-IN': { language_code: 'en-IN', mode: 'transcribe' },
   'ta-IN': { language_code: 'ta-IN', mode: 'codemix' }, // English words stay in English
 };

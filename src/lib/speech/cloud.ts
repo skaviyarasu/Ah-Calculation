@@ -23,10 +23,14 @@ export const SARVAM_MODEL = 'saaras:v4';
  */
 export const CLOUD_LANG = 'auto';
 
-export type CloudLang = typeof CLOUD_LANG | SpeechLang;
+/** KAN-153: English-only fields (names, company, location): any speech comes back in English letters. */
+export const ENGLISH_LANG = 'auto-en';
+
+export type CloudLang = typeof CLOUD_LANG | typeof ENGLISH_LANG | SpeechLang;
 
 /** Sarvam settings for what the app sends; an explicit language still works. */
-export function sarvamParams(lang: CloudLang): { language_code: 'unknown' | SpeechLang; mode: 'transcribe' | 'codemix' } {
+export function sarvamParams(lang: CloudLang): { language_code: 'unknown' | SpeechLang; mode: 'transcribe' | 'codemix' | 'translit' } {
+  if (lang === ENGLISH_LANG) return { language_code: 'unknown', mode: 'translit' };
   if (lang === 'en-IN') return { language_code: 'en-IN', mode: 'transcribe' };
   if (lang === 'ta-IN') return { language_code: 'ta-IN', mode: 'codemix' };
   return { language_code: 'unknown', mode: 'codemix' };

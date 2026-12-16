@@ -189,7 +189,7 @@ export default function PriceCalculator({ api, initial }: { api: PriceCalculator
             </div>
           </div>
           <Field label="For (dealer or customer, optional)" className="w-full sm:max-w-md">
-            <VoiceInput voiceLabel="For whom" value={forWhom} onValueChange={(v) => changed(() => setForWhom(v))} />
+            <VoiceInput voiceLabel="For whom" english value={forWhom} onValueChange={(v) => changed(() => setForWhom(v))} />
           </Field>
           {result.unpriced.length > 0 && (
             <KindNotice title="No price per Wh yet">

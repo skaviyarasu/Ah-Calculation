@@ -4,6 +4,7 @@
  * lead wants and makes a price list with the lead's name: price of one pack before GST, GST and with GST,
  * from the price per Wh (KAN-140).
  */
+import { englishProblem } from '../speech/script.ts';
 import type { Chemistry, Pack, Rate } from '../priceCalculator/index.ts';
 import { gstOn, packLabel, packPrice, packWh, sortPacks } from '../priceCalculator/index.ts';
 import type { LeadNeed, LeadType, Stage } from './needs.ts';
@@ -109,6 +110,8 @@ export function leadProblem(input: LeadInput): string | null {
   const name = input.name.trim();
   if (!name) return 'Type the name.';
   if (name.length > 120) return 'The name is longer than 120 letters.';
+  const english = englishProblem(name, 'the name') ?? englishProblem(input.company, 'the company') ?? englishProblem(input.location, 'the location');
+  if (english) return english;
   if (!normalizePhone(input.phone)) return 'Type a phone number of 7 to 15 digits, for example 9876543210 or +91 98765 43210.';
   if (!input.location.trim()) return 'Type the location (town or area).';
   if (input.location.trim().length > 200) return 'The location is longer than 200 letters.';
