@@ -31,10 +31,15 @@ export const salesApi: PriceRatesApi = {
 // KAN-141: sample leads for the Leads screens (u-me = the signed-in salesperson).
 import type { LeadsApi } from '../../src/components/sales/Leads.tsx';
 import type { Lead, SentPriceList } from '../../src/lib/salesLeads/index.ts';
+import type { LeadNeed } from '../../src/lib/salesLeads/needs.ts';
 const leads: Lead[] = [
-  { id: 'ld1', owner_id: 'u-me', name: 'Ravi Kumar', company: 'Sri Balaji EV Motors', phone: '+919876543210', location: 'Madurai', latitude: 9.925201, longitude: 78.119775, created_at: '2026-12-14T06:10:00Z', updated_at: '2026-12-15T06:10:00Z', pack_ids: ['sp2', 'sp3', 'sp5'] },
-  { id: 'ld2', owner_id: 'u-me', name: 'Kumar E-Rickshaw Dealers', phone: '9812345678', location: 'Trichy', created_at: '2026-12-13T06:10:00Z', updated_at: '2026-12-13T06:10:00Z', pack_ids: [] },
-  { id: 'ld3', owner_id: 'u-other', name: 'Lakshmi Traders', phone: '9000000001', location: 'Salem', map_link: 'https://maps.app.goo.gl/AbCd123', created_at: '2026-12-12T06:10:00Z', updated_at: '2026-12-12T06:10:00Z', assigned_by: 'u-admin', assigned_at: '2026-12-14T09:00:00Z', pack_ids: ['sp1'] },
+  { id: 'ld1', owner_id: 'u-me', name: 'Ravi Kumar', company: 'Sri Balaji EV Motors', phone: '+919876543210', location: 'Madurai', latitude: 9.925201, longitude: 78.119775, created_at: '2026-12-14T06:10:00Z', updated_at: '2026-12-15T06:10:00Z', pack_ids: ['sp2', 'sp3', 'sp5'], lead_type: 'dealer', stage: 'negotiation', expected_close: '2027-01-01', stage_changed_at: '2026-12-15T06:10:00Z', needs: [
+    { id: 'nd1', lead_id: 'ld1', voltage_v: 48, capacity_ah: 31.5, quantity: 20, chemistry: 'LFP', use_for: 'E-rickshaw', pack_id: null, created_at: '2026-12-14T06:10:00Z' },
+    { id: 'nd2', lead_id: 'ld1', voltage_v: 48, capacity_ah: 30, quantity: 10, chemistry: 'LFP', use_for: null, pack_id: 'sp2', created_at: '2026-12-14T06:11:00Z' },
+    { id: 'nd3', lead_id: 'ld1', voltage_v: 60, capacity_ah: 24, quantity: 5, chemistry: null, use_for: 'Scooter', pack_id: null, created_at: '2026-12-14T06:12:00Z' },
+  ] },
+  { id: 'ld2', owner_id: 'u-me', name: 'Kumar E-Rickshaw Dealers', phone: '9812345678', location: 'Trichy', created_at: '2026-12-13T06:10:00Z', updated_at: '2026-12-13T06:10:00Z', pack_ids: [], stage: 'lead', needs: [] },
+  { id: 'ld3', owner_id: 'u-other', name: 'Lakshmi Traders', phone: '9000000001', location: 'Salem', map_link: 'https://maps.app.goo.gl/AbCd123', created_at: '2026-12-12T06:10:00Z', updated_at: '2026-12-12T06:10:00Z', assigned_by: 'u-admin', assigned_at: '2026-12-14T09:00:00Z', pack_ids: ['sp1'], stage: 'lost', lost_reason: 'Bought from a competitor', needs: [{ id: 'nd4', lead_id: 'ld3', voltage_v: 48, capacity_ah: 24, quantity: 4, chemistry: 'LFP', use_for: null, pack_id: 'sp1', created_at: '2026-12-12T06:10:00Z' }] },
 ];
 const line = (label: string, chemistry: 'LFP' | 'NMC', v: number, ah: number, rate: number) => {
   const price = Math.round(v * ah * rate * 100) / 100;
@@ -60,4 +65,17 @@ export const leadsApi: LeadsApi = {
   assignLeads: async (ids) => ids.length,
   listPriceLists: async () => structuredClone(sentLists),
   addPriceList: async (row) => ({ ...row, id: 'new', made_by: 'u-me', made_at: new Date().toISOString() }),
+  // KAN-144
+  setLeadStatus: async (id, status) => ({ ...(leads.find((x) => x.id === id) as Lead), ...status }),
+  addNeed: async (leadId, need) => ({ ...need, id: 'new-need', lead_id: leadId, pack_id: null, created_at: new Date().toISOString() }),
+  updateNeed: async (id, change) => ({ ...(leads.flatMap((l) => l.needs ?? []).find((n) => n.id === id) as LeadNeed), ...change }),
+  removeNeed: async () => undefined,
+  listStageChances: async () => [
+    { stage: 'lead', chance_pct: 10, updated_at: '' },
+    { stage: 'prospect', chance_pct: 40, updated_at: '' },
+    { stage: 'negotiation', chance_pct: 70, updated_at: '' },
+    { stage: 'customer', chance_pct: 100, updated_at: '' },
+    { stage: 'lost', chance_pct: 0, updated_at: '' },
+  ],
+  setStageChance: async () => undefined,
 };

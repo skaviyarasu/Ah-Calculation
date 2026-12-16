@@ -6,6 +6,7 @@
  */
 import type { Chemistry, Pack, Rate } from '../priceCalculator/index.ts';
 import { gstOn, packLabel, packPrice, packWh, sortPacks } from '../priceCalculator/index.ts';
+import type { LeadNeed, LeadType, Stage } from './needs.ts';
 
 export interface Lead {
   id: string;
@@ -25,6 +26,16 @@ export interface Lead {
   assigned_at?: string | null;
   /** Ids of the packs the lead wants. */
   pack_ids: string[];
+  /** KAN-144: end customer or dealer (dealer quantities are per month). Default end customer. */
+  lead_type?: LeadType;
+  /** KAN-144: stage, default lead; lost needs a reason. */
+  stage?: Stage;
+  lost_reason?: string | null;
+  /** KAN-144: first day of the month the order is expected. */
+  expected_close?: string | null;
+  stage_changed_at?: string;
+  /** KAN-144: what the customer asks for, as V / Ah / quantity. */
+  needs?: LeadNeed[];
 }
 
 export interface LeadInput {

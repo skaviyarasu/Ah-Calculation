@@ -525,6 +525,16 @@
 -- atlas:import tables/sp_price_lists.sql
 -- atlas:import policies/price_lists_of_own_leads_readable.sql
 -- atlas:import policies/price_lists_of_own_leads_added.sql
+-- atlas:import tables/sp_lead_stage_log.sql
+-- atlas:import functions/sp_leads_log_stage.sql
+-- atlas:import triggers/sp_leads_sp_leads_log_stage.sql
+-- atlas:import policies/stage_log_of_own_leads_readable.sql
+-- atlas:import tables/sp_lead_needs.sql
+-- atlas:import policies/own_lead_needs.sql
+-- atlas:import tables/sp_stage_chances.sql
+-- atlas:import triggers/sp_stage_chances_sp_stage_chances_stamp.sql
+-- atlas:import policies/stage_chances_readable.sql
+-- atlas:import policies/stage_chances_managed.sql
 -- atlas:import policies/price_packs_readable.sql
 -- atlas:import policies/price_packs_managed.sql
 -- atlas:import policies/price_rates_readable.sql
