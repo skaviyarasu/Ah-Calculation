@@ -3747,6 +3747,13 @@ export const salesLeads = {
     spData(await supabase.from('sp_stage_chances').update({ chance_pct: chancePct }).eq('stage', stage).select('stage').single())
   },
 
+  // KAN-145: orders on a lead (salesTargets below; spread here so the lead page has them)
+  listLeadOrders: (...a) => salesTargets.listLeadOrders(...a),
+  placeOrder: (...a) => salesTargets.placeOrder(...a),
+  updateOrder: (...a) => salesTargets.updateOrder(...a),
+  validateOrder: (...a) => salesTargets.validateOrder(...a),
+  deleteOrder: (...a) => salesTargets.deleteOrder(...a),
+
   /** Stages a lead went through, oldest first. */
   async listStageLog(leadId) {
     return spData(await supabase.from('sp_lead_stage_log').select('id, from_stage, to_stage, lost_reason, changed_by, changed_at').eq('lead_id', leadId).order('changed_at')) || []
@@ -3779,5 +3786,91 @@ export const salesLeads = {
     const { data, error } = await supabase.rpc('admin_get_all_users')
     if (error) return {}
     return Object.fromEntries((data || []).map((u) => [u.user_id, u.full_name || u.email || 'Unknown']))
+  }
+}
+
+// KAN-145: monthly targets (sp_targets, admin) and orders on leads (sp_orders, sp_order_lines; placed through
+// sp_place_order, which works out kWh and the price-list value). Row-level security: a salesperson sees their
+// own targets and the orders of their leads or credited to them; the admin sees all.
+const ORDER_COLUMNS = 'id, lead_id, owner_id, order_date, value_excl_gst, list_value, kwh, is_repeat, note, delivered_on, paid_on, validation, validation_note, validated_at, created_at, sp_order_lines(id, pack_id, chemistry, voltage_v, capacity_ah, quantity, list_unit_price)'
+const toOrder = (row, names) => {
+  const { sp_order_lines: lines, ...o } = row
+  return {
+    ...o,
+    value_excl_gst: Number(o.value_excl_gst),
+    list_value: o.list_value === null ? null : Number(o.list_value),
+    kwh: Number(o.kwh),
+    lines: (lines || []).map((l) => ({ ...l, voltage_v: Number(l.voltage_v), capacity_ah: Number(l.capacity_ah), quantity: Number(l.quantity), list_unit_price: l.list_unit_price === null ? null : Number(l.list_unit_price) })),
+    lead_name: names.get(o.lead_id) ?? null
+  }
+}
+const leadNames = async (ids) => {
+  if (!ids.length) return new Map()
+  const rows = spData(await supabase.from('sp_leads').select('id, name').in('id', [...new Set(ids)])) || []
+  return new Map(rows.map((r) => [r.id, r.name]))
+}
+const toTarget = (t) => ({ ...t, kwh_target: Number(t.kwh_target), revenue_target: Number(t.revenue_target), lfp_kwh: t.lfp_kwh === null ? null : Number(t.lfp_kwh), nmc_kwh: t.nmc_kwh === null ? null : Number(t.nmc_kwh) })
+
+export const salesTargets = {
+  listPacks: priceCalculator.listPacks,
+  listRates: priceCalculator.listRates,
+  listSalespeople: salesLeads.listSalespeople,
+
+  /** Targets of a month (own; admin: everyone's). */
+  async listTargets(month) {
+    return (spData(await supabase.from('sp_targets').select('owner_id, month, kwh_target, revenue_target, lfp_kwh, nmc_kwh, updated_at, updated_by').eq('month', month)) || []).map(toTarget)
+  },
+
+  /** Admin: set a salesperson's target for a month (every change is kept). */
+  async setTarget(row) {
+    return toTarget(spData(await supabase.from('sp_targets').upsert(row, { onConflict: 'owner_id,month' }).select().single()))
+  },
+
+  /** Orders dated from `from` up to (not including) `to`; null = no limit. Newest first. */
+  async listOrders(from, to) {
+    let q = supabase.from('sp_orders').select(ORDER_COLUMNS).order('order_date', { ascending: false }).order('created_at', { ascending: false })
+    if (from) q = q.gte('order_date', from)
+    if (to) q = q.lt('order_date', to)
+    const rows = spData(await q) || []
+    const names = await leadNames(rows.map((r) => r.lead_id))
+    return rows.map((r) => toOrder(r, names))
+  },
+
+  /** Admin: orders whose value is not validated yet (any month), oldest first. */
+  async listOrdersToValidate() {
+    const rows = spData(await supabase.from('sp_orders').select(ORDER_COLUMNS).neq('validation', 'validated').order('order_date')) || []
+    const names = await leadNames(rows.map((r) => r.lead_id))
+    return rows.map((r) => toOrder(r, names))
+  },
+
+  async listLeadOrders(leadId) {
+    const rows = spData(await supabase.from('sp_orders').select(ORDER_COLUMNS).eq('lead_id', leadId).order('order_date', { ascending: false })) || []
+    const names = await leadNames([leadId])
+    return rows.map((r) => toOrder(r, names))
+  },
+
+  /** Place an order on a lead; the database works out kWh and the price-list value. Returns the order. */
+  async placeOrder(leadId, order) {
+    const id = spData(await supabase.rpc('sp_place_order', { p_lead_id: leadId, p_order_date: order.order_date, p_value: order.value, p_note: order.note, p_lines: order.lines }))
+    const row = spData(await supabase.from('sp_orders').select(ORDER_COLUMNS).eq('id', id).single())
+    return toOrder(row, await leadNames([leadId]))
+  },
+
+  /** Change an order's value, date, note, delivered or paid date (a changed value goes back to the admin). */
+  async updateOrder(id, change) {
+    const row = spData(await supabase.from('sp_orders').update(change).eq('id', id).select(ORDER_COLUMNS).single())
+    return toOrder(row, await leadNames([row.lead_id]))
+  },
+
+  /** Admin: validated, needs discussion (note required), or back to pending. */
+  async validateOrder(id, validation, note) {
+    const row = spData(await supabase.from('sp_orders').update({ validation, validation_note: note || null }).eq('id', id).select(ORDER_COLUMNS).single())
+    return toOrder(row, await leadNames([row.lead_id]))
+  },
+
+  /** Delete an order not yet validated (admin: any). */
+  async deleteOrder(id) {
+    const rows = spData(await supabase.from('sp_orders').delete().eq('id', id).select('id')) || []
+    if (!rows.length) throw new Error('This order is validated; only the admin can delete it.')
   }
 }

@@ -5,6 +5,8 @@ import { assignPlan, cleanLead, leadProblem, mapText, mapUrl, matchesLead, parse
 import type { PriceListsApi } from './priceListParts.tsx';
 import { BatteryPicker, PriceListHistory, PriceListMaker } from './priceListParts.tsx';
 import type { LeadNeedsApi } from './LeadNeeds.tsx';
+import type { OrdersApi } from './Orders.tsx';
+import { LeadOrdersCard } from './Orders.tsx';
 import { LeadStatusCard, NeedsCard, StageChancesCard, StagePill } from './LeadNeeds.tsx';
 import type { Chances, Stage } from '../../lib/salesLeads/needs.ts';
 import { DEFAULT_CHANCES, STAGES, chanceMap, leadTotals, weighted } from '../../lib/salesLeads/needs.ts';
@@ -12,7 +14,7 @@ import { kwhText, sumKwh } from '../../lib/energy/index.ts';
 import { ConfirmButton, ErrorBox, Field, KindNotice, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
 
 
-export interface LeadsApi extends PriceListsApi, LeadNeedsApi {
+export interface LeadsApi extends PriceListsApi, LeadNeedsApi, OrdersApi {
   listPacks(): Promise<Pack[]>;
   listRates(): Promise<Rate[]>;
   listLeads(): Promise<Lead[]>;
@@ -173,6 +175,7 @@ export default function Leads({ api, me, isAdmin, initial }: { api: LeadsApi; me
           preparedBy={isAdmin && open.owner_id !== me.id ? owners[open.owner_id] ?? me.name : me.name}
           ownerName={isAdmin && open.owner_id !== me.id ? owners[open.owner_id] ?? 'another salesperson' : null}
           chances={chances}
+          isAdmin={isAdmin}
           history={sent.filter((x) => x.lead_id === open.id)}
           onSent={(row) => setSent((old) => [row, ...old])}
           assign={isAdmin ? <AssignBox api={api} ids={[open.id]} leads={leads} salespeople={salespeople} owners={owners} me={me} onAssigned={reload} onError={setError} /> : null}
@@ -537,6 +540,7 @@ function LeadPage({
   api,
   lead,
   chances,
+  isAdmin,
   packs,
   rates,
   preparedBy,
@@ -560,6 +564,7 @@ function LeadPage({
   /** Price lists sent for this lead, newest first (KAN-143). */
   history: SentPriceList[];
   chances: Chances;
+  isAdmin: boolean;
   onSent: (row: SentPriceList) => void;
   onBack: () => void;
   onChanged: (lead: Lead) => void;
@@ -568,6 +573,7 @@ function LeadPage({
 }) {
   const [draft, setDraft] = useState<LeadInput>(toInput(lead));
   const [busy, setBusy] = useState(false);
+  const [orderCount, setOrderCount] = useState<number | null>(null);
   const problem = leadProblem(draft);
   const saved = JSON.stringify(cleanLead(toInput(lead)));
   const changed = problem ? JSON.stringify(draft) !== JSON.stringify(toInput(lead)) : JSON.stringify(cleanLead(draft)) !== saved;
@@ -618,14 +624,28 @@ function LeadPage({
         {changed && problem && <KindNotice title="Not saved yet" next={problem} />}
         {assign}
         <div>
-          <ConfirmButton link danger question={`Delete ${lead.name}, the chosen batteries and the price list history?`} confirmLabel="Delete lead" disabled={busy} onConfirm={() => run(async () => { await api.deleteLead(lead.id); onDeleted(); })}>
+          {orderCount ? (
+            <p className="text-sm text-genie-text-secondary">A lead with orders cannot be deleted.</p>
+          ) : (
+            <ConfirmButton link danger question={`Delete ${lead.name}, the chosen batteries and the price list history?`} confirmLabel="Delete lead" disabled={busy || orderCount === null} onConfirm={() => run(async () => { await api.deleteLead(lead.id); onDeleted(); })}>
             Delete lead
           </ConfirmButton>
+          )}
         </div>
       </section>
 
       <LeadStatusCard key={`${lead.id}-${lead.updated_at}`} api={api} lead={lead} chances={chances} onChanged={onChanged} onError={onError} />
       <NeedsCard api={api} lead={lead} packs={packs} rates={rates} chances={chances} onChanged={onChanged} onError={onError} />
+      <LeadOrdersCard
+        api={api}
+        lead={lead}
+        packs={packs}
+        rates={rates}
+        isAdmin={isAdmin}
+        onOrdersChanged={setOrderCount}
+        onPlaced={() => onChanged({ ...lead, stage: 'customer', lost_reason: null, stage_changed_at: lead.stage === 'customer' ? lead.stage_changed_at : new Date().toISOString(), updated_at: new Date().toISOString() })}
+        onError={onError}
+      />
       <BatteryPicker api={api} lead={lead} packs={packs} rates={rates} onChanged={onChanged} onError={onError} />
       <PriceListMaker api={api} lead={lead} packs={packs} rates={rates} preparedBy={preparedBy} onSent={onSent} onError={onError} />
       <PriceListHistory api={api} lists={history} preparedBy={preparedBy} title={`Price lists sent to ${lead.name}`} onSent={onSent} onError={onError} />

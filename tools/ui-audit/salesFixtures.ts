@@ -32,6 +32,8 @@ export const salesApi: PriceRatesApi = {
 import type { LeadsApi } from '../../src/components/sales/Leads.tsx';
 import type { Lead, SentPriceList } from '../../src/lib/salesLeads/index.ts';
 import type { LeadNeed } from '../../src/lib/salesLeads/needs.ts';
+import type { Order, Target } from '../../src/lib/salesTargets/index.ts';
+import type { TargetsApi } from '../../src/components/sales/Targets.tsx';
 const leads: Lead[] = [
   { id: 'ld1', owner_id: 'u-me', name: 'Ravi Kumar', company: 'Sri Balaji EV Motors', phone: '+919876543210', location: 'Madurai', latitude: 9.925201, longitude: 78.119775, created_at: '2026-12-14T06:10:00Z', updated_at: '2026-12-15T06:10:00Z', pack_ids: ['sp2', 'sp3', 'sp5'], lead_type: 'dealer', stage: 'negotiation', expected_close: '2027-01-01', stage_changed_at: '2026-12-15T06:10:00Z', needs: [
     { id: 'nd1', lead_id: 'ld1', voltage_v: 48, capacity_ah: 31.5, quantity: 20, chemistry: 'LFP', use_for: 'E-rickshaw', pack_id: null, created_at: '2026-12-14T06:10:00Z' },
@@ -78,4 +80,34 @@ export const leadsApi: LeadsApi = {
     { stage: 'lost', chance_pct: 0, updated_at: '' },
   ],
   setStageChance: async () => undefined,
+  // KAN-145
+  listLeadOrders: async (leadId) => structuredClone(orders.filter((o) => o.lead_id === leadId)),
+  placeOrder: async () => structuredClone(orders[0]),
+  updateOrder: async (id, change) => ({ ...(orders.find((o) => o.id === id) as Order), ...change }),
+  validateOrder: async (id, validation, note) => ({ ...(orders.find((o) => o.id === id) as Order), validation, validation_note: note }),
+  deleteOrder: async () => undefined,
+};
+
+// KAN-145: sample targets and orders for the Targets screen (December 2026).
+const oline = (id: string, pack_id: string, chemistry: 'LFP' | 'NMC', voltage_v: number, capacity_ah: number, quantity: number, rate: number) => ({ id, pack_id, chemistry, voltage_v, capacity_ah, quantity, list_unit_price: Math.round(voltage_v * capacity_ah * rate * 100) / 100 });
+const orders: Order[] = [
+  { id: 'o1', lead_id: 'ld1', owner_id: 'u-me', order_date: '2026-12-10', value_excl_gst: 320000, list_value: 359856, kwh: 30.24, is_repeat: false, note: 'Dealer price agreed', delivered_on: '2026-12-12', paid_on: null, validation: 'pending', validation_note: null, validated_at: null, created_at: '2026-12-10T06:00:00Z', lead_name: 'Ravi Kumar', lines: [oline('l1', 'sp2', 'LFP', 48, 30, 21, 11.9)] },
+  { id: 'o2', lead_id: 'ld1', owner_id: 'u-me', order_date: '2026-12-14', value_excl_gst: 64396.8, list_value: 64396.8, kwh: 4.992, is_repeat: true, note: null, delivered_on: null, paid_on: null, validation: 'validated', validation_note: null, validated_at: '2026-12-15T06:00:00Z', created_at: '2026-12-14T06:00:00Z', lead_name: 'Ravi Kumar', lines: [oline('l2', 'sp5', 'NMC', 48, 26, 4, 12.9)] },
+  { id: 'o3', lead_id: 'ld3', owner_id: 'u-other', order_date: '2026-12-03', value_excl_gst: 140000, list_value: 121856, kwh: 10.24, is_repeat: false, note: null, delivered_on: '2026-12-05', paid_on: '2026-12-06', validation: 'discuss', validation_note: 'Above the price list: check the quote', validated_at: '2026-12-04T06:00:00Z', created_at: '2026-12-03T06:00:00Z', lead_name: 'Lakshmi Traders', lines: [oline('l3', 'sp3', 'LFP', 51.2, 100, 2, 11.9)] },
+];
+const targets: Target[] = [
+  { owner_id: 'u-me', month: '2026-12-01', kwh_target: 60, revenue_target: 720000, lfp_kwh: 45, nmc_kwh: 15, updated_at: '2026-12-01T05:00:00Z', updated_by: 'u-admin' },
+  { owner_id: 'u-other', month: '2026-12-01', kwh_target: 40, revenue_target: 480000, lfp_kwh: null, nmc_kwh: null, updated_at: '2026-12-01T05:00:00Z', updated_by: 'u-admin' },
+];
+export const targetsApi: TargetsApi = {
+  listTargets: async (month) => structuredClone(targets.filter((t) => t.month === month)),
+  setTarget: async (row) => ({ ...row, updated_at: new Date().toISOString(), updated_by: 'u-admin' }),
+  listOrders: async (from, to) => structuredClone(orders.filter((o) => (!from || o.order_date >= from) && (!to || o.order_date < to))),
+  listOrdersToValidate: async () => structuredClone(orders.filter((o) => o.validation !== 'validated')),
+  listSalespeople: async () => [{ user_id: 'u-me', name: 'Anu' }, { user_id: 'u-other', name: 'Bala' }, { user_id: 'u-3', name: 'Chitra' }],
+  listLeadOrders: leadsApi.listLeadOrders,
+  placeOrder: leadsApi.placeOrder,
+  updateOrder: leadsApi.updateOrder,
+  validateOrder: leadsApi.validateOrder,
+  deleteOrder: leadsApi.deleteOrder,
 };
