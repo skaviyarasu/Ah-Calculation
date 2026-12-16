@@ -36,6 +36,8 @@ import type { Order, Target } from '../../src/lib/salesTargets/index.ts';
 import type { TargetsApi } from '../../src/components/sales/Targets.tsx';
 import type { GoalsApi } from '../../src/components/sales/GoalPlan.tsx';
 import type { Goal, GoalPlan as Plan, PlanEvent } from '../../src/lib/salesGoals/index.ts';
+import type { TodayApi } from '../../src/components/sales/Activities.tsx';
+import type { Activity, Challenge } from '../../src/lib/salesActivities/index.ts';
 const leads: Lead[] = [
   { id: 'ld1', owner_id: 'u-me', name: 'Ravi Kumar', company: 'Sri Balaji EV Motors', phone: '+919876543210', location: 'Madurai', latitude: 9.925201, longitude: 78.119775, created_at: '2026-12-14T06:10:00Z', updated_at: '2026-12-15T06:10:00Z', pack_ids: ['sp2', 'sp3', 'sp5'], lead_type: 'dealer', stage: 'negotiation', expected_close: '2027-01-01', stage_changed_at: '2026-12-15T06:10:00Z', needs: [
     { id: 'nd1', lead_id: 'ld1', voltage_v: 48, capacity_ah: 31.5, quantity: 20, chemistry: 'LFP', use_for: 'E-rickshaw', pack_id: null, created_at: '2026-12-14T06:10:00Z' },
@@ -144,4 +146,46 @@ export const goalsApi: GoalsApi = {
   updateGoal: async (id, change) => ({ ...(goals.find((g) => g.id === id) as Goal), ...change }),
   removeGoal: async () => undefined,
   setPlanStatus: async (ownerId, month, status, comment) => ({ ...(plans.find((p) => p.owner_id === ownerId) as Plan), status, admin_comment: comment ?? null }),
+};
+
+// KAN-147: sample activities and challenges (today in the audit = 2026-12-16).
+const act = (a: Partial<Activity> & Pick<Activity, 'id' | 'owner_id' | 'lead_id' | 'kind' | 'due_on'>): Activity => ({
+  goal_id: null, title: null, status: 'planned', outcome: null, closed_at: null, reschedules: 0, created_at: '2026-12-10T06:00:00Z',
+  lead_name: leads.find((l) => l.id === a.lead_id)?.name ?? null, lead_phone: leads.find((l) => l.id === a.lead_id)?.phone ?? null, ...a,
+});
+const activities: Activity[] = [
+  act({ id: 'a1', owner_id: 'u-me', lead_id: 'ld1', kind: 'follow_up', due_on: '2026-12-12', reschedules: 1, title: 'Confirm dealer margin' }),
+  act({ id: 'a2', owner_id: 'u-me', lead_id: 'ld1', kind: 'call', due_on: '2026-12-16' }),
+  act({ id: 'a3', owner_id: 'u-me', lead_id: 'ld1', goal_id: 'g1', kind: 'demo', due_on: '2026-12-18', title: 'Demo at the showroom' }),
+  act({ id: 'a4', owner_id: 'u-me', lead_id: 'ld1', kind: 'visit', due_on: '2026-12-08', status: 'done', outcome: 'Met the owner, wants 30 packs a month', closed_at: '2026-12-08T10:00:00Z' }),
+  act({ id: 'a5', owner_id: 'u-other', lead_id: 'ld3', kind: 'call', due_on: '2026-12-10' }),
+];
+const challenges: Challenge[] = [
+  { id: 'c1', owner_id: 'u-me', lead_id: 'ld1', kind: 'price', detail: 'Competitor quotes 10.5 per Wh for 48 V 30 Ah', raised: true, raised_at: '2026-12-15T06:00:00Z', admin_reply: null, replied_at: null, status: 'open', resolved_at: null, created_at: '2026-12-15T06:00:00Z', lead_name: 'Ravi Kumar' },
+  { id: 'c2', owner_id: 'u-me', lead_id: 'ld2', kind: 'credit', detail: 'Wants 60 days credit', raised: false, raised_at: null, admin_reply: null, replied_at: null, status: 'open', resolved_at: null, created_at: '2026-12-14T06:00:00Z', lead_name: 'Kumar E-Rickshaw Dealers' },
+  { id: 'c3', owner_id: 'u-other', lead_id: 'ld3', kind: 'competitor', detail: 'Local assembler at lower price', raised: true, raised_at: '2026-12-11T06:00:00Z', admin_reply: 'Show the cycle life test report', replied_at: '2026-12-11T09:00:00Z', status: 'open', resolved_at: null, created_at: '2026-12-11T06:00:00Z', lead_name: 'Lakshmi Traders' },
+];
+const activityWrites = {
+  addActivities: async (rows: { lead_id: string; goal_id: string | null; kind: Activity['kind']; title: string | null; due_on: string }[]) => rows.map((r, i) => act({ ...r, id: `new-${i}`, owner_id: 'u-me' })),
+  closeActivity: async (id: string, status: 'done' | 'cancelled', outcome: string) => ({ ...(activities.find((a) => a.id === id) as Activity), status, outcome, closed_at: '2026-12-16T06:00:00Z' }),
+  rescheduleActivity: async (id: string, due_on: string) => ({ ...(activities.find((a) => a.id === id) as Activity), due_on, reschedules: 1 }),
+  removeActivity: async () => undefined,
+  listChallenges: async (leadId?: string) => structuredClone(challenges.filter((c) => (leadId ? c.lead_id === leadId : c.status === 'open'))),
+  addChallenge: async (row: { lead_id: string; kind: Challenge['kind']; detail: string; raised: boolean }) => ({ ...challenges[1], ...row, id: 'new-c' }),
+  updateChallenge: async (id: string, change: Partial<Challenge>) => ({ ...(challenges.find((c) => c.id === id) as Challenge), ...change }),
+  removeChallenge: async () => undefined,
+};
+Object.assign(leadsApi, activityWrites, {
+  listLeadActivities: async (leadId: string) => structuredClone(activities.filter((a) => a.lead_id === leadId)),
+  listLeadReschedules: async () => [{ id: 'r1', activity_id: 'a1', old_due_on: '2026-12-11', new_due_on: '2026-12-12', reason: 'Owner travelling', changed_at: '2026-12-11T06:00:00Z' }],
+  listGoals: goalsApi.listGoals,
+});
+Object.assign(goalsApi, activityWrites, { listPlannedActivities: async () => structuredClone(activities.filter((a) => a.status === 'planned')) });
+export const todayApi: TodayApi = {
+  ...activityWrites,
+  listLeads: leadsApi.listLeads,
+  listSalespeople: targetsApi.listSalespeople,
+  listGoals: goalsApi.listGoals,
+  listOrders: targetsApi.listOrders,
+  listPlannedActivities: async () => structuredClone(activities.filter((a) => a.status === 'planned')),
 };

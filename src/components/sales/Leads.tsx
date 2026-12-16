@@ -7,6 +7,8 @@ import { BatteryPicker, PriceListHistory, PriceListMaker } from './priceListPart
 import type { LeadNeedsApi } from './LeadNeeds.tsx';
 import type { OrdersApi } from './Orders.tsx';
 import { LeadOrdersCard } from './Orders.tsx';
+import type { LeadActivitiesApi } from './Activities.tsx';
+import { LeadActivitiesCard, LeadChallengesCard } from './Activities.tsx';
 import { LeadStatusCard, NeedsCard, StageChancesCard, StagePill } from './LeadNeeds.tsx';
 import type { Chances, Stage } from '../../lib/salesLeads/needs.ts';
 import { DEFAULT_CHANCES, STAGES, chanceMap, leadTotals, weighted } from '../../lib/salesLeads/needs.ts';
@@ -14,7 +16,7 @@ import { kwhText, sumKwh } from '../../lib/energy/index.ts';
 import { ConfirmButton, ErrorBox, Field, KindNotice, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
 
 
-export interface LeadsApi extends PriceListsApi, LeadNeedsApi, OrdersApi {
+export interface LeadsApi extends PriceListsApi, LeadNeedsApi, OrdersApi, LeadActivitiesApi {
   listPacks(): Promise<Pack[]>;
   listRates(): Promise<Rate[]>;
   listLeads(): Promise<Lead[]>;
@@ -176,6 +178,7 @@ export default function Leads({ api, me, isAdmin, initial }: { api: LeadsApi; me
           ownerName={isAdmin && open.owner_id !== me.id ? owners[open.owner_id] ?? 'another salesperson' : null}
           chances={chances}
           isAdmin={isAdmin}
+          meId={me.id}
           history={sent.filter((x) => x.lead_id === open.id)}
           onSent={(row) => setSent((old) => [row, ...old])}
           assign={isAdmin ? <AssignBox api={api} ids={[open.id]} leads={leads} salespeople={salespeople} owners={owners} me={me} onAssigned={reload} onError={setError} /> : null}
@@ -541,6 +544,7 @@ function LeadPage({
   lead,
   chances,
   isAdmin,
+  meId,
   packs,
   rates,
   preparedBy,
@@ -565,6 +569,7 @@ function LeadPage({
   history: SentPriceList[];
   chances: Chances;
   isAdmin: boolean;
+  meId: string;
   onSent: (row: SentPriceList) => void;
   onBack: () => void;
   onChanged: (lead: Lead) => void;
@@ -627,7 +632,7 @@ function LeadPage({
           {orderCount ? (
             <p className="text-sm text-genie-text-secondary">A lead with orders cannot be deleted.</p>
           ) : (
-            <ConfirmButton link danger question={`Delete ${lead.name}, the chosen batteries and the price list history?`} confirmLabel="Delete lead" disabled={busy || orderCount === null} onConfirm={() => run(async () => { await api.deleteLead(lead.id); onDeleted(); })}>
+            <ConfirmButton link danger question={`Delete ${lead.name}, its activities, challenges, chosen batteries and price list history?`} confirmLabel="Delete lead" disabled={busy || orderCount === null} onConfirm={() => run(async () => { await api.deleteLead(lead.id); onDeleted(); })}>
             Delete lead
           </ConfirmButton>
           )}
@@ -635,6 +640,8 @@ function LeadPage({
       </section>
 
       <LeadStatusCard key={`${lead.id}-${lead.updated_at}`} api={api} lead={lead} chances={chances} onChanged={onChanged} onError={onError} />
+      <LeadActivitiesCard key={`act-${lead.id}-${lead.stage}`} api={api} lead={lead} onError={onError} />
+      <LeadChallengesCard api={api} lead={lead} isAdmin={isAdmin} me={meId} onError={onError} />
       <NeedsCard api={api} lead={lead} packs={packs} rates={rates} chances={chances} onChanged={onChanged} onError={onError} />
       <LeadOrdersCard
         api={api}
