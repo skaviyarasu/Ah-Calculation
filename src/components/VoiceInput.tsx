@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { Recognition, SpeechLang } from '../lib/speech/index.ts';
 import { appendSpoken, langLabel, loadLang, otherLang, readResults, recognitionCtor, saveLang, speechErrorText } from '../lib/speech/index.ts';
-import { CLOUD_LANG, FALLBACK_CODES, MAX_SECONDS, MIN_BYTES, canRecord, cloudErrorText, fileNameFor, formatSeconds, micErrorCode, pickRecordType } from '../lib/speech/cloud.ts';
+import { CLOUD_LANG, ENGLISH_LANG, FALLBACK_CODES, MAX_SECONDS, MIN_BYTES, canRecord, cloudErrorText, fileNameFor, formatSeconds, micErrorCode, pickRecordType } from '../lib/speech/cloud.ts';
 import { LIVE_FINISH_TIMEOUT_MS, LIVE_MAX_SECONDS, LIVE_READY_TIMEOUT_MS, canStream, parseLive } from '../lib/speech/stream.ts';
 import type { PcmCapture } from '../lib/speech/mic.ts';
 import { newAudioContext, startPcm } from '../lib/speech/mic.ts';
+import { englishProblem } from '../lib/speech/script.ts';
 import { speech } from '../lib/supabase.js';
 
 /**
@@ -27,6 +28,11 @@ export interface VoiceInputProps extends InputProps {
   onValueChange: (value: string) => void;
   /** Spoken name of the field, for the mic button ("Speak: Outcome"). */
   voiceLabel?: string;
+  /**
+   * KAN-153: English letters only (names, company, location…). Speech in Tamil comes back in
+   * English letters, and typed Tamil letters show a warning. Notes leave this off.
+   */
+  english?: boolean;
 }
 
 /** Only one field listens at a time across the app. */
@@ -54,11 +60,14 @@ function MicIcon({ on }: { on: boolean }) {
   );
 }
 
-export default function VoiceInput({ value, onValueChange, voiceLabel, className = 'genie-field', maxLength, ...rest }: VoiceInputProps) {
+export default function VoiceInput({ value, onValueChange, voiceLabel, english = false, className = 'genie-field', maxLength, ...rest }: VoiceInputProps) {
   const [supported] = useState(() => canRecord() || recognitionCtor() != null);
   const [phase, setPhase] = useState<Phase>('idle');
   const listening = phase === 'listening';
-  const [lang, setLang] = useState<SpeechLang>(() => loadLang());
+  const [storedLang, setLang] = useState<SpeechLang>(() => loadLang());
+  // The phone's own engine types in the chosen language; English-only fields always use English.
+  const lang: SpeechLang = english ? 'en-IN' : storedLang;
+  const scriptWarning = english && englishProblem(value, 'this field') ? 'Use English letters here (A to Z).' : null;
   const [heard, setHeard] = useState('');
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -182,7 +191,7 @@ export default function VoiceInput({ value, onValueChange, voiceLabel, className
       }
       setPhase('sending');
       try {
-        const { text } = await speech.transcribe(blob, CLOUD_LANG, fileNameFor(blob.type));
+        const { text } = await speech.transcribe(blob, english ? ENGLISH_LANG : CLOUD_LANG, fileNameFor(blob.type));
         if (!mounted.current) return;
         if (text.trim()) onValueChange(appendSpoken(valueRef.current, text, maxLength));
         else setError(cloudErrorText('no_speech'));
@@ -327,7 +336,7 @@ export default function VoiceInput({ value, onValueChange, voiceLabel, className
       if (!ready) fallBack();
     }, LIVE_READY_TIMEOUT_MS);
 
-    ws.onopen = () => ws.send(JSON.stringify({ type: 'start', token: conn.token }));
+    ws.onopen = () => ws.send(JSON.stringify({ type: 'start', token: conn.token, english }));
     ws.onmessage = async (e) => {
       const m = parseLive(e.data);
       if (!m || over) return;
@@ -411,7 +420,21 @@ export default function VoiceInput({ value, onValueChange, voiceLabel, className
     }
   };
 
-  if (!supported) return <input {...rest} type="text" className={className} maxLength={maxLength} value={value} onChange={(e) => onValueChange(e.target.value)} />;
+  const warning = scriptWarning && (
+    <span role="alert" className="text-sm text-genie-danger-fg">
+      {scriptWarning}
+    </span>
+  );
+  if (!supported)
+    return english ? (
+      <span className="flex w-full min-w-0 flex-col gap-1">
+        <input {...rest} type="text" aria-invalid={scriptWarning ? true : undefined} className={className} maxLength={maxLength} value={value} onChange={(e) => onValueChange(e.target.value)} />
+        {warning}
+      </span>
+    ) : (
+      <input {...rest} type="text" className={className} maxLength={maxLength} value={value} onChange={(e) => onValueChange(e.target.value)} />
+    );
+  const speakHint = english ? 'It is written in English letters. Tap ■ when you finish.' : 'Speak in Tamil or English, then tap ■.';
 
   const name = voiceLabel ? `: ${voiceLabel}` : '';
   const on = phase === 'listening' || phase === 'recording' || phase === 'live' || phase === 'connecting';
@@ -419,7 +442,7 @@ export default function VoiceInput({ value, onValueChange, voiceLabel, className
   return (
     <span className="flex w-full min-w-0 flex-col gap-1">
       <span className="flex w-full min-w-0 items-center gap-2">
-        <input {...rest} type="text" className={`${className} min-w-0 flex-1`} maxLength={maxLength} value={value} onChange={(e) => onValueChange(e.target.value)} />
+        <input {...rest} type="text" aria-invalid={scriptWarning ? true : undefined} className={`${className} min-w-0 flex-1`} maxLength={maxLength} value={value} onChange={(e) => onValueChange(e.target.value)} />
         <button
           type="button"
           onClick={toggle}
@@ -441,7 +464,7 @@ export default function VoiceInput({ value, onValueChange, voiceLabel, className
       </span>
       {phase === 'recording' && (
         <span role="status" className="text-sm text-genie-text">
-          Recording… {formatSeconds(seconds)} / {formatSeconds(MAX_SECONDS)}. Speak in Tamil or English, then tap ■.
+          Recording… {formatSeconds(seconds)} / {formatSeconds(MAX_SECONDS)}. {speakHint}
         </span>
       )}
       {phase === 'connecting' && (
@@ -451,7 +474,7 @@ export default function VoiceInput({ value, onValueChange, voiceLabel, className
       )}
       {phase === 'live' && (
         <span role="status" className="text-sm text-genie-text">
-          Listening… {formatSeconds(seconds)} / {formatSeconds(LIVE_MAX_SECONDS)}. Speak in Tamil or English, then tap ■.
+          Listening… {formatSeconds(seconds)} / {formatSeconds(LIVE_MAX_SECONDS)}. {speakHint}
           {heard && <em className="mt-1 block text-base not-italic text-genie-text-secondary">{heard}</em>}
         </span>
       )}
@@ -470,9 +493,11 @@ export default function VoiceInput({ value, onValueChange, voiceLabel, className
           <span className="min-w-0 flex-1">
             Listening in {langLabel(lang)}…{heard && <em className="ml-1 text-genie-text-secondary">{heard}</em>}
           </span>
-          <button type="button" onClick={switchLang} className="inline-flex h-12 items-center rounded-genie-md border border-genie-border-strong bg-genie-surface px-3 text-sm font-semibold text-genie-text hover:bg-genie-muted">
-            Switch to {langLabel(otherLang(lang))}
-          </button>
+          {!english && (
+            <button type="button" onClick={switchLang} className="inline-flex h-12 items-center rounded-genie-md border border-genie-border-strong bg-genie-surface px-3 text-sm font-semibold text-genie-text hover:bg-genie-muted">
+              Switch to {langLabel(otherLang(lang))}
+            </button>
+          )}
         </span>
       )}
       {error && (
@@ -480,6 +505,7 @@ export default function VoiceInput({ value, onValueChange, voiceLabel, className
           {error}
         </span>
       )}
+      {warning}
     </span>
   );
 }

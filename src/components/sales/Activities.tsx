@@ -382,7 +382,7 @@ export function LeadActivitiesCard({ api, lead, onError }: { api: LeadActivities
               <input className={field} type="date" min={today} value={draft.due_on} onChange={(e) => setDraft({ ...draft, due_on: e.target.value })} />
             </Field>
             <Field label="Note (optional)" className="basis-56 grow">
-              <VoiceInput voiceLabel="Title" maxLength={120} autoComplete="off" value={draft.title} onValueChange={(v) => setDraft({ ...draft, title: v })} />
+              <VoiceInput voiceLabel="Title" english maxLength={120} autoComplete="off" value={draft.title} onValueChange={(v) => setDraft({ ...draft, title: v })} />
             </Field>
           </div>
           <div className="flex flex-wrap items-center gap-3">

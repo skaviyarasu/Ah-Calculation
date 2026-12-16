@@ -5,6 +5,7 @@
  * Expected revenue (before GST) = pack price from the price per Wh × quantity. A lead also has a type (end
  * customer, or dealer whose quantity is per month), a stage with a chance of closing, and an expected close month.
  */
+import { englishProblem } from '../speech/script.ts';
 import { kwh, sumKwh, wh } from '../energy/index.ts';
 import type { Chemistry, Pack, Rate } from '../priceCalculator/index.ts';
 import { packPrice } from '../priceCalculator/index.ts';
@@ -89,6 +90,7 @@ export function needProblem(input: NeedInput): string | null {
   const q = String(input.quantity ?? '').trim();
   if (!/^\d+$/.test(q) || Number(q) < 1 || Number(q) > 1000000) return 'Type how many batteries (a whole number, 1 or more).';
   if (input.use.trim().length > 80) return 'The use is longer than 80 letters.';
+  if (englishProblem(input.use, 'what it is used for')) return englishProblem(input.use, 'what it is used for');
   return null;
 }
 
@@ -198,6 +200,7 @@ export interface StatusInput {
 export function statusProblem(s: StatusInput): string | null {
   if (s.stage === 'lost' && !s.lost_reason.trim()) return 'Type why the lead was lost (price, competitor, no budget…).';
   if (s.lost_reason.trim().length > 300) return 'The reason is longer than 300 letters.';
+  if (s.stage === 'lost' && englishProblem(s.lost_reason, 'the lost reason')) return englishProblem(s.lost_reason, 'the lost reason');
   if (s.month && !firstOfMonth(s.month)) return 'Choose the month the order is expected.';
   return null;
 }

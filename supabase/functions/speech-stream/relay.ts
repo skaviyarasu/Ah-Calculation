@@ -2,7 +2,8 @@
 // No Deno or Supabase APIs here, so the logic is tested with vitest (tests/speech/relay.test.ts).
 //
 // Phone → function (text frames are JSON, audio frames are binary):
-//   { type: 'start', token }       first message: the Supabase session token
+//   { type: 'start', token, english? }  first message: the Supabase session token; english: true
+//                                  for English-only fields (KAN-153: mode translit)
 //   <binary>                       16 kHz mono 16-bit PCM, about 100 ms per frame
 //   { type: 'end' }                the person tapped stop
 // Function → phone:
@@ -22,11 +23,13 @@ export const FINISH_TIMEOUT_MS = 6000;
 /** How long the phone may take to send its token. */
 export const START_TIMEOUT_MS = 10000;
 
-export function sarvamUrl(): string {
+export function sarvamUrl(english = false): string {
   const q = new URLSearchParams({
     model: 'saaras:v4',
     language_code: 'auto', // Tamil or English, detected by Sarvam
-    mode: 'codemix', // final text: Tamil words in Tamil script, English words in English
+    // codemix: Tamil words in Tamil script, English words in English.
+    // translit (English-only fields, KAN-153): everything in English letters.
+    mode: english ? 'translit' : 'codemix',
     encoding: 'linear16',
     sample_rate: String(SAMPLE_RATE),
     stream_type: 'balanced',
@@ -49,11 +52,14 @@ export interface Sock {
 }
 
 export type Auth = (token: string) => Promise<'ok' | 'not_signed_in' | 'not_allowed' | 'failed'>;
-export type OpenSarvam = (handlers: {
+export type OpenSarvam = (
+  handlers: {
   onOpen: () => void;
   onMessage: (data: string) => void;
   onClose: (code: number, reason: string) => void;
-}) => Sock;
+  },
+  english: boolean,
+) => Sock;
 
 const OPEN = 1;
 
@@ -160,7 +166,7 @@ export function createRelay(opts: {
     }
   }
 
-  async function start(token: string) {
+  async function start(token: string, english: boolean) {
     state = 'checking';
     clearTimer(startTimer);
     let who: Awaited<ReturnType<Auth>>;
@@ -182,7 +188,7 @@ export function createRelay(opts: {
           else if (state === 'streaming') fail(sarvamStreamCode(null, code), reason || 'Sarvam closed the connection.');
           else finish();
         },
-      });
+      }, english);
     } catch (e) {
       fail('not_set_up', e instanceof Error ? e.message : 'Could not reach Sarvam.');
     }
@@ -190,13 +196,13 @@ export function createRelay(opts: {
 
   return {
     onClientText(data: string) {
-      let m: { type?: string; token?: unknown };
+      let m: { type?: string; token?: unknown; english?: unknown };
       try {
         m = JSON.parse(data);
       } catch {
         return;
       }
-      if (m.type === 'start' && state === 'waiting') void start(String(m.token ?? ''));
+      if (m.type === 'start' && state === 'waiting') void start(String(m.token ?? ''), m.english === true);
       else if (m.type === 'end') {
         if (state === 'streaming') endAudio();
         else if (state !== 'finishing') finish();

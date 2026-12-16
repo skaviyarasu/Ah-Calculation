@@ -74,16 +74,16 @@ function LeadFields({ draft, setDraft, idPrefix }: { draft: LeadInput; setDraft:
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Name" className="basis-56 grow">
-          <VoiceInput voiceLabel="Name" id={`${idPrefix}-name`} value={draft.name} maxLength={120} autoComplete="off" onValueChange={(v) => setDraft({ ...draft, name: v })} />
+          <VoiceInput voiceLabel="Name" english id={`${idPrefix}-name`} value={draft.name} maxLength={120} autoComplete="off" onValueChange={(v) => setDraft({ ...draft, name: v })} />
         </Field>
         <Field label="Company (optional)" className="basis-56 grow">
-          <VoiceInput voiceLabel="Company" value={draft.company ?? ''} maxLength={120} autoComplete="off" onValueChange={(v) => setDraft({ ...draft, company: v })} />
+          <VoiceInput voiceLabel="Company" english value={draft.company ?? ''} maxLength={120} autoComplete="off" onValueChange={(v) => setDraft({ ...draft, company: v })} />
         </Field>
         <Field label="Phone" className="basis-44 grow">
           <input className={field} value={draft.phone} type="tel" inputMode="tel" autoComplete="off" onChange={(e) => setDraft({ ...draft, phone: e.target.value })} />
         </Field>
         <Field label="Location" className="basis-44 grow">
-          <VoiceInput voiceLabel="Location" value={draft.location} maxLength={200} autoComplete="off" placeholder="Town or area" onValueChange={(v) => setDraft({ ...draft, location: v })} />
+          <VoiceInput voiceLabel="Location" english value={draft.location} maxLength={200} autoComplete="off" placeholder="Town or area" onValueChange={(v) => setDraft({ ...draft, location: v })} />
         </Field>
       </div>
       <div className="flex flex-wrap items-end gap-3">

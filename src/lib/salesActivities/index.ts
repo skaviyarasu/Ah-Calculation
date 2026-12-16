@@ -3,6 +3,7 @@
  * Standard activities per stage are worked back from the goal's close-by date; a planned activity past its date is
  * overdue; every open goal needs a next activity.
  */
+import { englishProblem } from '../speech/script.ts';
 import type { Stage } from '../salesLeads/needs.ts';
 
 export type ActivityKind = 'call' | 'visit' | 'demo' | 'price_list' | 'follow_up' | 'negotiation' | 'order';
@@ -168,6 +169,7 @@ export function activityProblem(a: { kind: string; due_on: string; title: string
   if (!ACTIVITY_KINDS.some((k) => k.id === a.kind)) return 'Choose what to do.';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(a.due_on)) return 'Choose the date.';
   if (a.title.trim().length > 120) return 'The note is longer than 120 letters.';
+  if (englishProblem(a.title, 'the title')) return englishProblem(a.title, 'the title');
   return null;
 }
 

@@ -21,6 +21,7 @@ function setup(authResult: 'ok' | 'not_signed_in' | 'not_allowed' = 'ok') {
   const client = new FakeSock();
   const sarvam = new FakeSock();
   let handlers!: Parameters<Parameters<typeof createRelay>[0]['openSarvam']>[0];
+  const englishFlags: boolean[] = [];
   const timers: { fn: () => void; ms: number; cleared: boolean }[] = [];
   const tokens: string[] = [];
   const relay = createRelay({
@@ -29,8 +30,9 @@ function setup(authResult: 'ok' | 'not_signed_in' | 'not_allowed' = 'ok') {
       tokens.push(t);
       return authResult;
     },
-    openSarvam: (h) => {
+    openSarvam: (h, english) => {
       handlers = h;
+      englishFlags.push(english);
       return sarvam;
     },
     setTimer: (fn, ms) => {
@@ -43,7 +45,7 @@ function setup(authResult: 'ok' | 'not_signed_in' | 'not_allowed' = 'ok') {
     },
   });
   const sarvamSays = (m: object) => handlers.onMessage(JSON.stringify(m));
-  return { client, sarvam, relay, timers, tokens, sarvamSays, handlers: () => handlers };
+  return { client, sarvam, relay, timers, tokens, sarvamSays, englishFlags, handlers: () => handlers };
 }
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -157,6 +159,16 @@ describe('relay', () => {
     sarvamSays({ event: 'session.begin' });
     relay.onClientClose();
     expect(sarvam.closed).toBe(true);
+  });
+
+  it('opens Sarvam in English letters for English-only fields (KAN-153)', async () => {
+    const a = setup();
+    a.relay.onClientText(JSON.stringify({ type: 'start', token: 't', english: true }));
+    const b = setup();
+    b.relay.onClientText(JSON.stringify({ type: 'start', token: 't' }));
+    await tick();
+    expect(a.englishFlags).toEqual([true]);
+    expect(b.englishFlags).toEqual([false]);
   });
 
   it('maps codes', () => {

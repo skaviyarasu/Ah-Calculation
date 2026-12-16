@@ -113,7 +113,7 @@ export function LeadStatusCard({ api, lead, chances, onChanged, onError }: { api
       <div className="flex flex-wrap items-end gap-3">
         {draft.stage === 'lost' && (
           <Field label="Why lost" className="basis-72 grow">
-            <VoiceInput voiceLabel="Lost reason" value={draft.lost_reason} maxLength={300} autoComplete="off" placeholder="Price, competitor, no budget…" onValueChange={(v) => setDraft({ ...draft, lost_reason: v })} />
+            <VoiceInput voiceLabel="Lost reason" english value={draft.lost_reason} maxLength={300} autoComplete="off" placeholder="Price, competitor, no budget…" onValueChange={(v) => setDraft({ ...draft, lost_reason: v })} />
           </Field>
         )}
         <Field label="Order expected in (optional)" className="basis-48">
@@ -291,7 +291,7 @@ export function NeedsCard({
             </select>
           </Field>
           <Field label="Used for (optional)" className="basis-44 grow">
-            <VoiceInput voiceLabel="Used for" maxLength={80} autoComplete="off" placeholder="E-rickshaw, scooter, inverter…" value={draft.use} onValueChange={(v) => setDraft({ ...draft, use: v })} />
+            <VoiceInput voiceLabel="Used for" english maxLength={80} autoComplete="off" placeholder="E-rickshaw, scooter, inverter…" value={draft.use} onValueChange={(v) => setDraft({ ...draft, use: v })} />
           </Field>
         </div>
         <div className="flex flex-wrap items-center gap-3">
