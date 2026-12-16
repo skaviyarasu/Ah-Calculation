@@ -3686,6 +3686,18 @@ const toLead = (row) => {
 export const salesLeads = {
   listPacks: priceCalculator.listPacks,
   listRates: priceCalculator.listRates,
+  // KAN-147: activities and challenges on the lead page (salesActivities is defined further down)
+  listLeadActivities: (...a) => salesActivities.listLeadActivities(...a),
+  listLeadReschedules: (...a) => salesActivities.listLeadReschedules(...a),
+  addActivities: (...a) => salesActivities.addActivities(...a),
+  closeActivity: (...a) => salesActivities.closeActivity(...a),
+  rescheduleActivity: (...a) => salesActivities.rescheduleActivity(...a),
+  removeActivity: (...a) => salesActivities.removeActivity(...a),
+  listChallenges: (...a) => salesActivities.listChallenges(...a),
+  addChallenge: (...a) => salesActivities.addChallenge(...a),
+  updateChallenge: (...a) => salesActivities.updateChallenge(...a),
+  removeChallenge: (...a) => salesActivities.removeChallenge(...a),
+  listGoals: (...a) => salesGoals.listGoals(...a),
 
   async listLeads() {
     return (spData(await supabase.from('sp_leads').select(LEAD_COLUMNS).order('updated_at', { ascending: false })) || []).map(toLead)
@@ -3887,6 +3899,12 @@ export const salesGoals = {
   listSalespeople: salesLeads.listSalespeople,
   listTargets: (...a) => salesTargets.listTargets(...a),
   listOrders: (...a) => salesTargets.listOrders(...a),
+  // KAN-147: next activity per goal
+  listPlannedActivities: (...a) => salesActivities.listPlannedActivities(...a),
+  addActivities: (...a) => salesActivities.addActivities(...a),
+  closeActivity: (...a) => salesActivities.closeActivity(...a),
+  rescheduleActivity: (...a) => salesActivities.rescheduleActivity(...a),
+  removeActivity: (...a) => salesActivities.removeActivity(...a),
 
   async listPlans(month) {
     return spData(await supabase.from('sp_goal_plans').select('owner_id, month, status, admin_comment, submitted_at, decided_by, decided_at, updated_at').eq('month', month)) || []
@@ -3923,5 +3941,77 @@ export const salesGoals = {
   async setPlanStatus(ownerId, month, status, comment) {
     const change = comment === undefined ? { status } : { status, admin_comment: comment }
     return spData(await supabase.from('sp_goal_plans').update(change).eq('owner_id', ownerId).eq('month', month).select().single())
+  }
+}
+
+// KAN-147: activities toward goals (sp_activities, moves kept in sp_activity_reschedules), challenges raised to the
+// admin (sp_challenges). Row-level security: own; admin reads all and replies to challenges.
+const ACTIVITY_COLUMNS = 'id, owner_id, lead_id, goal_id, kind, title, due_on, status, outcome, closed_at, reschedules, created_at'
+const CHALLENGE_COLUMNS = 'id, owner_id, lead_id, kind, detail, raised, raised_at, admin_reply, replied_at, status, resolved_at, created_at'
+
+const withLeads = async (rows) => {
+  if (!rows.length) return rows
+  const leads = spData(await supabase.from('sp_leads').select('id, name, phone').in('id', [...new Set(rows.map((r) => r.lead_id))])) || []
+  const byId = new Map(leads.map((l) => [l.id, l]))
+  return rows.map((r) => ({ ...r, lead_name: byId.get(r.lead_id)?.name ?? null, lead_phone: byId.get(r.lead_id)?.phone ?? null }))
+}
+
+export const salesActivities = {
+  listLeads: salesLeads.listLeads,
+  listSalespeople: salesLeads.listSalespeople,
+  listGoals: (...a) => salesGoals.listGoals(...a),
+  listOrders: (...a) => salesTargets.listOrders(...a),
+
+  /** Every planned activity visible (own; admin all), with lead name and phone. */
+  async listPlannedActivities() {
+    return withLeads(spData(await supabase.from('sp_activities').select(ACTIVITY_COLUMNS).eq('status', 'planned').order('due_on')) || [])
+  },
+
+  async listLeadActivities(leadId) {
+    return spData(await supabase.from('sp_activities').select(ACTIVITY_COLUMNS).eq('lead_id', leadId).order('due_on', { ascending: false })) || []
+  },
+
+  async listLeadReschedules(leadId) {
+    const ids = (spData(await supabase.from('sp_activities').select('id').eq('lead_id', leadId)) || []).map((r) => r.id)
+    if (!ids.length) return []
+    return spData(await supabase.from('sp_activity_reschedules').select('id, activity_id, old_due_on, new_due_on, reason, changed_at').in('activity_id', ids).order('changed_at', { ascending: false })) || []
+  },
+
+  async addActivities(rows) {
+    return withLeads(spData(await supabase.from('sp_activities').insert(rows).select(ACTIVITY_COLUMNS)) || [])
+  },
+
+  /** Done (outcome) or cancelled (reason). */
+  async closeActivity(id, status, outcome) {
+    return (await withLeads([spData(await supabase.from('sp_activities').update({ status, outcome }).eq('id', id).select(ACTIVITY_COLUMNS).single())]))[0]
+  },
+
+  async rescheduleActivity(id, dueOn, reason) {
+    spData(await supabase.rpc('sp_reschedule_activity', { p_id: id, p_due_on: dueOn, p_reason: reason }))
+    return (await withLeads([spData(await supabase.from('sp_activities').select(ACTIVITY_COLUMNS).eq('id', id).single())]))[0]
+  },
+
+  async removeActivity(id) {
+    spData(await supabase.from('sp_activities').delete().eq('id', id))
+  },
+
+  /** Open challenges (own; admin all), or every challenge of one lead. */
+  async listChallenges(leadId) {
+    let q = supabase.from('sp_challenges').select(CHALLENGE_COLUMNS).order('created_at', { ascending: false })
+    q = leadId ? q.eq('lead_id', leadId) : q.eq('status', 'open')
+    return withLeads(spData(await q) || [])
+  },
+
+  async addChallenge(row) {
+    return (await withLeads([spData(await supabase.from('sp_challenges').insert(row).select(CHALLENGE_COLUMNS).single())]))[0]
+  },
+
+  /** raise: { raised: true }; admin reply: { admin_reply }; resolve: { status: 'resolved' }. */
+  async updateChallenge(id, change) {
+    return (await withLeads([spData(await supabase.from('sp_challenges').update(change).eq('id', id).select(CHALLENGE_COLUMNS).single())]))[0]
+  },
+
+  async removeChallenge(id) {
+    spData(await supabase.from('sp_challenges').delete().eq('id', id))
   }
 }

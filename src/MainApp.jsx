@@ -26,6 +26,7 @@ import PriceRates from "./components/sales/PriceRates";
 import Leads from "./components/sales/Leads";
 import Targets from "./components/sales/Targets";
 import GoalPlan from "./components/sales/GoalPlan";
+import Today from "./components/sales/Activities";
 import PriceLists from "./components/sales/PriceLists";
 import { useRole } from "./hooks/useRole";
 import { recordView, restoreState, startView, syncView } from "./lib/appHistory";
@@ -36,7 +37,7 @@ import { useBranch } from "./hooks/useBranch";
 import { useCellGroupingAccess } from "./hooks/useCellGroupingAccess";
 import { useVehicleServiceAccess } from "./hooks/useVehicleServiceAccess";
 import { useSalesAccess } from "./hooks/useSalesAccess";
-import { auth, cellGrouping, priceCalculator, salesGoals, salesLeads, salesTargets, vehicleService } from "./lib/supabase";
+import { auth, cellGrouping, priceCalculator, salesActivities, salesGoals, salesLeads, salesTargets, vehicleService } from "./lib/supabase";
 import { ROLE_METADATA } from "./constants/rolePermissionMatrix";
 
 // Office-network restriction for Group cells (database/20_cell_grouping_office_network.sql)
@@ -165,7 +166,7 @@ function MainApp() {
   // Redirect away from the sales views without access (KAN-139)
   useEffect(() => {
     if (salesLoading) return;
-    if ((["sales-price-calculator", "sales-leads", "sales-price-lists", "sales-targets", "sales-plan"].includes(currentView) && !canUsePriceCalculator) || (currentView === "sales-price-rates" && !canManagePrices)) {
+    if ((["sales-price-calculator", "sales-leads", "sales-price-lists", "sales-targets", "sales-plan", "sales-today"].includes(currentView) && !canUsePriceCalculator) || (currentView === "sales-price-rates" && !canManagePrices)) {
       setCurrentView("ah-balancer");
     }
   }, [currentView, canUsePriceCalculator, canManagePrices, salesLoading]);
@@ -229,6 +230,7 @@ function MainApp() {
         label: "Sales",
         breadcrumb: "Sales",
         items: [
+          ...(canUsePriceCalculator ? [{ id: "sales-today", label: "Today", description: "Activities due, goals needing a next step, challenges (KAN-147)" }] : []),
           ...(canUsePriceCalculator ? [{ id: "sales-plan", label: "Plan my month", description: "Goals on your leads toward the month's kWh target; admin approves (KAN-146)" }] : []),
           ...(canUsePriceCalculator ? [{ id: "sales-targets", label: "Targets", description: "Monthly kWh and revenue target against orders won (KAN-145)" }] : []),
           ...(canUsePriceCalculator ? [{ id: "sales-price-lists", label: "Price lists", description: "Choose the lead, tick the batteries, send the price list; price lists sent (KAN-143)" }] : []),
@@ -432,6 +434,9 @@ function MainApp() {
             {currentView === "sales-price-rates" && canManagePrices && <PriceRates api={priceCalculator} />}
             {currentView === "sales-leads" && canUsePriceCalculator && currentUser && (
               <Leads key={leadToOpen ?? "list"} api={salesLeads} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={isAdmin} initial={leadToOpen ? { openLeadId: leadToOpen } : undefined} />
+            )}
+            {currentView === "sales-today" && canUsePriceCalculator && currentUser && (
+              <Today api={salesActivities} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={isAdmin} />
             )}
             {currentView === "sales-plan" && canUsePriceCalculator && currentUser && (
               <GoalPlan api={salesGoals} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={isAdmin} />

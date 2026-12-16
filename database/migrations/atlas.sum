@@ -1,4 +1,4 @@
-h1:1oSL5kpBIwSF1UeJcSwHTzMJrR+l/33n4PsvqUlV+JM=
+h1:9OJxEgaJ9hHnrC+rHUqmZlzSt3Qyal61SWMUNBedtCs=
 20261207113121_baseline.sql h1:4MPvfJVF34sxPbj3B5957a5EBvwDEpdtRRNfJRJCMS4=
 20261209082929_function_privileges.sql h1:t8c5i3m83bm+o3wn6BkXYhjtXIDoHkA8pLrNyyLjMF8=
 20261209092601_vehicle_service.sql h1:fKc/qzeBJIRWBGAk35bL1tE+qkIu2R8Wr6MXP7Mn3R0=
@@ -43,3 +43,4 @@ h1:1oSL5kpBIwSF1UeJcSwHTzMJrR+l/33n4PsvqUlV+JM=
 20261216090000_lead_need_kwh.sql h1:LvtkSD5r0YKt/DSFwdgzGRxP8s1tTKE+BkUTY6x0EWs=
 20261216100000_sales_targets_orders.sql h1:Nf6feQo/FJseiByIuLmjJoueUd2l/1rZqyUMrWsSnxY=
 20261216110000_sales_goal_plans.sql h1:UkNYveQSHj3daOy+SinxL7oF8RsF0GeF6sBaMmkwIHw=
+20261216120000_sales_activities.sql h1:mPe4x+/MHSx1o6JbEr9isoYs/QDlW77mfZe5gCATwc8=

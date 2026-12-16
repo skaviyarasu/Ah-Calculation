@@ -10,12 +10,16 @@ import { addMonths, monthEnd, monthName, thisMonth } from '../../lib/salesTarget
 import type { Goal, GoalInput, GoalPlan as Plan, GoalRow, PlanEvent, PlanStatus } from '../../lib/salesGoals/index.ts';
 import { PLAN_STATUS_LABELS, canEditGoals, checkGoal, cleanGoal, goalProblem, lastDay, plannableLeads, suggestGoal, summarize, toGoalInput } from '../../lib/salesGoals/index.ts';
 import { StagePill } from './LeadNeeds.tsx';
+import type { ActivityWriteApi } from './Activities.tsx';
+import { GoalNext } from './Activities.tsx';
+import type { Activity } from '../../lib/salesActivities/index.ts';
 import { dateText, todayIso } from './Orders.tsx';
 import { ConfirmButton, ErrorBox, Field, KindNotice, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
 
 type Salesperson = { user_id: string; name: string };
 
-export interface GoalsApi {
+export interface GoalsApi extends ActivityWriteApi {
+  listPlannedActivities(): Promise<Activity[]>;
   listPacks(): Promise<Pack[]>;
   listRates(): Promise<Rate[]>;
   listLeads(): Promise<Lead[]>;
@@ -66,6 +70,7 @@ interface Data {
   goals: Goal[];
   events: PlanEvent[];
   people: Salesperson[];
+  acts: Activity[];
 }
 
 /**
@@ -83,7 +88,7 @@ export default function GoalPlan({ api, me, isAdmin, initial }: { api: GoalsApi;
     setData(null);
     (async () => {
       try {
-        const [leads, packs, rates, ch, targets, orders, plans, goals, events, people] = await Promise.all([
+        const [leads, packs, rates, ch, targets, orders, plans, goals, events, people, acts] = await Promise.all([
           api.listLeads(),
           api.listPacks(),
           api.listRates(),
@@ -94,8 +99,9 @@ export default function GoalPlan({ api, me, isAdmin, initial }: { api: GoalsApi;
           api.listGoals(month),
           api.listPlanEvents(month),
           isAdmin ? api.listSalespeople() : Promise.resolve([] as Salesperson[]),
+          api.listPlannedActivities(),
         ]);
-        if (!cancelled) setData({ leads, packs, rates, chances: ch.length ? chanceMap(ch) : DEFAULT_CHANCES, targets, orders, plans, goals, events, people });
+        if (!cancelled) setData({ leads, packs, rates, chances: ch.length ? chanceMap(ch) : DEFAULT_CHANCES, targets, orders, plans, goals, events, people, acts });
       } catch (e) {
         if (!cancelled) setError(errorText(e));
       }
@@ -144,6 +150,7 @@ export default function GoalPlan({ api, me, isAdmin, initial }: { api: GoalsApi;
             void reloadEvents().catch(() => undefined);
           }}
           onGoals={(goals) => patch({ goals })}
+          onActs={(acts) => patch({ acts })}
           onError={setError}
         />
       )}
@@ -202,6 +209,7 @@ function PlanView({
   onBack,
   onPlan,
   onGoals,
+  onActs,
   onError,
 }: {
   api: GoalsApi;
@@ -213,6 +221,7 @@ function PlanView({
   onBack?: () => void;
   onPlan: (p: Plan) => void;
   onGoals: (goals: Goal[]) => void;
+  onActs: (acts: Activity[]) => void;
   onError: (m: string | null) => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -333,6 +342,7 @@ function PlanView({
                 lead={leads.get(goal.lead_id)}
                 month={month}
                 editable={editable}
+                next={<GoalNext api={api} goal={goal} lead={leads.get(goal.lead_id)} activities={data.acts} today={today} editable={mode === 'own' && check.wonKwh < Number(goal.goal_kwh)} onAdded={(rows) => onActs([...data.acts, ...rows])} onError={onError} />}
                 onSaved={(g) => onGoals(data.goals.map((x) => (x.id === g.id ? g : x)))}
                 onRemoved={() => onGoals(data.goals.filter((x) => x.id !== goal.id))}
                 onError={onError}
@@ -387,6 +397,7 @@ function GoalItem({
   lead,
   month,
   editable,
+  next,
   onSaved,
   onRemoved,
   onError,
@@ -397,6 +408,7 @@ function GoalItem({
   lead: Lead | undefined;
   month: string;
   editable: boolean;
+  next: React.ReactNode;
   onSaved: (g: Goal) => void;
   onRemoved: () => void;
   onError: (m: string | null) => void;
@@ -441,6 +453,7 @@ function GoalItem({
         {dealer ? ' a month' : ''} · weighted {kwhText(check.weightedKwh)} at {check.chance} % · won so far {kwhText(check.wonKwh)} ({inr(check.wonRevenue)})
       </p>
       {goal.note && <p className="text-sm text-genie-text-secondary">Note: {goal.note}</p>}
+      {check.wonKwh >= Number(goal.goal_kwh) ? <p className="text-sm font-medium text-genie-success-fg">Goal reached.</p> : next}
       {check.warnings.map((w) => (
         <p key={w} className="text-sm font-medium text-genie-warning-fg">
           {w}
