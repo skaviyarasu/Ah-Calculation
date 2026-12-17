@@ -1,6 +1,6 @@
 /**
  * rules/GroupingRules-LFP.yaml: LFP groups with NMC-style codes (1st letter = capacity band,
- * 2nd = resistance band) and the old C/R name -> new code mapping in rules/LFP-group-mapping.csv.
+ * 2nd = resistance band, R4 = D since KAN-163) and the old C/R name -> new code mapping in rules/LFP-group-mapping.csv.
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -28,7 +28,7 @@ X-C1-R1,14850,4.1,99.5,C1R1
 X-C1-R2,14900,5.5,99.5,C1R2
 X-C2-R2,15000,4.51,99,C2R2
 X-low-capacity,14300,4.0,99.9,NA
-X-high-resistance,15100,6.6,99.9,NA
+X-high-resistance,15100,7.51,99.9,NA
 X-low-cc-ratio,15100,4.0,97.5,NA
 0-8-1-dec9,14618,4.3,99.66,NA
 0-8-10-dec9,14673,4.5,99.56,NA
@@ -40,6 +40,16 @@ X-below-Z,14599.99,4.0,99.9,NA
 X-Y-low-edge,14400,5.0,99,NA
 X-Y-high-edge,14599.99,6.0,99,NA
 X-below-Y,14399.99,4.0,99.9,NA
+0-5-4-dec17,14982,7,100,NA
+0-5-16-dec17,15004,7.4,100,NA
+0-5-20-dec17,15051,6.6,100,NA
+0-5-19-dec17,15026,7.7,100,NA
+0-5-23-dec17,14924,10.3,100,NA
+X-AD-low-edge,14800,6.51,99,NA
+X-CD-high-edge,15249.99,7.5,99,NA
+X-ZD,14700,7.0,99,NA
+X-YD,14500,7.0,99,NA
+X-R4-low-cc-ratio,15000,7.0,97.5,NA
 `;
 
 describe('LFP grouping rules with NMC-style codes', () => {
@@ -47,7 +57,7 @@ describe('LFP grouping rules with NMC-style codes', () => {
 
   it('is a valid rules file with the preprocessing of the machine layout', () => {
     expect(parsed.errors).toEqual([]);
-    expect(parsed.rules!.steps.map((s) => s.name)).toEqual(['AA', 'AB', 'AC', 'BA', 'BB', 'BC', 'CA', 'CB', 'CC', 'ZA', 'ZB', 'ZC', 'YA', 'YB', 'YC', 'NA']);
+    expect(parsed.rules!.steps.map((s) => s.name)).toEqual(['AA', 'AB', 'AC', 'AD', 'BA', 'BB', 'BC', 'BD', 'CA', 'CB', 'CC', 'CD', 'ZA', 'ZB', 'ZC', 'ZD', 'YA', 'YB', 'YC', 'YD', 'NA']);
     expect(parsed.rules!.preprocess!.header).toHaveLength(62);
     expect(parsed.rules!.preprocess!.header!.slice(-3)).toEqual(['4Fast_R(mOhm)', 'CC_Ratio_Corr(%)', '5SOC_set(%)']);
   });
@@ -85,6 +95,21 @@ describe('LFP grouping rules with NMC-style codes', () => {
     expect(category['X-below-Z']).toBe('YA');
     expect(category['X-Y-low-edge']).toBe('YB');
     expect(category['X-Y-high-edge']).toBe('YC');
+  });
+
+  it('groups Fast_R 6.51 - 7.5 mOhm cells (was NA) in the new resistance band R4 = D (KAN-163)', () => {
+    // real cells of batch 0-5, 17 Dec 2026
+    expect(category['0-5-4-dec17']).toBe('BD');
+    expect(category['0-5-16-dec17']).toBe('BD');
+    expect(category['0-5-20-dec17']).toBe('BD');
+    expect(category['X-AD-low-edge']).toBe('AD');
+    expect(category['X-CD-high-edge']).toBe('CD');
+    expect(category['X-ZD']).toBe('ZD');
+    expect(category['X-YD']).toBe('YD');
+  });
+
+  it('keeps NA above 7.5 mOhm and when CC_Ratio_Corr is below 98 in band R4', () => {
+    for (const cell of ['0-5-19-dec17', '0-5-23-dec17', 'X-high-resistance', 'X-R4-low-cc-ratio']) expect(category[cell], cell).toBe('NA');
   });
 
   it('maps every old name once, and every new code exists in the rules', () => {
