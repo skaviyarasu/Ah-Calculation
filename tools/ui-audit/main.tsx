@@ -32,12 +32,16 @@ import SalesDashboard from '../../src/components/sales/Dashboard.tsx';
 import PriceLists from '../../src/components/sales/PriceLists.tsx';
 import { dashboardApi, goalsApi, leadsApi, salesApi, targetsApi, todayApi } from './salesFixtures.ts';
 import PullToRefresh from '../../src/components/PullToRefresh.tsx';
+import UnassignedCells from '../../src/components/UnassignedCells.tsx';
+import { naCellsProps } from './gradingFixtures.ts';
 import LoginGate from '../../src/LoginGate.jsx';
 import { fakeApi, fullAccess, technicianAccess } from './fixtures.ts';
 
 const api = fakeApi;
 const a = fullAccess;
 export const SCREENS: Record<string, { label: string; render: () => React.ReactNode }> = {
+  // KAN-164: Unassigned cells (NA), add new groups only (run.mjs clicks through the steps).
+  'na-cells': { label: 'Unassigned cells (NA)', render: () => <UnassignedCells {...naCellsProps} /> },
   'service-my-work': { label: 'My work', render: () => <MyWork api={api} access={technicianAccess} /> },
   'job-cards': { label: 'Job cards', render: () => <JobCards api={api} access={a} branchId="b1" /> },
   'job-card': { label: 'Job card', render: () => <JobCardDetail api={api} access={a} jobCardId="jc1" onBack={() => undefined} /> },

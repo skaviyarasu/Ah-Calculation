@@ -312,7 +312,10 @@ export function unassignedCells(runs: RunReport[], rules: RuleSet): UnassignedCe
 // ---------------------------------------------------------------------------
 
 export interface Suggestion {
-  /** Proposed step name (to be renamed by the admin, e.g. to the next code). */
+  /**
+   * Proposed group code: the published code with the letter (or digit) of the changed range moved on
+   * (e.g. BC + the next Fast_R band → BD), or NEW-n when the rules' codes do not follow one scheme.
+   */
   name: string;
   /** The step it is copied from. */
   fromStep: string;
@@ -320,8 +323,12 @@ export interface Suggestion {
   /** The condition that changes: its column and new band. */
   col: string;
   between: [number, number];
-  /** NA cells the new step would group (run label + cell). */
+  /** How many bands away from the step it is copied from (1 = right next to it). */
+  bandsAway: number;
+  /** NA cells the new step would group (run label + cell). Empty for a copy into another band. */
   cells: string[];
+  /** Set on a copy that adds the same new band to another group (the "every band" option). */
+  copyOf?: string;
 }
 
 const decimals = (x: number) => {
@@ -329,11 +336,8 @@ const decimals = (x: number) => {
   return s.includes('.') ? s.length - s.indexOf('.') - 1 : 0;
 };
 
-/**
- * The band of the same width next to [lo, hi] (or k bands away) that contains x, keeping the gap
- * the rules use between bands (e.g. 4.51 - 5.5 → 5.51 - 6.5; 14950 - 15099.99 → 15100 - 15249.99).
- */
-export function adjacentBand(lo: number, hi: number, x: number): [number, number] {
+/** The band of the same width k bands from [lo, hi] that contains x, and k. */
+function nextBand(lo: number, hi: number, x: number): { band: [number, number]; k: number } {
   const dp = Math.max(decimals(lo), decimals(hi));
   const gap = dp > 0 ? 10 ** -dp : 1;
   const width = hi - lo;
@@ -342,44 +346,235 @@ export function adjacentBand(lo: number, hi: number, x: number): [number, number
   if (x > hi) {
     const k = Math.max(1, Math.ceil((x - hi - gap) / pitch + 1e-9));
     const newLo = round(hi + gap + (k - 1) * pitch);
-    return [newLo, round(newLo + width)];
+    return { band: [newLo, round(newLo + width)], k };
   }
   const k = Math.max(1, Math.ceil((lo - gap - x) / pitch + 1e-9));
   const newHi = round(lo - gap - (k - 1) * pitch);
-  return [round(newHi - width), newHi];
+  return { band: [round(newHi - width), newHi], k };
+}
+
+/**
+ * The band of the same width next to [lo, hi] (or k bands away) that contains x, keeping the gap
+ * the rules use between bands (e.g. 4.51 - 5.5 → 5.51 - 6.5; 14950 - 15099.99 → 15100 - 15249.99).
+ */
+export function adjacentBand(lo: number, hi: number, x: number): [number, number] {
+  return nextBand(lo, hi, x).band;
+}
+
+// ---------------------------------------------------------------------------
+// Group codes (KAN-164): one character of the code per range, e.g. LFP "BD" = capacity band B,
+// Fast_R band D; the provisional "C2R1" = capacity 2, Fast_R 1.
+// ---------------------------------------------------------------------------
+
+const groupingSteps = (rules: RuleSet) => rules.steps.filter((s) => s.filter !== null && s.action === 'keep');
+
+function betweenOn(step: Step, col: string): [number, number] | null {
+  const c = step.filter?.conditions.find((x) => x.col === col && x.between);
+  if (!c?.between) return null;
+  const lo = num(c.between[0]);
+  const hi = num(c.between[1]);
+  return lo === undefined || hi === undefined ? null : [lo, hi];
+}
+
+const bandKey = (b: [number, number]) => `${fmt(b[0])}|${fmt(b[1])}`;
+
+interface CodeScheme {
+  /** Position of the character that names the column's range. */
+  pos: number;
+  /** Range → character, and character → range, over the published steps. */
+  charOf: Map<string, string>;
+  bandOf: Map<string, string>;
+}
+
+/**
+ * Which character of the group codes names the ranges of one column: every grouping step has a code
+ * of the same length and a range on the column, and one position has one character per range (and
+ * one range per character). Null when the codes do not follow such a scheme.
+ */
+export function codeScheme(rules: RuleSet, col: string): CodeScheme | null {
+  const steps = groupingSteps(rules);
+  if (!steps.length) return null;
+  const names = steps.map((s) => String(s.name));
+  const len = names[0].length;
+  if (names.some((n) => n.length !== len)) return null;
+  const bands = steps.map((s) => betweenOn(s, col));
+  if (bands.some((b) => b === null)) return null;
+  for (let pos = 0; pos < len; pos++) {
+    const charOf = new Map<string, string>();
+    const bandOf = new Map<string, string>();
+    let ok = true;
+    steps.forEach((_, i) => {
+      const key = bandKey(bands[i]!);
+      const ch = names[i][pos];
+      if ((charOf.get(key) ?? ch) !== ch || (bandOf.get(ch) ?? key) !== key) ok = false;
+      charOf.set(key, ch);
+      bandOf.set(ch, key);
+    });
+    if (ok && charOf.size > 1) return { pos, charOf, bandOf };
+  }
+  return null;
+}
+
+/** The character `k` places after (or before) `ch` in its own run: A-Z or 0-9. */
+function shiftChar(ch: string, k: number): string | null {
+  const runs = ['ABCDEFGHIJKLMNOPQRSTUVWXYZ', '0123456789', 'abcdefghijklmnopqrstuvwxyz'];
+  const run = runs.find((r) => r.includes(ch));
+  if (!run) return null;
+  const i = run.indexOf(ch) + k;
+  return i >= 0 && i < run.length ? run[i] : null;
+}
+
+/**
+ * Code for a copy of `step` with `col` moved to `band` (`k` bands up, or down when negative):
+ * the step's code with the range character moved on by k. Null when there is no scheme, the
+ * character is taken by another range, or the code is already used.
+ */
+function newCode(rules: RuleSet, step: Step, col: string, band: [number, number], k: number, used: Set<string>): string | null {
+  const scheme = codeScheme(rules, col);
+  const from = betweenOn(step, col);
+  if (!scheme || !from) return null;
+  const name = String(step.name);
+  const ch = shiftChar(name[scheme.pos], k);
+  if (!ch) return null;
+  const taken = scheme.bandOf.get(ch);
+  if (taken !== undefined && taken !== bandKey(band)) return null;
+  const code = name.slice(0, scheme.pos) + ch + name.slice(scheme.pos + 1);
+  return used.has(code) ? null : code;
+}
+
+// ---------------------------------------------------------------------------
+// Overlap: could one cell match two steps?
+// ---------------------------------------------------------------------------
+
+/**
+ * True when one cell could match both steps (so the new one could take cells from the existing
+ * one): every column both steps check has ranges that meet. Steps with conditions other than
+ * ranges, or "any" filters, are taken as overlapping unless their conditions on a column are the
+ * same text, because that cannot be ruled out.
+ */
+export function stepsOverlap(a: Step, b: Step): boolean {
+  if (!a.filter || !b.filter) return true;
+  if (a.filter.mode !== 'all' || b.filter.mode !== 'all') return true;
+  const cols = new Set(a.filter.conditions.map((c) => c.col));
+  for (const col of cols) {
+    if (col === undefined) return true;
+    const ca = a.filter.conditions.filter((c) => c.col === col);
+    const cb = b.filter.conditions.filter((c) => c.col === col);
+    if (!cb.length) continue;
+    const ra = betweenOn(a, col);
+    const rb = betweenOn(b, col);
+    if (ra && rb && ca.length === 1 && cb.length === 1) {
+      if (ra[1] < rb[0] || rb[1] < ra[0]) return false;
+      continue;
+    }
+    const ta = ca.map(conditionText).sort().join('&');
+    const tb = cb.map(conditionText).sort().join('&');
+    if (ta !== tb) return true;
+  }
+  return true;
+}
+
+/** A step written from a suggestion, to check it (the copy with the new range). */
+function suggestedStep(rules: RuleSet, s: Suggestion): Step {
+  const base = rules.steps[s.fromIndex];
+  return {
+    ...base,
+    name: s.name,
+    filter: {
+      mode: base.filter!.mode,
+      conditions: base.filter!.conditions.map((c) =>
+        c.col === s.col && c.between ? { ...c, between: [new PyFloat(s.between[0]), new PyFloat(s.between[1])] } : c,
+      ),
+    },
+  };
+}
+
+/** Names of published grouping steps a suggestion would overlap (it must overlap none). */
+function overlapsWith(rules: RuleSet, s: Suggestion): string[] {
+  const step = suggestedStep(rules, s);
+  return groupingSteps(rules)
+    .filter((g) => stepsOverlap(step, g))
+    .map((g) => String(g.name));
 }
 
 /**
  * New steps for NA cells that miss their nearest group by exactly one numeric band: a copy of that
  * group with the band moved next to it so the cell falls in (cells needing the same band share one
  * suggestion). Only cells with complete data and no group identified yet are used; cells that miss
- * by more than one condition get none.
+ * by more than one condition get none. Only new groups: a suggestion never changes a published
+ * step, and one that could overlap a published group is left out (KAN-164).
  */
 export function suggestSteps(cells: UnassignedCell[], rules: RuleSet): Suggestion[] {
-  const byKey = new Map<string, Suggestion>();
-  const used = new Set(rules.steps.map((s) => String(s.name)));
-  let n = 0;
+  const byKey = new Map<string, Suggestion & { k: number }>();
   for (const cell of actionableCells(cells)) {
     const best = cell.nearest[0];
     if (!best || best.failed.length !== 1) continue;
-    const k = best.failed[0];
-    const c = k.condition;
-    const x = num(k.actual);
+    const kc = best.failed[0];
+    const c = kc.condition;
+    const x = num(kc.actual);
     const lo = c.between ? num(c.between[0]) : undefined;
     const hi = c.between ? num(c.between[1]) : undefined;
     if (!c.between || c.col === undefined || x === undefined || lo === undefined || hi === undefined || hi < lo) continue;
-    const band = adjacentBand(lo, hi, x);
+    const { band, k } = nextBand(lo, hi, x);
     const key = `${best.stepIndex}|${c.col}|${band[0]}|${band[1]}`;
     if (!byKey.has(key)) {
-      let name: string;
-      do name = `NEW-${++n}`;
-      while (used.has(name));
-      used.add(name);
-      byKey.set(key, { name, fromStep: best.name, fromIndex: best.stepIndex, col: c.col, between: band, cells: [] });
+      byKey.set(key, { name: '', fromStep: best.name, fromIndex: best.stepIndex, col: c.col, between: band, bandsAway: k, cells: [], k: x > hi ? k : -k });
     }
     byKey.get(key)!.cells.push(`${cell.runLabel}: ${cell.cellId}`);
   }
-  return [...byKey.values()];
+  return nameSuggestions(rules, [...byKey.values()]);
+}
+
+/** Gives each suggestion its code (or NEW-n) and drops those that could overlap a published group. */
+function nameSuggestions(rules: RuleSet, list: Array<Suggestion & { k: number }>): Suggestion[] {
+  const used = new Set(rules.steps.map((s) => String(s.name)));
+  let n = 0;
+  const out: Suggestion[] = [];
+  for (const { k, ...s } of list) {
+    let name = newCode(rules, rules.steps[s.fromIndex], s.col, s.between, k, used);
+    if (!name) {
+      do name = `NEW-${++n}`;
+      while (used.has(name));
+    }
+    const named = { ...s, name };
+    if (overlapsWith(rules, named).length) continue;
+    used.add(name);
+    out.push(named);
+  }
+  return out;
+}
+
+/**
+ * The "every band" option: the same new range added to every other group that has the same range
+ * on that column as the group a suggestion is copied from and differs only in other ranges. E.g.
+ * BD (BC with Fast_R 6.51 - 7.5) also makes AD, CD, ZD and YD from AC, CC, ZC and YC. Only new
+ * groups, none overlapping a published one or each other.
+ */
+export function suggestionsForEveryBand(suggestions: Suggestion[], rules: RuleSet): Suggestion[] {
+  const used = new Set([...rules.steps.map((s) => String(s.name)), ...suggestions.map((s) => s.name)]);
+  const out: Suggestion[] = [];
+  const steps = rules.steps;
+  const colsOf = (st: Step) => st.filter!.conditions.map((c) => c.col ?? '').sort().join('|');
+  for (const s of suggestions.filter((x) => !x.copyOf)) {
+    const from = steps[s.fromIndex];
+    const fromBand = betweenOn(from, s.col);
+    if (!from.filter || !fromBand) continue;
+    const k = s.between[0] > fromBand[1] ? s.bandsAway : -s.bandsAway;
+    steps.forEach((st, i) => {
+      if (i === s.fromIndex || !st.filter || st.action !== 'keep' || st.filter.mode !== from.filter!.mode) return;
+      const band = betweenOn(st, s.col);
+      if (!band || bandKey(band) !== bandKey(fromBand) || colsOf(st) !== colsOf(from)) return;
+      const name = newCode(rules, st, s.col, s.between, k, used);
+      if (!name) return;
+      const copy: Suggestion = { name, fromStep: String(st.name), fromIndex: i, col: s.col, between: s.between, bandsAway: s.bandsAway, cells: [], copyOf: s.name };
+      const mine = suggestedStep(rules, copy);
+      if (overlapsWith(rules, copy).length) return;
+      if ([...suggestions, ...out].some((o) => stepsOverlap(mine, suggestedStep(rules, o)))) return;
+      used.add(name);
+      out.push(copy);
+    });
+  }
+  return out;
 }
 
 const yamlScalar = (r: RuleScalar | undefined): string => {
@@ -407,7 +602,7 @@ function conditionYaml(c: Condition, between?: [number, number]): string {
 function stepYaml(step: Step, s: Suggestion, indent: string): string {
   const filter = step.filter!;
   const lines = [
-    `${indent}- name: ${JSON.stringify(s.name)}   # suggested from ${step.name}: ${s.col} ${fmt(s.between[0])} - ${fmt(s.between[1])} (${s.cells.length} NA cell${s.cells.length === 1 ? '' : 's'})`,
+    `${indent}- name: ${JSON.stringify(s.name)}   # ${s.copyOf ? `new band of ${s.copyOf}, from ${step.name}` : `suggested from ${step.name}`}: ${s.col} ${fmt(s.between[0])} - ${fmt(s.between[1])}${s.copyOf ? '' : ` (${s.cells.length} NA cell${s.cells.length === 1 ? '' : 's'})`}`,
     `${indent}  filter:`,
     `${indent}    ${filter.mode}:`,
     ...filter.conditions.map((c) => `${indent}      - ${conditionYaml(c, c.col === s.col && c.between ? s.between : undefined)}`),
@@ -460,6 +655,9 @@ export function applySuggestions(yamlText: string, suggestions: Suggestion[], ru
 
 export interface CellChange {
   runLabel: string;
+  /** The run and row of the saved report (for the validation sheet). */
+  runId?: string;
+  row?: number;
   cellId: string;
   /** Group in the saved report ('' = NA). */
   from: string;
@@ -526,7 +724,7 @@ export function validateProposal(yamlText: string, runs: RunReport[], currentRul
       const fromRaw = text(saved[row]);
       const from = oldCatchAll.has(fromRaw) ? '' : fromRaw.trim();
       const to = groupOf(result, row);
-      const change = { runLabel: run.label, cellId: idCol ? text(run.frame.data[idCol][row]) : `row ${row + 1}`, from, to };
+      const change = { runLabel: run.label, runId: run.runId, row, cellId: idCol ? text(run.frame.data[idCol][row]) : `row ${row + 1}`, from, to };
       report.cellsChecked++;
       const key = to || 'NA';
       report.groupCounts[key] = (report.groupCounts[key] ?? 0) + 1;
@@ -536,4 +734,72 @@ export function validateProposal(yamlText: string, runs: RunReport[], currentRul
     }
   }
   return report;
+}
+
+// ---------------------------------------------------------------------------
+// Add-only check and validation sheet (KAN-164)
+// ---------------------------------------------------------------------------
+
+/**
+ * Why new rules are not only new groups added to the published ones (empty = they are): an
+ * existing group removed, changed or moved, the default or preprocessing changed, or a new group
+ * that is not a plain range group placed before the catch-all (NA) step, or that could overlap an
+ * existing group or another new one. Existing groups and their ranges are never changed, because
+ * that would change cells already graded (owner, 17 Dec 2026).
+ */
+export function addOnlyProblems(current: RuleSet, next: RuleSet): string[] {
+  const problems: string[] = [];
+  const name = (s: Step) => String(s.name);
+  const curNames = new Set(current.steps.map(name));
+  const nextByName = new Map(next.steps.map((s) => [name(s), s]));
+  const lines = (s: Step) => JSON.stringify([s.filter, s.action, s.set, s.once], (_k, v) => (v instanceof PyFloat ? { f: v.value } : v));
+  for (const s of current.steps) {
+    const n = nextByName.get(name(s));
+    if (!n) problems.push(`Group ${name(s)} was removed.`);
+    else if (lines(n) !== lines(s)) problems.push(`Group ${name(s)} was changed: existing groups and their ranges must stay as published.`);
+  }
+  const order = (steps: Step[]) => steps.map(name).filter((x) => curNames.has(x) && nextByName.has(x));
+  if (order(current.steps).join('\u0000') !== order(next.steps).join('\u0000')) problems.push('The order of the existing groups changed.');
+  if (current.defaultAction !== next.defaultAction) problems.push(`default_action changed (${current.defaultAction} → ${next.defaultAction}).`);
+  if (JSON.stringify(current.preprocess ?? null) !== JSON.stringify(next.preprocess ?? null)) problems.push('The preprocess block changed.');
+  const firstCatchAll = next.steps.findIndex((s) => s.filter === null);
+  const added = next.steps.map((s, i) => ({ s, i })).filter(({ s }) => !curNames.has(name(s)));
+  const existing = groupingSteps(current);
+  added.forEach(({ s, i }) => {
+    if (!s.filter) problems.push(`New group ${name(s)} has no conditions: it would take every cell not grouped above.`);
+    else if (s.action !== 'keep' || s.set.length || !s.once) problems.push(`New group ${name(s)} must be a plain group (action keep, nothing set, once).`);
+    if (firstCatchAll >= 0 && i > firstCatchAll) problems.push(`New group ${name(s)} comes after the NA step: it would never get a cell.`);
+    if (!s.filter) return;
+    const hit = existing.filter((g) => stepsOverlap(s, g)).map(name);
+    if (hit.length) problems.push(`New group ${name(s)} overlaps ${hit.join(', ')}: a cell could match both.`);
+  });
+  for (let a = 0; a < added.length; a++)
+    for (let b = a + 1; b < added.length; b++)
+      if (added[a].s.filter && added[b].s.filter && stepsOverlap(added[a].s, added[b].s))
+        problems.push(`New groups ${name(added[a].s)} and ${name(added[b].s)} overlap.`);
+  return problems;
+}
+
+const csvField = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+
+/**
+ * The validation sheet to check new rules outside the app: one row per cell whose group the new
+ * rules give or keep from NA, and per already graded cell that would move, with the values the
+ * rules check (CSV, opens in Excel).
+ */
+export function validationSheetCsv(report: ValidationReport, runs: RunReport[], cols: string[]): string {
+  const byId = new Map(runs.map((r) => [r.runId, r]));
+  const head = ['Run', 'Cell', ...cols, 'Group now', 'New group', 'Result'];
+  const rows: string[][] = [];
+  const add = (list: CellChange[], result: string) => {
+    for (const c of list) {
+      const run = c.runId !== undefined ? byId.get(c.runId) : undefined;
+      const values = cols.map((col) => (run && c.row !== undefined && run.frame.columns.includes(col) ? text(run.frame.data[col][c.row]) : ''));
+      rows.push([c.runLabel, c.cellId, ...values, c.from || 'NA', c.to || 'NA', result]);
+    }
+  };
+  add(report.nowGrouped, 'NA → new group');
+  add(report.stillUnassigned, 'Stays NA');
+  add(report.changed, 'Would change group (not allowed)');
+  return [head, ...rows].map((r) => r.map(csvField).join(',')).join('\r\n') + '\r\n';
 }
