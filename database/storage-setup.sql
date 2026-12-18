@@ -16,7 +16,7 @@ CREATE POLICY "Run files uploaded by processors" ON storage.objects
 DROP POLICY IF EXISTS "Run files read by admins" ON storage.objects;
 CREATE POLICY "Run files read by admins" ON storage.objects
   AS PERMISSIVE FOR SELECT TO authenticated
-  USING ((bucket_id = 'cell-grouping-runs'::text) AND public.is_current_user_admin());
+  USING ((bucket_id = 'cell-grouping-runs'::text) AND public.cell_grouping_is_admin());  -- KAN-167: Administrator or admin_cell_grading
 
 DROP POLICY IF EXISTS "Rerun reports read by processors" ON storage.objects;
 CREATE POLICY "Rerun reports read by processors" ON storage.objects

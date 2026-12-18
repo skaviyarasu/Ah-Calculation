@@ -1,4 +1,4 @@
--- atlas:import is_current_user_admin.sql
+-- atlas:import vs_is_service_admin.sql
 -- atlas:import ../tables/vs_job_cards.sql
 
 -- create "vs_reopen_job_card" function
@@ -7,8 +7,8 @@ DECLARE
   current_status TEXT;
   new_status TEXT;
 BEGIN
-  IF NOT is_current_user_admin() THEN
-    RAISE EXCEPTION 'Only an administrator can reopen a job card';
+  IF NOT vs_is_service_admin() THEN
+    RAISE EXCEPTION 'Only an administrator or a service admin can reopen a job card';
   END IF;
   SELECT status INTO current_status FROM vs_job_cards WHERE id = p_job_card FOR UPDATE;
   IF current_status IS NULL THEN RAISE EXCEPTION 'Job card not found'; END IF;

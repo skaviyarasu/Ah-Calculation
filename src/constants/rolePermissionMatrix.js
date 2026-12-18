@@ -76,6 +76,13 @@ export const PERMISSION_MATRIX = [
     description: 'Authoring, reviewing, and governing AH balancer job cards.',
     rows: [
       {
+        key: 'jobs_optimizer',
+        label: 'Pack manufacturing',
+        actions: {
+          view: [makeEntry('use_job_optimizer', 'jobs', 'Use Job Optimizer', 'See Pack manufacturing (Job Optimizer) in the menu. Without it the page is hidden (KAN-168).')]
+        }
+      },
+      {
         key: 'jobs_all',
         label: 'Jobs (All Records)',
         actions: {
@@ -140,6 +147,15 @@ export const PERMISSION_MATRIX = [
             makeEntry('process_grading_reports', 'cell_grouping', 'Process grading reports', 'Upload grading-machine reports and group cells with the published rules.')
           ]
         }
+      },
+      {
+        key: 'cell_grouping_admin',
+        label: 'Cell grading admin',
+        actions: {
+          others: [
+            makeEntry('admin_cell_grading', 'cell_grouping', 'Cell grading admin', 'Grading history, Unassigned cells (NA), approve devices and set the office network. Not users or roles (KAN-167).')
+          ]
+        }
       }
     ]
   },
@@ -168,6 +184,13 @@ export const PERMISSION_MATRIX = [
         actions: {
           others: [makeEntry('manage_service_setup', 'vehicle_service', 'Manage service set-up', 'Maintain the service stages and the technician list.')]
         }
+      },
+      {
+        key: 'vehicle_service_admin',
+        label: 'Service admin',
+        actions: {
+          others: [makeEntry('admin_service', 'vehicle_service', 'Service admin', 'Reopen a job card, move it back a phase, close it without a delivery (with a reason). Not users or roles (KAN-167).')]
+        }
       }
     ]
   },
@@ -181,6 +204,13 @@ export const PERMISSION_MATRIX = [
         actions: {
           view: [makeEntry('use_price_calculator', 'sales', 'Use the price calculator', 'Read the packs and price per Wh and work out the price with GST.')],
           others: [makeEntry('manage_prices', 'sales', 'Manage prices', 'Change the LFP and NMC price per Wh and their pack lists.')]
+        }
+      },
+      {
+        key: 'sales_admin',
+        label: 'Sales admin',
+        actions: {
+          others: [makeEntry('admin_sales', 'sales', 'Sales admin', 'All leads and assigning them, team views, targets, approving plans, replying to challenges, validating orders. Not prices, users or roles (KAN-167).')]
         }
       }
     ]

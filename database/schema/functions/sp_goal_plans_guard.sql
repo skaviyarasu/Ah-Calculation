@@ -1,11 +1,11 @@
--- atlas:import is_current_user_admin.sql
+-- atlas:import sp_is_sales_admin.sql
 -- atlas:import sp_is_salesperson.sql
 -- atlas:import ../tables/sp_goals.sql
 
 -- create "sp_goal_plans_guard" function
 CREATE FUNCTION "sp_goal_plans_guard" () RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
-  v_admin boolean := is_current_user_admin();
+  v_admin boolean := sp_is_sales_admin();
   v_owner boolean := NEW.owner_id = auth.uid();
 BEGIN
   IF TG_OP = 'INSERT' THEN

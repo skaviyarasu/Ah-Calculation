@@ -439,6 +439,19 @@ export const rbac = {
   },
 
   // Check if user has permission
+  /** KAN-168: Pack manufacturing (Job Optimizer) for roles given use_job_optimizer (admins always). */
+  async canUseJobOptimizer() {
+    const { data, error } = await supabase.rpc('current_user_has_any_permission', {
+      check_permission: 'use_job_optimizer',
+      check_resource: 'jobs'
+    })
+    if (error) {
+      console.error('Error checking use_job_optimizer:', error)
+      return false
+    }
+    return Boolean(data)
+  },
+
   async hasPermission(userId, permission, resource = null) {
     const { data, error } = await supabase
       .rpc('user_has_permission', {
@@ -2117,11 +2130,12 @@ export const cellGrouping = {
       }
       return Boolean(data)
     }
-    const [canManageRules, canProcessReports] = await Promise.all([
+    const [canManageRules, canProcessReports, canAdmin] = await Promise.all([
       check('manage_grouping_rules'),
-      check('process_grading_reports')
+      check('process_grading_reports'),
+      check('admin_cell_grading') // KAN-167: grading history, NA page, devices, office network
     ])
-    return { canManageRules, canProcessReports }
+    return { canManageRules, canProcessReports, canAdmin }
   },
 
   /** Newest published rules per chemistry: { [chemistry]: { id, chemistry, file_name, yaml_text, uploaded_by_email, uploaded_at } } */
@@ -2469,15 +2483,16 @@ export const vehicleService = {
       }
       return Boolean(data)
     }
-    const [canView, canManageJobCards, canRecordCharges, canManageSetup, canRecordOwnWork, canSeeCost] = await Promise.all([
+    const [canView, canManageJobCards, canRecordCharges, canManageSetup, canRecordOwnWork, canSeeCost, isServiceAdmin] = await Promise.all([
       check('view_job_cards'),
       check('manage_job_cards'),
       check('record_job_charges'),
       check('manage_service_setup'),
       check('record_own_work'),
-      check('view_technician_cost')
+      check('view_technician_cost'),
+      check('admin_service') // KAN-167: reopen, move back a phase, close without delivery
     ])
-    return { canView, canManageJobCards, canRecordCharges, canManageSetup, canRecordOwnWork, canSeeCost }
+    return { canView, canManageJobCards, canRecordCharges, canManageSetup, canRecordOwnWork, canSeeCost, isServiceAdmin }
   },
 
   async listJobCards({ status, serviceTypeId, search, from, to } = {}) {
@@ -3675,8 +3690,9 @@ export const priceCalculator = {
       }
       return Boolean(data)
     }
-    const [canUse, canManage] = await Promise.all([check('use_price_calculator'), check('manage_prices')])
-    return { canUse: canUse || canManage, canManage }
+    // KAN-167: admin_sales = all leads, assigning, team views, targets, plan approval (not prices: manage_prices)
+    const [canUse, canManage, canAdmin] = await Promise.all([check('use_price_calculator'), check('manage_prices'), check('admin_sales')])
+    return { canUse: canUse || canManage || canAdmin, canManage, canAdmin }
   },
 
   async listPacks() {
