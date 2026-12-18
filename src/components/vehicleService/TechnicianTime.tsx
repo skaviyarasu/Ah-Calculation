@@ -45,7 +45,8 @@ export default function TechnicianTime({ api, access, initialMonth, initialTechn
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const showMoney = Boolean(access.canSeeCost || access.isAdmin);
+  // Money for Admin + Accounts only (KAN-111): a service admin (KAN-167) without view_technician_cost sees hours.
+  const showMoney = Boolean(access.canSeeCost);
   const now = fixedNow ?? Date.now();
 
   useEffect(() => {

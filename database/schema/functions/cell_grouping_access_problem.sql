@@ -2,7 +2,7 @@
 -- atlas:import cell_grouping_key_hash.sql
 -- atlas:import cell_grouping_request_from_office.sql
 -- atlas:import current_user_has_any_permission.sql
--- atlas:import is_current_user_admin.sql
+-- atlas:import cell_grouping_is_admin.sql
 -- atlas:import ../tables/cell_grouping_devices.sql
 
 -- create "cell_grouping_access_problem" function
@@ -11,7 +11,7 @@ BEGIN
   IF auth.uid() IS NULL THEN
     RETURN 'NOT_SIGNED_IN';
   END IF;
-  IF is_current_user_admin() THEN
+  IF cell_grouping_is_admin() THEN
     RETURN NULL;
   END IF;
   IF NOT (current_user_has_any_permission('process_grading_reports', 'cell_grouping')

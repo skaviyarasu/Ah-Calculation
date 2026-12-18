@@ -26,6 +26,7 @@
 -- atlas:import policies/users_can_update_own_cell_capacities.sql
 -- atlas:import policies/users_can_view_own_cell_capacities.sql
 -- atlas:import functions/is_current_user_admin.sql
+-- atlas:import functions/cell_grouping_is_admin.sql
 -- atlas:import policies/admins_can_delete_all_jobs.sql
 -- atlas:import policies/admins_can_edit_all_jobs.sql
 -- atlas:import policies/admins_can_view_all_jobs.sql
@@ -146,6 +147,7 @@
 -- atlas:import policies/admins_can_view_all_roles.sql
 -- atlas:import policies/users_can_view_own_role.sql
 -- atlas:import functions/vehicle_service_can.sql
+-- atlas:import functions/vs_is_service_admin.sql
 -- atlas:import tables/vs_service_types.sql
 -- atlas:import tables/vs_vehicles.sql
 -- atlas:import tables/vs_units.sql
@@ -506,6 +508,7 @@
 -- atlas:import functions/vs_remove_carry_item.sql
 -- atlas:import functions/vs_pick_up_vehicle.sql
 -- atlas:import functions/sp_can.sql
+-- atlas:import functions/sp_is_sales_admin.sql
 -- atlas:import tables/sp_packs.sql
 -- atlas:import tables/sp_rates.sql
 -- atlas:import tables/sp_rate_history.sql

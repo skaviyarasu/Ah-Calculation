@@ -38,6 +38,8 @@ import { useBranch } from "./hooks/useBranch";
 import { useCellGroupingAccess } from "./hooks/useCellGroupingAccess";
 import { useVehicleServiceAccess } from "./hooks/useVehicleServiceAccess";
 import { useSalesAccess } from "./hooks/useSalesAccess";
+import { useJobOptimizerAccess } from "./hooks/useJobOptimizerAccess";
+import { landingView } from "./lib/landing";
 import { auth, cellGrouping, priceCalculator, salesActivities, salesDashboard, salesGoals, salesLeads, salesTargets, vehicleService } from "./lib/supabase";
 import { ROLE_METADATA } from "./constants/rolePermissionMatrix";
 
@@ -100,8 +102,11 @@ function MainApp() {
   const {
     canManageRules,
     canProcessReports,
+    canAdmin: canAdminGrading,
     loading: groupingLoading,
   } = useCellGroupingAccess(isAdmin, loading);
+  // KAN-168: Pack manufacturing (Job Optimizer) only for roles given use_job_optimizer.
+  const { canUse: canUseJobOptimizer, loading: optimizerLoading } = useJobOptimizerAccess(isAdmin, loading);
   const canUseCellGrouping = canManageRules || canProcessReports;
   const {
     currentBranch,
@@ -114,10 +119,12 @@ function MainApp() {
     canManageSetup: canManageServiceSetup,
     canRecordOwnWork,
     canSeeCost,
+    isServiceAdmin,
     loading: serviceLoading,
   } = useVehicleServiceAccess(isAdmin, loading);
   // KAN-139: sales price calculator (Sales role) and price per Wh + packs (admin).
-  const { canUse: canUsePriceCalculator, canManage: canManagePrices, loading: salesLoading } = useSalesAccess(isAdmin, loading);
+  // KAN-167: admin rights per module (admin_service, admin_sales, admin_cell_grading); Administrator has all.
+  const { canUse: canUsePriceCalculator, canManage: canManagePrices, canAdmin: canAdminSales, loading: salesLoading } = useSalesAccess(isAdmin, loading);
   // A scanned unit sticker opens the app at ?unit=TAG: show that unit under Job cards.
   const [scannedUnitTag] = useState(() => new URLSearchParams(window.location.search).get("unit"));
   useEffect(() => {
@@ -128,8 +135,8 @@ function MainApp() {
     window.history.replaceState(null, "", url.pathname + url.search + url.hash);
   }, [scannedUnitTag]);
   const serviceAccess = useMemo(
-    () => ({ canView: canViewJobCards, canManageJobCards, canRecordCharges, canManageSetup: canManageServiceSetup, canRecordOwnWork, canSeeCost, isAdmin }),
-    [canViewJobCards, canManageJobCards, canRecordCharges, canManageServiceSetup, canRecordOwnWork, canSeeCost, isAdmin]
+    () => ({ canView: canViewJobCards, canManageJobCards, canRecordCharges, canManageSetup: canManageServiceSetup, canRecordOwnWork, canSeeCost, isAdmin: isServiceAdmin }),
+    [canViewJobCards, canManageJobCards, canRecordCharges, canManageServiceSetup, canRecordOwnWork, canSeeCost, isServiceAdmin]
   );
 
   // KAN-106: a technician (records own work, does not run job cards) opens the app on My work.
@@ -142,12 +149,12 @@ function MainApp() {
     }
   }, [serviceLoading, canRecordOwnWork, canManageJobCards, isAdmin, currentView, scannedUnitTag]);
 
-  // Redirect away from admin-only views if user is not admin
+  // Redirect away from admin-only views: Admin Studio is Administrator only; grading history and NA cells are for the
+  // grading admin (KAN-167). The page-not-in-menu check below then picks the landing page.
   useEffect(() => {
-    if ((currentView === "admin" || currentView === "grading-history" || currentView === "unassigned-cells") && !loading && !isAdmin) {
-      setCurrentView("ah-balancer");
-    }
-  }, [currentView, isAdmin, loading]);
+    if (currentView === "admin" && !loading && !isAdmin) setCurrentView("ah-balancer");
+    if ((currentView === "grading-history" || currentView === "unassigned-cells") && !groupingLoading && !canAdminGrading) setCurrentView("ah-balancer");
+  }, [currentView, isAdmin, loading, canAdminGrading, groupingLoading]);
 
   // Redirect away from cell grouping if the user is neither admin nor operator
   useEffect(() => {
@@ -187,7 +194,7 @@ function MainApp() {
         id: "pack",
         label: "Pack manufacturing",
         breadcrumb: "Pack manufacturing",
-        items: [{ id: "ah-balancer", label: "Job Optimizer", description: "Interactive 13SxP Balancer" }],
+        items: canUseJobOptimizer ? [{ id: "ah-balancer", label: "Job Optimizer", description: "Interactive 13SxP Balancer" }] : [],
       },
       {
         id: "grading",
@@ -195,7 +202,7 @@ function MainApp() {
         breadcrumb: "Grading",
         items: [
           ...(canUseCellGrouping ? [{ id: "cell-grouping", label: "Group cells", description: "Grading report processing" }] : []),
-          ...(isAdmin
+          ...(canAdminGrading
             ? [
                 { id: "grading-history", label: "Grading history", description: "Grading runs, inputs and reports (admin)" },
                 { id: "unassigned-cells", label: "Unassigned cells (NA)", description: "Find NA cells and improve the grouping rules (admin)" },
@@ -260,16 +267,18 @@ function MainApp() {
       },
     ].filter((group) => group.items.length > 0),
     touchOnly
-  ), [canViewInventory, isAdmin, canUseCellGrouping, canViewJobCards, canManageJobCards, canManageServiceSetup, canRecordOwnWork, canSeeCost, canUsePriceCalculator, canManagePrices, touchOnly]);
+  ), [canViewInventory, isAdmin, canUseJobOptimizer, canAdminGrading, canUseCellGrouping, canViewJobCards, canManageJobCards, canManageServiceSetup, canRecordOwnWork, canSeeCost, canUsePriceCalculator, canManagePrices, touchOnly]);
 
   // KAN-112: a page restored after a refresh that is not in the menu (any more) goes to the default page:
-  // Job Optimizer on a laptop; on a phone or tablet (KAN-114) the first page the person may use there.
+  // Job Optimizer when the person may use it (KAN-168), else the first page in their menu (on a phone or
+  // tablet, KAN-114, the first page they may use there).
+  const accessLoading = loading || groupingLoading || serviceLoading || salesLoading || optimizerLoading;
   useEffect(() => {
-    if (loading || groupingLoading || serviceLoading || salesLoading) return;
+    if (accessLoading) return;
     if (navigationGroups.some((g) => g.items.some((i) => i.id === currentView))) return;
-    const fallback = touchOnly ? navigationGroups[0]?.items[0]?.id : "ah-balancer";
+    const fallback = landingView(navigationGroups, touchOnly);
     if (fallback && fallback !== currentView) setCurrentView(fallback);
-  }, [currentView, navigationGroups, loading, groupingLoading, serviceLoading, salesLoading, touchOnly]);
+  }, [currentView, navigationGroups, accessLoading, touchOnly]);
   const allowedHere = viewAllowedOnDevice(currentView, touchOnly);
 
   const navigationItems = useMemo(() => navigationGroups.flatMap((group) => group.items), [navigationGroups]);
@@ -393,7 +402,10 @@ function MainApp() {
             className="w-full"
           >
             {!allowedHere && !(loading || groupingLoading || serviceLoading) && <KindNotice title={LAPTOP_ONLY_NOTICE.title} next={LAPTOP_ONLY_NOTICE.next} />}
-            {currentView === "ah-balancer" && allowedHere && <App />}
+            {!accessLoading && navigationItems.length === 0 && (
+              <KindNotice title="No pages for you yet" next="Next: ask your administrator to give your role access in Admin Studio, then sign in again." />
+            )}
+            {currentView === "ah-balancer" && allowedHere && canUseJobOptimizer && <App />}
             {currentView === "cell-grouping" && allowedHere && canUseCellGrouping && (
               <CellGrouping
                 canManageRules={canManageRules}
@@ -405,10 +417,10 @@ function MainApp() {
                 reruns={naReruns}
               />
             )}
-            {currentView === "grading-history" && allowedHere && isAdmin && (
+            {currentView === "grading-history" && allowedHere && canAdminGrading && (
               <GradingHistory listRuns={cellGrouping.listRuns} fileUrl={cellGrouping.runFileUrl} />
             )}
-            {currentView === "unassigned-cells" && allowedHere && isAdmin && (
+            {currentView === "unassigned-cells" && allowedHere && canAdminGrading && (
               <UnassignedCells
                 listRuns={cellGrouping.listRuns}
                 runFileText={cellGrouping.runFileText}
@@ -435,25 +447,25 @@ function MainApp() {
             {currentView === "sales-price-calculator" && canUsePriceCalculator && <PriceCalculator api={priceCalculator} />}
             {currentView === "sales-price-rates" && canManagePrices && <PriceRates api={priceCalculator} />}
             {currentView === "sales-leads" && canUsePriceCalculator && currentUser && (
-              <Leads key={leadToOpen ?? "list"} api={salesLeads} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={isAdmin} initial={leadToOpen ? { openLeadId: leadToOpen } : undefined} />
+              <Leads key={leadToOpen ?? "list"} api={salesLeads} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={canAdminSales} initial={leadToOpen ? { openLeadId: leadToOpen } : undefined} />
             )}
             {currentView === "sales-dashboard" && canUsePriceCalculator && currentUser && (
-              <SalesDashboard api={salesDashboard} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={isAdmin} />
+              <SalesDashboard api={salesDashboard} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={canAdminSales} />
             )}
             {currentView === "sales-today" && canUsePriceCalculator && currentUser && (
-              <Today api={salesActivities} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={isAdmin} />
+              <Today api={salesActivities} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={canAdminSales} />
             )}
             {currentView === "sales-plan" && canUsePriceCalculator && currentUser && (
-              <GoalPlan api={salesGoals} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={isAdmin} />
+              <GoalPlan api={salesGoals} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={canAdminSales} />
             )}
             {currentView === "sales-targets" && canUsePriceCalculator && currentUser && (
-              <Targets api={salesTargets} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={isAdmin} />
+              <Targets api={salesTargets} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={canAdminSales} />
             )}
             {currentView === "sales-price-lists" && canUsePriceCalculator && currentUser && (
               <PriceLists
                 api={salesLeads}
                 me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }}
-                isAdmin={isAdmin}
+                isAdmin={canAdminSales}
                 onOpenLead={(id) => {
                   setLeadToOpen(id);
                   openView("sales-leads");
@@ -464,8 +476,6 @@ function MainApp() {
             {currentView === "accounting" && <AccountingDashboard />}
             {currentView === "admin" && isAdmin ? (
               <AdminPanel />
-            ) : currentView === "admin" && !isAdmin ? (
-              <App />
             ) : null}
           </motion.div>
         </AnimatePresence>

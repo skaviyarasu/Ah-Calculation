@@ -5,10 +5,11 @@ import { cellGrouping } from '../lib/supabase';
  * Cell grouping access for the signed-in user:
  *   canManageRules    - upload/publish LFP/NMC YAML rules (admin)
  *   canProcessReports - process grading reports (operator, admin)
+ *   canAdmin          - grading history, Unassigned cells (NA), devices (admin_cell_grading, admin; KAN-167)
  * Admins always get both, even before migration 19 has been run.
  */
 export function useCellGroupingAccess(isAdmin, roleLoading) {
-  const [access, setAccess] = useState({ canManageRules: false, canProcessReports: false });
+  const [access, setAccess] = useState({ canManageRules: false, canProcessReports: false, canAdmin: false });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -20,12 +21,13 @@ export function useCellGroupingAccess(isAdmin, roleLoading) {
         if (!cancelled) {
           setAccess({
             canManageRules: isAdmin || fromDb.canManageRules,
-            canProcessReports: isAdmin || fromDb.canProcessReports
+            canProcessReports: isAdmin || fromDb.canProcessReports,
+            canAdmin: isAdmin || Boolean(fromDb.canAdmin)
           });
         }
       } catch (error) {
         console.error('Error checking cell grouping access:', error);
-        if (!cancelled) setAccess({ canManageRules: isAdmin, canProcessReports: isAdmin });
+        if (!cancelled) setAccess({ canManageRules: isAdmin, canProcessReports: isAdmin, canAdmin: isAdmin });
       } finally {
         if (!cancelled) setLoading(false);
       }

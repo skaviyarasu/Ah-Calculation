@@ -1018,5 +1018,6 @@ export interface VehicleServiceAccess {
   canRecordOwnWork: boolean;
   /** See and enter technician cost; see earnings (Admin, Accounts; KAN-111). Optional: older callers. */
   canSeeCost?: boolean;
+  /** Service admin: Administrator or a role with admin_service (KAN-167): reopen, move back a phase, close without delivery. */
   isAdmin: boolean;
 }

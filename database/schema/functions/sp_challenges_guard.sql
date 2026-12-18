@@ -1,11 +1,11 @@
--- atlas:import is_current_user_admin.sql
+-- atlas:import sp_is_sales_admin.sql
 -- atlas:import ../tables/sp_challenges.sql
 -- atlas:import ../tables/sp_leads.sql
 
 -- create "sp_challenges_guard" function
 CREATE FUNCTION "sp_challenges_guard" () RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
-  v_admin boolean := is_current_user_admin();
+  v_admin boolean := sp_is_sales_admin();
 BEGIN
   IF TG_OP = 'DELETE' THEN
     IF pg_trigger_depth() = 1 AND OLD.raised AND NOT v_admin THEN

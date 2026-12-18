@@ -1,6 +1,6 @@
 -- atlas:import cell_grouping_key_hash.sql
 -- atlas:import current_user_has_any_permission.sql
--- atlas:import is_current_user_admin.sql
+-- atlas:import cell_grouping_is_admin.sql
 -- atlas:import ../tables/cell_grouping_devices.sql
 
 -- create "cell_grouping_request_device" function
@@ -10,7 +10,7 @@ DECLARE
   existing cell_grouping_devices;
 BEGIN
   IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Sign in first.'; END IF;
-  IF NOT (is_current_user_admin()
+  IF NOT (cell_grouping_is_admin()
           OR current_user_has_any_permission('process_grading_reports', 'cell_grouping')
           OR current_user_has_any_permission('manage_grouping_rules', 'cell_grouping')) THEN
     RAISE EXCEPTION 'You do not have access to Group cells.';

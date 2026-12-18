@@ -1,4 +1,4 @@
--- atlas:import is_current_user_admin.sql
+-- atlas:import vs_is_service_admin.sql
 -- atlas:import vehicle_service_can.sql
 -- atlas:import vs_refresh_job_card_deviations.sql
 -- atlas:import ../tables/vs_job_card_deviations.sql
@@ -20,7 +20,7 @@ BEGIN
   IF current_status <> 'completed' THEN RAISE EXCEPTION 'Only a completed job card can be closed (it is %)', current_status; END IF;
   -- KAN-113: closed only after delivery; an administrator may close without one, with a reason.
   IF delivered IS NULL THEN
-    IF NOT is_current_user_admin() THEN
+    IF NOT vs_is_service_admin() THEN
       RAISE EXCEPTION 'Record the delivery before closing the job card';
     END IF;
     IF why IS NULL THEN

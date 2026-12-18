@@ -1,4 +1,4 @@
--- atlas:import is_current_user_admin.sql
+-- atlas:import cell_grouping_is_admin.sql
 -- atlas:import ../tables/cell_grouping_devices.sql
 
 -- create "cell_grouping_decide_device" function
@@ -7,7 +7,7 @@ DECLARE
   d cell_grouping_devices;
   me_email TEXT := (SELECT email FROM auth.users WHERE id = auth.uid());
 BEGIN
-  IF NOT is_current_user_admin() THEN RAISE EXCEPTION 'Only administrators can approve or revoke devices.'; END IF;
+  IF NOT cell_grouping_is_admin() THEN RAISE EXCEPTION 'Only administrators can approve or revoke devices.'; END IF;
   SELECT * INTO d FROM cell_grouping_devices WHERE id = p_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Device not found.'; END IF;
 

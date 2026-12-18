@@ -1,4 +1,4 @@
--- atlas:import is_current_user_admin.sql
+-- atlas:import vs_is_service_admin.sql
 -- atlas:import vehicle_service_can.sql
 -- atlas:import vs_job_card_not_ready.sql
 -- atlas:import ../tables/vs_job_card_checks.sql
@@ -27,8 +27,8 @@ BEGIN
   IF target IS NULL THEN RAISE EXCEPTION 'This service type does not use the % phase', p_phase; END IF;
   IF cur IS NULL THEN RAISE EXCEPTION 'The job card is in a phase its service type no longer uses'; END IF;
   IF target = cur - 1 THEN
-    IF NOT is_current_user_admin() THEN
-      RAISE EXCEPTION 'Only an administrator can move a job card back a phase';
+    IF NOT vs_is_service_admin() THEN
+      RAISE EXCEPTION 'Only an administrator or a service admin can move a job card back a phase';
     END IF;
   ELSIF target = cur + 1 THEN
     IF card.phase = 'inspection' THEN
