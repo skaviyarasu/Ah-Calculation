@@ -50,6 +50,11 @@ X-CD-high-edge,15249.99,7.5,99,NA
 X-ZD,14700,7.0,99,NA
 X-YD,14500,7.0,99,NA
 X-R4-low-cc-ratio,15000,7.0,97.5,NA
+X-L-low-edge,14850,4.0,95,NA
+X-L-high-edge,14500,6.0,97.99,NA
+X-L-ZB,14700,5.0,96,NA
+X-below-95,15000,4.0,94.99,NA
+X-L-high-resistance,15000,7.51,96,NA
 `;
 
 describe('LFP grouping rules with NMC-style codes', () => {
@@ -57,7 +62,10 @@ describe('LFP grouping rules with NMC-style codes', () => {
 
   it('is a valid rules file with the preprocessing of the machine layout', () => {
     expect(parsed.errors).toEqual([]);
-    expect(parsed.rules!.steps.map((s) => s.name)).toEqual(['AA', 'AB', 'AC', 'AD', 'BA', 'BB', 'BC', 'BD', 'CA', 'CB', 'CC', 'CD', 'ZA', 'ZB', 'ZC', 'ZD', 'YA', 'YB', 'YC', 'YD', 'NA']);
+    expect(parsed.rules!.steps.map((s) => s.name)).toEqual(['AA', 'AB', 'AC', 'AD', 'BA', 'BB', 'BC', 'BD', 'CA', 'CB', 'CC', 'CD', 'ZA', 'ZB', 'ZC', 'ZD', 'YA', 'YB', 'YC', 'YD',
+      // L series (KAN-166): low CC ratio, after every other group
+      'YAL', 'YBL', 'YCL', 'YDL', 'ZAL', 'ZBL', 'ZCL', 'ZDL', 'AAL', 'ABL', 'ACL', 'ADL', 'BAL', 'BBL', 'BCL', 'BDL', 'CAL', 'CBL', 'CCL', 'CDL',
+      'NA']);
     expect(parsed.rules!.preprocess!.header).toHaveLength(62);
     expect(parsed.rules!.preprocess!.header!.slice(-3)).toEqual(['4Fast_R(mOhm)', 'CC_Ratio_Corr(%)', '5SOC_set(%)']);
   });
@@ -79,7 +87,7 @@ describe('LFP grouping rules with NMC-style codes', () => {
   });
 
   it('keeps NA for an incomplete test and for values outside every band', () => {
-    for (const cell of ['0-8-18', 'X-low-capacity', 'X-high-resistance', 'X-low-cc-ratio', 'X-below-Y']) expect(category[cell], cell).toBe('NA');
+    for (const cell of ['0-8-18', 'X-low-capacity', 'X-high-resistance', 'X-below-Y']) expect(category[cell], cell).toBe('NA');
   });
 
   it('groups 14600 - 14799.99 mAh cells (was NA) in the new capacity band Z', () => {
@@ -108,8 +116,36 @@ describe('LFP grouping rules with NMC-style codes', () => {
     expect(category['X-YD']).toBe('YD');
   });
 
-  it('keeps NA above 7.5 mOhm and when CC_Ratio_Corr is below 98 in band R4', () => {
-    for (const cell of ['0-5-19-dec17', '0-5-23-dec17', 'X-high-resistance', 'X-R4-low-cc-ratio']) expect(category[cell], cell).toBe('NA');
+  it('keeps NA above 7.5 mOhm', () => {
+    for (const cell of ['0-5-19-dec17', '0-5-23-dec17', 'X-high-resistance']) expect(category[cell], cell).toBe('NA');
+  });
+
+  it('groups CC_Ratio_Corr 95 - 97.99 in the L series with the same capacity and resistance bands (KAN-166)', () => {
+    expect(category['X-low-cc-ratio']).toBe('CAL');
+    expect(category['X-R4-low-cc-ratio']).toBe('BDL');
+    expect(category['X-L-low-edge']).toBe('AAL');
+    expect(category['X-L-high-edge']).toBe('YCL');
+    expect(category['X-L-ZB']).toBe('ZBL');
+    // below 95, or outside the resistance bands: still NA
+    expect(category['X-below-95']).toBe('NA');
+    expect(category['X-L-high-resistance']).toBe('NA');
+    // a CC ratio of 98 or more keeps its 2-letter group
+    expect(category['X-C2-R2']).toBe('BB');
+  });
+
+  it('each L group has the same capacity and resistance ranges as its 2-letter twin', () => {
+    const steps = parsed.rules!.steps;
+    const ranges = (name: string, col: string) => {
+      const c = steps.find((s) => s.name === name)!.filter!.conditions.find((x) => 'col' in x && x.col === col) as { between: unknown[] };
+      return JSON.stringify(c.between, (_k, v) => (v && typeof v === 'object' && 'value' in v ? v.value : v));
+    };
+    const l = steps.filter((s) => /^[YZABC][A-D]L$/.test(String(s.name)));
+    expect(l).toHaveLength(20);
+    for (const s of l) {
+      const twin = String(s.name).slice(0, 2);
+      for (const col of ['3Capacity(mAh)', '4Fast_R(mOhm)']) expect(ranges(String(s.name), col), `${s.name} ${col}`).toBe(ranges(twin, col));
+      expect(ranges(String(s.name), 'CC_Ratio_Corr(%)')).toBe(JSON.stringify([95, 97.99]));
+    }
   });
 
   it('maps every old name once, and every new code exists in the rules', () => {

@@ -387,16 +387,17 @@ interface CodeScheme {
 }
 
 /**
- * Which character of the group codes names the ranges of one column: every grouping step has a code
- * of the same length and a range on the column, and one position has one character per range (and
- * one range per character). Null when the codes do not follow such a scheme.
+ * Which character of the group codes names the ranges of one column: every grouping step has a range
+ * on the column, and one position (within the shortest code) has one character per range (and one
+ * range per character). Codes may differ in length: a series adds a letter (LFP low CC ratio "L",
+ * BA -> BAL, KAN-166). Null when the codes do not follow such a scheme.
  */
 export function codeScheme(rules: RuleSet, col: string): CodeScheme | null {
   const steps = groupingSteps(rules);
   if (!steps.length) return null;
   const names = steps.map((s) => String(s.name));
-  const len = names[0].length;
-  if (names.some((n) => n.length !== len)) return null;
+  const len = Math.min(...names.map((n) => n.length));
+  if (len < 1) return null;
   const bands = steps.map((s) => betweenOn(s, col));
   if (bands.some((b) => b === null)) return null;
   for (let pos = 0; pos < len; pos++) {

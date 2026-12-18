@@ -24,8 +24,10 @@ import { stepLines } from '../../src/lib/cellGrouping/rerun.ts';
 import { groupFilesForTry } from '../../src/lib/cellGrouping/tryFiles.ts';
 
 const NOW = readFileSync(new URL('../../rules/GroupingRules-LFP.yaml', import.meta.url), 'utf8');
-/** The LFP rules before KAN-163: the published file without the R4 groups (AD, BD, CD, ZD, YD). */
-const BEFORE = NOW.replace(/\r\n/g, '\n').replace(/ {2}- name: "[ABCZY]D".*?\n\n/gs, '');
+/** The LFP rules without the L series (KAN-166): its groups and their comment line removed. */
+const WITHOUT_L = NOW.replace(/\r\n/g, '\n').replace(/ {2}# L series.*?\n/, '').replace(/ {2}- name: "[ABCZY][A-D]L".*?\n\n/gs, '');
+/** The LFP rules before KAN-163: also without the R4 groups (AD, BD, CD, ZD, YD). */
+const BEFORE = WITHOUT_L.replace(/ {2}- name: "[ABCZY]D".*?\n\n/gs, '');
 const before = parseRules(BEFORE).rules!;
 const now = parseRules(NOW).rules!;
 
@@ -204,5 +206,43 @@ describe('try files without saving a run', () => {
     const data = new TextEncoder().encode('Number,R\nc1,3\n');
     expect(() => groupFilesForTry([{ name: 'a.csv', data }], 'LFP', now, 'x')).toThrow(/raw grading-machine export/);
     expect(() => groupFilesForTry([{ name: 'a.csv', data }, { name: 'b.csv', data }], 'NMC', simple, 'x')).toThrow(/one grading-machine export/);
+  });
+});
+
+describe('LFP low CC ratio series L (KAN-166)', () => {
+  const withoutL = parseRules(WITHOUT_L).rules!;
+  // Cells as graded before the L series: the NEW-1 cell of 18 Dec (BD ranges, CC 96) and a few others.
+  const CELLS = `Number,3Capacity(mAh),4Fast_R(mOhm),CC_Ratio_Corr(%),ERROR,Category
+c-ok,15000,4.0,99.5,---,BA
+c-new1,15000,7.0,96,---,NA
+c-low-a,14850,3.0,97.99,---,NA
+c-below95,15000,4.0,94.5,---,NA
+c-high-r,15000,8.0,96,---,NA
+`;
+  const lRun: RunReport = { runId: 'l', label: '18 Dec', chemistry: 'LFP', frame: frameFromCsvText(CELLS), groupCol: 'Category' };
+
+  it('is only new groups added to the published rules, before NA', () => {
+    expect(addOnlyProblems(withoutL, now)).toEqual([]);
+    expect(now.steps.map((s) => s.name).slice(-2)).toEqual(['CDL', 'NA']);
+  });
+
+  it('the check groups the low CC ratio cells and moves no graded cell', () => {
+    const v = validateProposal(NOW, [lRun], withoutL);
+    expect(v.changed).toEqual([]);
+    expect(v.nowGrouped.map((c) => [c.cellId, c.to])).toEqual([
+      ['c-new1', 'BDL'],
+      ['c-low-a', 'AAL'],
+    ]);
+    expect(v.stillUnassigned.map((c) => c.cellId)).toEqual(['c-below95', 'c-high-r']);
+  });
+
+  it('reads the 3-letter codes: a new resistance band of BDL is named BEL, not NEW-n', () => {
+    expect(codeScheme(now, '4Fast_R(mOhm)')?.pos).toBe(1);
+    expect(codeScheme(now, '3Capacity(mAh)')?.pos).toBe(0);
+    const suggestions = suggestSteps(unassignedCells([lRun], now), now);
+    const bel = suggestions.find((s) => s.name === 'BEL');
+    expect(bel?.fromStep).toBe('BDL');
+    // CC ratio below 95 has no series: such a suggestion keeps a NEW-n name
+    expect(suggestions.filter((s) => s.name.startsWith('NEW-')).every((s) => s.col === 'CC_Ratio_Corr(%)')).toBe(true);
   });
 });
