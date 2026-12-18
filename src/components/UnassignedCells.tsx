@@ -216,6 +216,12 @@ function CheckReport({ result, title }: { result: CheckResult; title?: string })
         {report.incomplete.length > 0 && <span className="text-genie-text-secondary"> (+ {report.incomplete.length} incomplete, ignored)</span>},{' '}
         <span className={report.changed.length ? 'font-medium text-genie-danger-fg' : ''}>{report.changed.length} already graded cell(s) would change group</span>.
       </p>
+      {report.gradedEarlier.length > 0 && (
+        <p className="text-xs text-genie-text-secondary">
+          {report.gradedEarlier.length} cell(s) were graded with older rules: their saved group differs from what the published rules give them today (for
+          example an older group name). The new groups give them the same group as the published rules, so they do not block.
+        </p>
+      )}
       <p className="text-xs text-genie-text-secondary">
         Cells per group:{' '}
         {Object.entries(report.groupCounts)
@@ -254,6 +260,7 @@ function CheckReport({ result, title }: { result: CheckResult; title?: string })
         <ChangeList title="Would change group" tone="danger" items={report.changed} />
         <ChangeList title="NA → grouped" tone="success" items={report.nowGrouped} />
         <ChangeList title="Still NA (complete data)" tone="muted" items={report.stillUnassigned} />
+        <ChangeList title="Graded with older rules (no change from the new groups)" tone="muted" items={report.gradedEarlier} />
       </div>
     </div>
   );

@@ -678,8 +678,14 @@ export interface ValidationReport {
   stillUnassigned: CellChange[];
   /** NA cells with incomplete data (not converted or a value missing) that stay NA: ignored. */
   incomplete: CellChange[];
-  /** Cells with a group whose group would change (including to NA): check these before publishing. */
+  /** Cells with a group that the proposed rules would move (including to NA) where the published rules keep them: not allowed. */
   changed: CellChange[];
+  /**
+   * Cells whose saved group differs from what the published rules give them today (graded with
+   * older rules, e.g. the names C2R1 / C3R2 before BA / CB); the proposed rules give the same
+   * group as the published ones, so the new groups do not change them (KAN-165). Information only.
+   */
+  gradedEarlier: CellChange[];
   /** Cells per group under the proposed rules. */
   groupCounts: Record<string, number>;
 }
@@ -705,6 +711,7 @@ export function validateProposal(yamlText: string, runs: RunReport[], currentRul
     stillUnassigned: [],
     incomplete: [],
     changed: [],
+    gradedEarlier: [],
     groupCounts: {},
   };
   if (report.errors.length || !parsed.rules) return report;
@@ -719,6 +726,13 @@ export function validateProposal(yamlText: string, runs: RunReport[], currentRul
       report.runErrors.push({ runLabel: run.label, message: (e as Error).message });
       continue;
     }
+    // What the published rules give each cell today: a cell only "changes" if the new rules move it from there.
+    let base: GroupingResult | null = null;
+    try {
+      base = applySteps(dropColumn(run.frame, run.groupCol), currentRules, { groupCol: run.groupCol });
+    } catch {
+      base = null;
+    }
     const saved = run.frame.columns.includes(run.groupCol) ? run.frame.data[run.groupCol] : [];
     for (let row = 0; row < run.frame.length; row++) {
       const fromRaw = text(saved[row]);
@@ -730,7 +744,7 @@ export function validateProposal(yamlText: string, runs: RunReport[], currentRul
       report.groupCounts[key] = (report.groupCounts[key] ?? 0) + 1;
       if (from === '' && to) report.nowGrouped.push(change);
       else if (from === '') (rowCompleteness(run.frame, row, cols).complete ? report.stillUnassigned : report.incomplete).push(change);
-      else if (to !== from) report.changed.push(change);
+      else if (to !== from) (base && to === groupOf(base, row) ? report.gradedEarlier : report.changed).push(change);
     }
   }
   return report;
@@ -801,5 +815,6 @@ export function validationSheetCsv(report: ValidationReport, runs: RunReport[], 
   add(report.nowGrouped, 'NA → new group');
   add(report.stillUnassigned, 'Stays NA');
   add(report.changed, 'Would change group (not allowed)');
+  add(report.gradedEarlier ?? [], 'Graded with older rules (not changed by the new groups)');
   return [head, ...rows].map((r) => r.map(csvField).join(',')).join('\r\n') + '\r\n';
 }
