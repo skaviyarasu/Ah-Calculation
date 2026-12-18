@@ -79,6 +79,9 @@ preprocess:
 #     A = R1 0 - 4.5             B = R2 4.51 - 5.5          C = R3 5.51 - 6.5
 #     D = R4 6.51 - 7.5 (new, 17 Dec 2026, KAN-163); above 7.5 stays NA
 #   Every group also needs CC_Ratio_Corr(%) 98 - 100.
+#   L series (KAN-166, 18 Dec 2026): 3rd letter L = low CC ratio, CC_Ratio_Corr(%) 95 - 97.99,
+#     same capacity and resistance bands (YAL ... CDL, 20 groups), after all other groups; below 95 stays NA.
+#     L cells charge differently: do not mix them with other groups in one pack.
 #   Y band (new): YA / YB / YC = 14400 - 14599.99 mAh with resistance band A / B / C.
 #   Z band (new): ZA / ZB / ZC = 14600 - 14799.99 mAh with resistance band A / B / C.
 #   Cells below 14400 mAh stay NA.
@@ -275,6 +278,187 @@ steps:
         - { col: "3Capacity(mAh)",   between: [14400, 14599.99] }
         - { col: "4Fast_R(mOhm)",    between: [6.51, 7.5] }
         - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  # L series (KAN-166): same capacity and resistance bands, CC_Ratio_Corr(%) 95 - 97.99.
+  - name: "YAL"   # C-1R1 low CC ratio (KAN-166)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)",   between: [14400, 14599.99] }
+        - { col: "4Fast_R(mOhm)",    between: [0, 4.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "YBL"   # C-1R2 low CC ratio (KAN-166)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)",   between: [14400, 14599.99] }
+        - { col: "4Fast_R(mOhm)",    between: [4.51, 5.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "YCL"   # C-1R3 low CC ratio (KAN-166)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)",   between: [14400, 14599.99] }
+        - { col: "4Fast_R(mOhm)",    between: [5.51, 6.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "YDL"   # C-1R4 low CC ratio (KAN-166)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)",   between: [14400, 14599.99] }
+        - { col: "4Fast_R(mOhm)",    between: [6.51, 7.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "ZAL"   # C0R1 low CC ratio (KAN-166)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)",   between: [14600, 14799.99] }
+        - { col: "4Fast_R(mOhm)",    between: [0, 4.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "ZBL"   # C0R2 low CC ratio (KAN-166)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)",   between: [14600, 14799.99] }
+        - { col: "4Fast_R(mOhm)",    between: [4.51, 5.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "ZCL"   # C0R3 low CC ratio (KAN-166)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)",   between: [14600, 14799.99] }
+        - { col: "4Fast_R(mOhm)",    between: [5.51, 6.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "ZDL"   # C0R4 low CC ratio (KAN-166)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)",   between: [14600, 14799.99] }
+        - { col: "4Fast_R(mOhm)",    between: [6.51, 7.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "AAL"   # C1R1 low CC ratio (KAN-166)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)",   between: [14800, 14949.99] }
+        - { col: "4Fast_R(mOhm)",    between: [0, 4.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "ABL"   # C1R2 low CC ratio (KAN-166)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)",   between: [14800, 14949.99] }
+        - { col: "4Fast_R(mOhm)",    between: [4.51, 5.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "ACL"   # C1R3 low CC ratio (KAN-166)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)",   between: [14800, 14949.99] }
+        - { col: "4Fast_R(mOhm)",    between: [5.51, 6.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "ADL"   # C1R4 low CC ratio (KAN-166)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)",   between: [14800, 14949.99] }
+        - { col: "4Fast_R(mOhm)",    between: [6.51, 7.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "BAL"   # C2R1 low CC ratio (KAN-166)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)",   between: [14950, 15099.99] }
+        - { col: "4Fast_R(mOhm)",    between: [0, 4.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "BBL"   # C2R2 low CC ratio (KAN-166)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)",   between: [14950, 15099.99] }
+        - { col: "4Fast_R(mOhm)",    between: [4.51, 5.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "BCL"   # C2R3 low CC ratio (KAN-166)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)",   between: [14950, 15099.99] }
+        - { col: "4Fast_R(mOhm)",    between: [5.51, 6.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "BDL"   # C2R4 low CC ratio (KAN-166)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)",   between: [14950, 15099.99] }
+        - { col: "4Fast_R(mOhm)",    between: [6.51, 7.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "CAL"   # C3R1 low CC ratio (KAN-166)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)",   between: [15100, 15249.99] }
+        - { col: "4Fast_R(mOhm)",    between: [0, 4.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "CBL"   # C3R2 low CC ratio (KAN-166)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)",   between: [15100, 15249.99] }
+        - { col: "4Fast_R(mOhm)",    between: [4.51, 5.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "CCL"   # C3R3 low CC ratio (KAN-166)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)",   between: [15100, 15249.99] }
+        - { col: "4Fast_R(mOhm)",    between: [5.51, 6.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "CDL"   # C3R4 low CC ratio (KAN-166)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)",   between: [15100, 15249.99] }
+        - { col: "4Fast_R(mOhm)",    between: [6.51, 7.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
     then:
       action: keep
 
