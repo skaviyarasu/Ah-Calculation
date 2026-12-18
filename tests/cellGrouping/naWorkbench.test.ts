@@ -164,8 +164,10 @@ describe('suggested rules', () => {
 
   it('suggests one step per new band, only for cells missing a single band', () => {
     expect(suggestions.map((s) => [s.name, s.fromStep, s.col, s.between, s.cells])).toEqual([
-      ['NEW-1', 'C2R2', '4Fast_R(mOhm)', [5.51, 6.5], [`${run.label}: 0-8-17`]],
-      ['NEW-2', 'C3R2', '4Fast_R(mOhm)', [7.51, 8.5], [`${run.label}: 0-8-21`]],
+      // codes follow the published scheme: the Fast_R character moves on by the bands added (KAN-164);
+      // 7.9 is three bands above R2 (R3 5.51 - 6.5, R4 6.51 - 7.5, R5 7.51 - 8.5)
+      ['C2R3', 'C2R2', '4Fast_R(mOhm)', [5.51, 6.5], [`${run.label}: 0-8-17`]],
+      ['C3R5', 'C3R2', '4Fast_R(mOhm)', [7.51, 8.5], [`${run.label}: 0-8-21`]],
     ]);
   });
 
@@ -173,11 +175,11 @@ describe('suggested rules', () => {
     const text = applySuggestions(RULES, suggestions.slice(0, 1), rules);
     expect(text.startsWith(RULES.slice(0, RULES.indexOf('  - name: "NA"')))).toBe(true);
     expect(text.endsWith(RULES.slice(RULES.indexOf('  - name: "NA"')))).toBe(true);
-    expect(text).toContain('  - name: "NEW-1"   # suggested from C2R2: 4Fast_R(mOhm) 5.51 - 6.5 (1 NA cell)');
+    expect(text).toContain('  - name: "C2R3"   # suggested from C2R2: 4Fast_R(mOhm) 5.51 - 6.5 (1 NA cell)');
     expect(text).toContain('      - { col: "4Fast_R(mOhm)", between: [5.51, 6.5] }');
     const parsed = parseRules(text);
     expect(parsed.errors).toEqual([]);
-    expect(parsed.rules!.steps.map((s) => s.name)).toEqual(['C2R1', 'C2R2', 'C3R1', 'C3R2', 'NEW-1', 'NA']);
+    expect(parsed.rules!.steps.map((s) => s.name)).toEqual(['C2R1', 'C2R2', 'C3R1', 'C3R2', 'C2R3', 'NA']);
   });
 });
 
@@ -189,19 +191,19 @@ describe('validation before publishing', () => {
     const v = validateProposal(proposal, [run], rules);
     expect(v.errors).toEqual([]);
     expect(v.cellsChecked).toBe(7);
-    expect(v.nowGrouped).toEqual([{ runLabel: run.label, cellId: '0-8-17', from: '', to: 'NEW-1' }]);
+    expect(v.nowGrouped).toEqual([{ runLabel: run.label, runId: run.runId, row: 3, cellId: '0-8-17', from: '', to: 'C2R3' }]);
     // 0-8-21 has complete data; 0-8-18 (missing steps) is listed apart as incomplete
     expect(v.stillUnassigned.map((c) => c.cellId)).toEqual(['0-8-21']);
     expect(v.incomplete.map((c) => c.cellId)).toEqual(['0-8-18']);
     expect(v.changed).toEqual([]);
-    expect(v.groupCounts).toEqual({ C3R2: 1, C3R1: 1, C2R1: 2, 'NEW-1': 1, NA: 2 });
+    expect(v.groupCounts).toEqual({ C3R2: 1, C3R1: 1, C2R1: 2, C2R3: 1, NA: 2 });
   });
 
   it('flags already graded cells that a change would move', () => {
     // widening R1 to 5.5 moves 0-8-1 (Fast_R 4.7) from C3R2 to C3R1
     const widened = RULES.split('{ col: "4Fast_R(mOhm)",    between: [0, 4.5] }').join('{ col: "4Fast_R(mOhm)",    between: [0, 5.5] }');
     const v = validateProposal(widened, [run], rules);
-    expect(v.changed).toEqual([{ runLabel: run.label, cellId: '0-8-1', from: 'C3R2', to: 'C3R1' }]);
+    expect(v.changed).toEqual([expect.objectContaining({ runLabel: run.label, cellId: '0-8-1', from: 'C3R2', to: 'C3R1' })]);
   });
 
   it('reports errors in the rules file and checks nothing else', () => {

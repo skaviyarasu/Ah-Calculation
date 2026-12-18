@@ -40,12 +40,14 @@ const SIZES = [
   { name: '1440x900', w: 1440, h: 900 },
 ];
 const SCREENS = [
-  'login', 'service-my-work', 'job-cards', 'job-card', 'job-card-field', 'job-card-picked-up', 'service-andon', 'service-priority', 'service-technician-day',
+  'login', 'na-cells', 'service-my-work', 'job-cards', 'job-card', 'job-card-field', 'job-card-picked-up', 'service-andon', 'service-priority', 'service-technician-day',
   'service-follow-ups', 'service-deviations', 'service-measures', 'service-problem-solving', 'service-setup',
   'service-skills', 'service-skills-cell', 'service-time', 'service-time-open', 'sales-price-calculator', 'sales-price-rates', 'sales-leads', 'sales-lead', 'sales-lead-admin', 'sales-price-lists', 'sales-price-lists-lead', 'sales-targets', 'sales-targets-admin', 'sales-plan', 'sales-plan-team', 'sales-plan-review', 'sales-today', 'sales-today-admin', 'sales-dashboard', 'sales-dashboard-admin',
 ];
 /** Tabs opened on the job card, by the start of their label. */
 const JOB_CARD_TABS = ['Details', 'Problems', 'Inspection', 'Quotation', 'Stages', 'Quality', 'Plan vs actual', 'Spares'];
+/** KAN-164: the NA page, measured after each step (buttons and tick boxes, by the start of their text). */
+const NA_STEPS = ['Load NA cells', '1. Suggest new groups', 'Add each ticked', '3. Check the new groups'];
 
 const onlyScreens = arg('screens')?.split(',');
 const onlySizes = arg('sizes')?.split(',');
@@ -176,15 +178,15 @@ let shotNo = 0;
 for (const screen of screens) {
   for (const size of sizes) {
     await open(screen, size);
-    const tabs = screen === 'job-card' ? JOB_CARD_TABS : screen.startsWith('job-card-') ? ['Details'] : [null];
+    const tabs = screen === 'job-card' ? JOB_CARD_TABS : screen === 'na-cells' ? [null, ...NA_STEPS] : screen.startsWith('job-card-') ? ['Details'] : [null];
     for (const tab of tabs) {
       if (tab) {
-        const found = await evaluate((label) => {
-          const b = [...document.querySelectorAll('main button')].find((x) => x.innerText.trim().startsWith(label));
+        const found = await evaluate((label, sel) => {
+          const b = [...document.querySelectorAll(sel)].find((x) => x.innerText.trim().startsWith(label));
           if (!b) return false;
           b.click();
           return true;
-        }, tab);
+        }, tab, screen === 'na-cells' ? 'main button, main label' : 'main button');
         if (!found) continue;
         await sleep(400);
       }

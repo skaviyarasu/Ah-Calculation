@@ -43,7 +43,14 @@ export {
   validateProposal,
   adjacentBand,
   conditionText,
+  codeScheme,
+  stepsOverlap,
+  suggestionsForEveryBand,
+  addOnlyProblems,
+  validationSheetCsv,
 } from './naWorkbench.ts';
 export type { DuplicateCell, RunReport, UnassignedCell, NearestGroup, ConditionCheck, Suggestion, ValidationReport, CellChange } from './naWorkbench.ts';
 export { compareRules, rerunUnassigned, reportGroupColumn, stepLines } from './rerun.ts';
 export type { RulesComparison, StepChange, RerunResult } from './rerun.ts';
+export { groupFilesForTry } from './tryFiles.ts';
+export type { TriedFiles } from './tryFiles.ts';

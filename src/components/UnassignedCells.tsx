@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import {
   actionableCells,
+  addOnlyProblems,
   applySuggestions,
+  groupFilesForTry,
   latestCellRows,
   ruleColumns,
   CHEMISTRIES,
@@ -10,12 +12,15 @@ import {
   readCsv,
   reportGroupColumn,
   suggestSteps,
+  suggestionsForEveryBand,
   unassignedCells,
   validateProposal,
+  validationSheetCsv,
 } from '../lib/cellGrouping/index.ts';
 import type { DuplicateCell, PublishedRules, RulesComparison, RunReport, Suggestion, UnassignedCell, ValidationReport } from '../lib/cellGrouping/index.ts';
 import type { GradingRun } from './GradingHistory';
 import iconChevronDown from '../assets/genie/icon-chevron-down.svg';
+import { ConfirmButton, KindNotice } from './vehicleService/ui';
 
 type PublishedMap = Record<string, PublishedRules | undefined>;
 
@@ -150,6 +155,110 @@ function RulesDiff({ comparison: c }: { comparison: RulesComparison }) {
   );
 }
 
+/** A rules file checked against every cell of the loaded runs, and against the add-only rule. */
+interface CheckResult {
+  text: string;
+  report: ValidationReport;
+  /** Why the file is not only new groups added to the published rules (KAN-164). */
+  problems: string[];
+  comparison: RulesComparison | null;
+}
+
+/** Only new groups, valid, every run groups, and no graded cell would change group. */
+const checkPassed = (c: CheckResult) => !c.report.errors.length && !c.report.runErrors.length && !c.report.changed.length && !c.problems.length;
+
+const dropZone =
+  'flex min-h-12 cursor-pointer flex-col items-center justify-center gap-1 rounded-genie-md border border-dashed border-genie-border-strong bg-genie-muted px-4 py-4 text-center text-sm leading-[1.4] text-genie-text-secondary transition-colors hover:border-genie-primary';
+
+function FilePicker({ label, accept, onFile, onFiles, multiple = false, disabled }: { label: React.ReactNode; accept: string; onFile?: (f: File) => void; onFiles?: (fs: File[]) => void; multiple?: boolean; disabled?: boolean }) {
+  return (
+    <label className={`${dropZone} ${disabled ? 'pointer-events-none opacity-40' : ''}`}>
+      {label}
+      <input
+        type="file"
+        accept={accept}
+        multiple={multiple}
+        disabled={disabled}
+        className="hidden"
+        onChange={(e) => {
+          const fs = Array.from(e.target.files ?? []);
+          if (fs.length && onFiles) onFiles(fs);
+          else if (fs[0] && onFile) onFile(fs[0]);
+          e.target.value = '';
+        }}
+      />
+    </label>
+  );
+}
+
+const stopBox = 'rounded-genie-md border border-[rgba(211,47,47,0.4)] bg-[#fdecec] px-4 py-3 text-sm text-genie-danger-fg';
+
+/** What a rules file does to the cells of the loaded runs, and whether it may go live. */
+function CheckReport({ result, title }: { result: CheckResult; title?: string }) {
+  const { report, problems, comparison } = result;
+  if (report.errors.length)
+    return (
+      <div className={stopBox}>
+        <p className="font-medium">{title ? `${title}: the` : 'The'} rules file has errors:</p>
+        <ul className="list-disc pl-5">
+          {report.errors.map((e) => (
+            <li key={e}>{e}</li>
+          ))}
+        </ul>
+      </div>
+    );
+  return (
+    <div className="flex flex-col gap-3">
+      {title && <p className="text-sm font-medium">{title}</p>}
+      <p className="text-sm">
+        Checked {report.cellsChecked} cell(s): <span className="text-genie-success-fg">{report.nowGrouped.length} NA cell(s) get a group</span>,{' '}
+        {report.stillUnassigned.length} with complete data stay NA
+        {report.incomplete.length > 0 && <span className="text-genie-text-secondary"> (+ {report.incomplete.length} incomplete, ignored)</span>},{' '}
+        <span className={report.changed.length ? 'font-medium text-genie-danger-fg' : ''}>{report.changed.length} already graded cell(s) would change group</span>.
+      </p>
+      <p className="text-xs text-genie-text-secondary">
+        Cells per group:{' '}
+        {Object.entries(report.groupCounts)
+          .map(([g, n]) => `${g} ${n}`)
+          .join(' · ')}
+      </p>
+      {(problems.length > 0 || report.changed.length > 0) && (
+        <div className={stopBox}>
+          <p className="font-medium">Cannot go live: only new groups may be added, and no graded cell may change group.</p>
+          <ul className="list-disc pl-5">
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+            {report.changed.length > 0 && <li>{report.changed.length} already graded cell(s) would change group (listed below).</li>}
+          </ul>
+        </div>
+      )}
+      {report.runErrors.length > 0 && (
+        <div className={stopBox}>
+          <p className="font-medium">These runs could not be grouped with these rules:</p>
+          <ul className="list-disc pl-5">
+            {report.runErrors.map((e) => (
+              <li key={e.runLabel}>
+                {e.runLabel}: {e.message}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {checkPassed(result) && (
+        <p className="text-sm text-genie-success-fg">Passed: only new groups are added, and no already graded cell changes group.</p>
+      )}
+      {comparison && <RulesDiff comparison={comparison} />}
+      {report.warnings.length > 0 && <p className="text-xs text-genie-warning-fg">Warnings: {report.warnings.join('; ')}</p>}
+      <div className="flex flex-wrap gap-4">
+        <ChangeList title="Would change group" tone="danger" items={report.changed} />
+        <ChangeList title="NA → grouped" tone="success" items={report.nowGrouped} />
+        <ChangeList title="Still NA (complete data)" tone="muted" items={report.stillUnassigned} />
+      </div>
+    </div>
+  );
+}
+
 export default function UnassignedCells({ listRuns, runFileText, loadRules, publishRules }: UnassignedCellsProps) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -167,9 +276,18 @@ export default function UnassignedCells({ listRuns, runFileText, loadRules, publ
   // workbench
   const [workChem, setWorkChem] = useState('');
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
-  const [proposal, setProposal] = useState('');
-  const [validation, setValidation] = useState<{ text: string; report: ValidationReport; comparison: RulesComparison | null } | null>(null);
+  /** Suggested new groups ticked to add. */
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  /** Add each ticked new range to every other band too. */
+  const [everyBand, setEveryBand] = useState(false);
+  /** Check of the ticked new groups (step 3). */
+  const [checked, setChecked] = useState<CheckResult | null>(null);
+  /** The validated rules file loaded back, and its check (step 5). */
+  const [uploaded, setUploaded] = useState<(CheckResult & { name: string }) | null>(null);
   const [publishing, setPublishing] = useState(false);
+  // try files without saving a run
+  const [tryChem, setTryChem] = useState('');
+  const [trying, setTrying] = useState(false);
 
   const field = 'genie-field';
 
@@ -200,8 +318,7 @@ export default function UnassignedCells({ listRuns, runFileText, loadRules, publ
     setLoading(true);
     setError('');
     setNotice('');
-    setValidation(null);
-    setSuggestions([]);
+    resetWork();
     setProgress('Loading runs…');
     try {
       const toExclusive = to ? new Date(new Date(to).getTime() + 86400000).toISOString().slice(0, 10) : undefined;
@@ -243,7 +360,6 @@ export default function UnassignedCells({ listRuns, runFileText, loadRules, publ
       setSkipped(failed);
       const first = loaded.find((r) => rules[r.chemistry]);
       setWorkChem((c) => (c && loaded.some((r) => r.chemistry === c) ? c : chemistry || first?.chemistry || ''));
-      setProposal('');
     } catch (e) {
       setError(`${(e as Error).message}. Grading history needs database/21_cell_grouping_runs.sql.`);
     } finally {
@@ -255,64 +371,145 @@ export default function UnassignedCells({ listRuns, runFileText, loadRules, publ
   const workRules = workChem ? rulesFor(workChem) : undefined;
   const workRuns = runs?.filter((r) => r.chemistry === workChem) ?? [];
   const workCells = cells.filter((c) => c.chemistry === workChem);
+  const workPublished = workChem ? published[workChem] : undefined;
+
+  /** Clears the add-new-groups work (chemistry or data changed). */
+  const resetWork = () => {
+    setSuggestions([]);
+    setSelected(new Set());
+    setEveryBand(false);
+    setChecked(null);
+    setUploaded(null);
+  };
 
   const suggest = () => {
-    const p = published[workChem];
-    if (!p || !workRules) return;
+    if (!workRules) return;
     const s = suggestSteps(workCells, workRules);
     setSuggestions(s);
-    setProposal(applySuggestions(p.yaml_text, s, workRules));
-    setValidation(null);
+    // ranges right next to the published ones are ticked; ranges further out (outliers) are not
+    setSelected(new Set(s.filter((x) => x.bandsAway === 1).map((x) => x.name)));
+    setEveryBand(false);
+    setChecked(null);
+    setUploaded(null);
     setError('');
   };
 
-  const startFromPublished = () => {
-    setSuggestions([]);
-    setProposal(published[workChem]?.yaml_text ?? '');
-    setValidation(null);
+  const copies = useMemo(
+    () => (everyBand && workRules ? suggestionsForEveryBand(suggestions.filter((s) => selected.has(s.name)), workRules) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [everyBand, suggestions, selected, workChem, published],
+  );
+  const chosen = [...suggestions.filter((s) => selected.has(s.name)), ...copies];
+  /** The published rules with the chosen new groups added before NA; existing groups as published. */
+  const proposal = workPublished && workRules && chosen.length ? applySuggestions(workPublished.yaml_text, chosen, workRules) : '';
+  /** Only the text that is added (the new groups), to show; the rest of the file is unchanged. */
+  const addedText = (() => {
+    const base = workPublished?.yaml_text ?? '';
+    if (!proposal || proposal.length <= base.length) return '';
+    let i = 0;
+    while (i < base.length && base[i] === proposal[i]) i++;
+    // the new groups start on a line of their own: back up to it (the NA line starts the same way)
+    i = base.lastIndexOf('\n', i - 1) + 1;
+    return proposal.slice(i, i + proposal.length - base.length);
+  })();
+
+  const toggle = (name: string) => {
+    setSelected((cur) => {
+      const next = new Set(cur);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+    setChecked(null);
   };
 
-  const validate = () => {
-    if (!workRules) return;
-    const next = parseRules(proposal).rules;
-    setValidation({ text: proposal, report: validateProposal(proposal, workRuns, workRules), comparison: next ? compareRules(workRules, next) : null });
+  const checkRules = (text: string): CheckResult | null => {
+    if (!workRules) return null;
+    const next = parseRules(text).rules;
+    return {
+      text,
+      report: validateProposal(text, workRuns, workRules),
+      problems: next ? addOnlyProblems(workRules, next) : [],
+      comparison: next ? compareRules(workRules, next) : null,
+    };
   };
 
-  const report = validation?.report;
-  const validated = validation !== null && validation.text === proposal;
-  const canPublish =
-    Boolean(publishRules) && validated && report !== undefined && !report.errors.length && !report.runErrors.length && proposal !== published[workChem]?.yaml_text;
+  const check = () => {
+    setChecked(checkRules(proposal));
+    setUploaded(null);
+  };
+
+  const checkedNow = checked !== null && checked.text === proposal ? checked : null;
+  const stem = proposalFileName(workPublished?.file_name, workChem);
+
+  const downloadSheet = (c: CheckResult) => {
+    const cols = workRules ? ruleColumns(workRules) : [];
+    downloadText('﻿' + validationSheetCsv(c.report, workRuns, cols), stem.replace(/\.yaml$/i, '-validation.csv'), 'text/csv;charset=utf-8');
+  };
+
+  /** Step 5: the validated file, loaded back, is checked again before it can go live. */
+  const onValidatedFile = async (file: File) => {
+    setError('');
+    try {
+      const text = await file.text();
+      const result = checkRules(text);
+      if (result) setUploaded({ ...result, name: file.name });
+    } catch (e) {
+      setError(`Could not read ${file.name}: ${(e as Error).message}`);
+    }
+  };
+
+  const canPublish = Boolean(publishRules) && uploaded !== null && checkPassed(uploaded) && uploaded.text !== workPublished?.yaml_text;
 
   const publish = async () => {
-    const p = published[workChem];
-    if (!publishRules || !p || !report) return;
-    const moved = report.changed.length;
-    const ok = window.confirm(
-      `Approve and publish these ${workChem} rules? They go live: every grading uses them from now on.\n\n` +
-        `${report.nowGrouped.length} NA cell(s) get a group, ${report.stillUnassigned.length} with complete data stay NA` +
-        (moved ? `, and ${moved} already graded cell(s) would change group if graded again.` : '.') +
-        `\n\nRuns with NA cells can then be rerun from Group cells; cells that already have a group keep it.`,
-    );
-    if (!ok) return;
+    if (!publishRules || !workPublished || !uploaded) return;
     setPublishing(true);
     setError('');
     try {
-      await publishRules(workChem, p.file_name, proposal);
+      await publishRules(workChem, workPublished.file_name, uploaded.text);
       const fresh = await loadRules();
       setPublished(fresh);
       setNotice(
-        `Published new ${workChem} rules: they are live. Runs with NA cells now appear under "Runs with NA cells to refresh" on Group cells, ` +
+        `Published new ${workChem} rules from ${uploaded.name}: they are live. Runs with NA cells now appear under "Runs with NA cells to refresh" on Group cells, ` +
           `for operators and admins, to rerun their NA cells. Cells that already have a group keep it.`,
       );
-      setValidation(null);
-      setSuggestions([]);
-      setProposal('');
+      resetWork();
     } catch (e) {
       setError(`Could not publish: ${(e as Error).message}`);
     } finally {
       setPublishing(false);
     }
   };
+
+  /** Try files: group raw files with the published rules on this page; nothing is saved. */
+  const tryFiles = async (files: File[]) => {
+    if (!tryChem) return;
+    setTrying(true);
+    setError('');
+    try {
+      const rules = Object.keys(published).length ? published : await loadRules();
+      setPublished(rules);
+      const p = rules[tryChem];
+      const parsed = p ? parseRules(p.yaml_text).rules : undefined;
+      if (!parsed) throw new Error(`No ${tryChem} rules are published.`);
+      const data = await Promise.all(files.map(async (f) => ({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) })));
+      const label = `Tried, not saved · ${files.length === 1 ? files[0].name : `${files.length} files`}`;
+      const { report: tried, notConverted } = groupFilesForTry(data, tryChem, parsed, label);
+      setRuns((cur) => [...(cur ?? []).filter((r) => r.runId !== tried.runId), tried]);
+      setRunsRead((n) => n + 1);
+      setWorkChem(tryChem);
+      resetWork();
+      setNotice(`${label}: ${tried.frame.length} cell(s) grouped with the published ${tryChem} rules${notConverted ? `, ${notConverted} not converted` : ''}. Nothing was saved.`);
+    } catch (e) {
+      setError(`Could not try the files: ${(e as Error).message}`);
+    } finally {
+      setTrying(false);
+    }
+  };
+
+  /** One navy button per screen: the next step's button. */
+  const stage = !runs ? 'load' : !suggestions.length ? 'suggest' : !checkedNow ? 'check' : uploaded && checkPassed(uploaded) ? 'publish' : 'validate';
+  const btn = (s: typeof stage) => (stage === s ? 'genie-btn-primary' : 'genie-btn-secondary');
 
   return (
     <div className="flex flex-col gap-6">
@@ -348,11 +545,45 @@ export default function UnassignedCells({ listRuns, runFileText, loadRules, publ
               <img src={iconChevronDown} alt="" width={16} height={16} className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2" />
             </span>
           </label>
-          <button type="button" onClick={load} disabled={loading} className="genie-btn-primary">
+          <button type="button" onClick={load} disabled={loading} className={btn('load')}>
             {loading ? 'Loading…' : runs ? 'Reload' : 'Load NA cells'}
           </button>
           {progress && <span className="text-sm text-genie-text-secondary">{progress}</span>}
         </div>
+        <details className="text-sm">
+          <summary className="flex min-h-12 cursor-pointer items-center font-medium">Or try files without saving a run</summary>
+          <div className="flex flex-col gap-3 pt-2">
+            <p className="text-xs leading-[1.4] text-genie-text-secondary">
+              A grading-machine export, or LFP per-cell reports, grouped here with the published rules like Cell grading does. Nothing is saved and no
+              run is recorded; the cells are added to the list below to work on.
+            </p>
+            <div className="flex flex-wrap items-end gap-4">
+              <label className="flex basis-48 flex-col gap-1">
+                <span className="genie-label">Chemistry</span>
+                <span className="relative block">
+                  <select value={tryChem} onChange={(e) => setTryChem(e.target.value)} className={`${field} appearance-none pr-10`}>
+                    <option value="">Choose…</option>
+                    {CHEMISTRIES.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                  <img src={iconChevronDown} alt="" width={16} height={16} className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2" />
+                </span>
+              </label>
+              <div className="min-w-[260px] flex-1">
+                <FilePicker
+                  label={trying ? 'Grouping…' : tryChem ? 'Choose the files (.xlsx, .xls, .csv)' : 'Choose a chemistry first'}
+                  accept=".xlsx,.xls,.csv"
+                  multiple
+                  disabled={!tryChem || trying}
+                  onFiles={tryFiles}
+                />
+              </div>
+            </div>
+          </div>
+        </details>
         {runs && (
           <div className="flex flex-wrap gap-4">
             <Kpi label="Runs read" value={runsRead} caption={skipped.length ? `${skipped.length} report(s) could not be read` : ''} />
@@ -482,7 +713,15 @@ export default function UnassignedCells({ listRuns, runFileText, loadRules, publ
 
       {runs && (
         <section className="genie-card">
-          <h3 className="genie-card-title">Improve the grouping rules</h3>
+          <div className="flex flex-wrap items-center gap-3">
+            <h3 className="genie-card-title">Add new groups for the NA cells</h3>
+            <span className="genie-pill border-genie-info-border bg-genie-info-bg text-genie-info-fg">Existing groups stay as published</span>
+          </div>
+          <p className="text-xs leading-[1.4] text-genie-text-secondary">
+            Only new groups are added, just before NA. The ranges of the existing groups are never changed here, so no cell that is already graded
+            changes group. Steps: suggest, tick the new groups, check, download the rules and the validation sheet, check them, then load the validated
+            file to publish it.
+          </p>
           <div className="flex flex-wrap items-end gap-4">
             <label className="flex basis-48 flex-col gap-1">
               <span className="genie-label">Chemistry</span>
@@ -491,9 +730,7 @@ export default function UnassignedCells({ listRuns, runFileText, loadRules, publ
                   value={workChem}
                   onChange={(e) => {
                     setWorkChem(e.target.value);
-                    setProposal('');
-                    setSuggestions([]);
-                    setValidation(null);
+                    resetWork();
                   }}
                   className={`${field} appearance-none pr-10`}
                 >
@@ -507,127 +744,118 @@ export default function UnassignedCells({ listRuns, runFileText, loadRules, publ
                 <img src={iconChevronDown} alt="" width={16} height={16} className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2" />
               </span>
             </label>
-            <button type="button" onClick={suggest} disabled={!workRules || !workCells.length} className="genie-btn-primary">
-              Generate rules for the NA cells
-            </button>
-            <button type="button" onClick={startFromPublished} disabled={!workRules} className="genie-btn-secondary">
-              Edit the published rules
+            <button type="button" onClick={suggest} disabled={!workRules || !workCells.length} className={btn('suggest')}>
+              1. Suggest new groups
             </button>
           </div>
-          {workChem && !published[workChem] && <p className="text-sm text-genie-danger-fg">No {workChem} rules are published.</p>}
-          {workChem && published[workChem] && (
+          {workChem && !workPublished && <p className="text-sm text-genie-danger-fg">No {workChem} rules are published.</p>}
+          {workPublished && (
             <p className="text-xs text-genie-text-secondary">
-              Published: {published[workChem]!.file_name}, {formatDate(published[workChem]!.uploaded_at)}. {workCells.length} NA cell(s) and{' '}
-              {workRuns.reduce((n, r) => n + r.frame.length, 0)} cell(s) in {workRuns.length} run(s) are used to validate.
+              Published: {workPublished.file_name}, {formatDate(workPublished.uploaded_at)}. {workCells.length} NA cell(s) and{' '}
+              {workRuns.reduce((n, r) => n + r.frame.length, 0)} cell(s) in {workRuns.length} run(s) are used to check.
             </p>
           )}
+          {workRules && !suggestions.length && workCells.length > 0 && (
+            <p className="text-sm text-genie-text-secondary">
+              Suggestions are made for NA cells that miss their nearest group by one range. Cells that miss by more than one range get none.
+            </p>
+          )}
+
           {suggestions.length > 0 && (
-            <div className="rounded-genie-md bg-genie-muted p-4 text-sm leading-[1.4]">
-              <p className="mb-2 font-medium">Suggested new groups (rename NEW-… to your group codes before publishing):</p>
-              <ul className="list-disc pl-5">
+            <div className="flex flex-col gap-1 rounded-genie-md bg-genie-muted p-4 text-sm leading-[1.4]">
+              <p className="font-medium">2. Tick the new groups to add</p>
+              <ul className="flex flex-col">
                 {suggestions.map((s) => (
                   <li key={s.name}>
-                    <span className="font-medium">{s.name}</span>: like {s.fromStep}, with {s.col} {s.between[0]} – {s.between[1]}. Groups {s.cells.length} NA
-                    cell(s): {s.cells.map((c) => c.split(': ').pop()).join(', ')}
+                    <label className="flex min-h-12 cursor-pointer items-start gap-3 py-1">
+                      <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-genie-primary" checked={selected.has(s.name)} onChange={() => toggle(s.name)} />
+                      <span>
+                        <span className="font-medium">{s.name}</span>: like {s.fromStep}, with {s.col} {s.between[0]} – {s.between[1]}. Groups {s.cells.length} NA
+                        cell(s): {s.cells.map((c) => c.split(': ').pop()).join(', ')}
+                        {s.bandsAway > 1 && (
+                          <span className="block text-xs text-genie-warning-fg">
+                            {s.bandsAway} ranges away from {s.fromStep}, not next to it: probably outliers to retest.
+                          </span>
+                        )}
+                      </span>
+                    </label>
                   </li>
                 ))}
               </ul>
+              <label className="flex min-h-12 cursor-pointer items-center gap-3 border-t border-genie-border pt-1">
+                <input
+                  type="checkbox"
+                  className="h-5 w-5 shrink-0 accent-genie-primary"
+                  checked={everyBand}
+                  onChange={() => {
+                    setEveryBand((v) => !v);
+                    setChecked(null);
+                  }}
+                />
+                <span>Add each ticked new range to every other band too (groups that differ only in another range)</span>
+              </label>
+              {everyBand && (
+                <p className="text-xs text-genie-text-secondary">
+                  {copies.length
+                    ? `Also added: ${copies.map((c) => `${c.name} (like ${c.fromStep})`).join(', ')}. They have no NA cells yet.`
+                    : 'No other band has the same range to add to.'}
+                </p>
+              )}
             </div>
           )}
-          {workRules && proposal === '' && suggestions.length === 0 && workCells.length > 0 && (
-            <p className="text-sm text-genie-text-secondary">
-              Generate rules to get suggestions for NA cells that miss their nearest group by one range; cells that miss by more
-              need a rule written by hand (Edit the published rules).
-            </p>
-          )}
+
           {proposal !== '' && (
-            <>
-              <label className="flex flex-col gap-1">
-                <span className="genie-label">Proposed rules (YAML)</span>
-                <textarea
-                  value={proposal}
-                  onChange={(e) => setProposal(e.target.value)}
-                  spellCheck={false}
-                  rows={20}
-                  className={`${field} h-auto font-mono text-xs leading-[1.5]`}
-                />
-              </label>
+            <div className="flex flex-col gap-2">
+              <p className="genie-label">
+                New groups added before NA ({chosen.length}); the {workRules ? workRules.steps.length : 0} published steps stay as they are
+              </p>
+              <pre className="max-h-80 overflow-auto rounded-genie-md border border-genie-border bg-genie-surface p-3 font-mono text-xs leading-[1.5]">{addedText}</pre>
               <div className="flex flex-wrap items-center gap-4">
-                <button type="button" onClick={validate} className="genie-btn-primary">
-                  Validate
+                <button type="button" onClick={check} className={btn('check')}>
+                  3. Check the new groups
                 </button>
-                <button type="button" onClick={publish} disabled={!canPublish || publishing} className="genie-btn-secondary">
-                  {publishing ? 'Publishing…' : 'Approve and publish (go live)'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => downloadText(proposal, proposalFileName(published[workChem]?.file_name, workChem), 'application/x-yaml;charset=utf-8')}
-                  title="Saves the rules exactly as shown, e.g. to keep them in the Cell Grouping rules folder"
-                  className="genie-btn-secondary"
-                >
+                {checked && !checkedNow && <span className="text-xs text-genie-warning-fg">The ticked groups changed since the last check: check again.</span>}
+              </div>
+            </div>
+          )}
+
+          {checkedNow && <CheckReport result={checkedNow} />}
+
+          {checkedNow && checkPassed(checkedNow) && (
+            <div className="flex flex-col gap-2">
+              <p className="text-sm font-medium">4. Download for validation</p>
+              <div className="flex flex-wrap items-center gap-4">
+                <button type="button" onClick={() => downloadText(checkedNow.text, stem, 'application/x-yaml;charset=utf-8')} className="genie-btn-secondary">
                   Download rules (.yaml)
                 </button>
-                {validated && report && !report.errors.length && !report.runErrors.length ? (
-                  <span className="text-xs text-genie-success-fg">Validated: the download is the checked version.</span>
-                ) : (
-                  <span className="text-xs text-genie-text-secondary">Not validated yet: validate before keeping or publishing.</span>
-                )}
-                {!publishRules && <span className="text-xs text-genie-text-secondary">Publishing needs the manage grouping rules permission.</span>}
-                {validation && !validated && <span className="text-xs text-genie-warning-fg">The rules changed since the last validation: validate again.</span>}
+                <button type="button" onClick={() => downloadSheet(checkedNow)} className="genie-btn-secondary">
+                  Download validation sheet (.csv)
+                </button>
               </div>
-            </>
-          )}
-          {report && validated && (
-            <div className="flex flex-col gap-3">
-              {report.errors.length > 0 ? (
-                <div className="rounded-genie-md border border-[rgba(211,47,47,0.4)] bg-[#fdecec] px-4 py-3 text-sm text-genie-danger-fg">
-                  <p className="font-medium">The rules file has errors:</p>
-                  <ul className="list-disc pl-5">
-                    {report.errors.map((e) => (
-                      <li key={e}>{e}</li>
-                    ))}
-                  </ul>
+              <p className="text-xs text-genie-text-secondary">
+                The rules file is the published file with only the new groups added. The sheet lists each cell with the values the rules check, its group
+                now and its new group.
+              </p>
+
+              <p className="mt-2 text-sm font-medium">5. Load the validated rules and publish</p>
+              <FilePicker label={uploaded ? `Validated file: ${uploaded.name} (choose another)` : 'Choose the validated rules file (.yaml)'} accept=".yaml,.yml" onFile={onValidatedFile} />
+              {uploaded && <CheckReport result={uploaded} title={`Check of ${uploaded.name}`} />}
+              {uploaded && checkPassed(uploaded) && uploaded.text === workPublished?.yaml_text && (
+                <KindNotice title="This file is the published rules">It has no new groups, so there is nothing to publish.</KindNotice>
+              )}
+              {uploaded && (
+                <div className="flex flex-wrap items-center gap-4">
+                  <ConfirmButton
+                    className={btn('publish')}
+                    disabled={!canPublish || publishing}
+                    question={`Publish ${uploaded.name} as the ${workChem} rules? Every grading uses them from now on.`}
+                    confirmLabel="Publish"
+                    onConfirm={publish}
+                  >
+                    {publishing ? 'Publishing…' : 'Publish (go live)'}
+                  </ConfirmButton>
+                  {!publishRules && <span className="text-xs text-genie-text-secondary">Publishing needs the manage grouping rules permission.</span>}
                 </div>
-              ) : (
-                <>
-                  <p className="text-sm">
-                    Checked {report.cellsChecked} cell(s):{' '}
-                    <span className="text-genie-success-fg">{report.nowGrouped.length} NA cell(s) get a group</span>,{' '}
-                    {report.stillUnassigned.length} with complete data stay NA
-                    {report.incomplete.length > 0 && <span className="text-genie-text-secondary"> (+ {report.incomplete.length} incomplete, ignored)</span>},{' '}
-                    <span className={report.changed.length ? 'font-medium text-genie-danger-fg' : ''}>
-                      {report.changed.length} already graded cell(s) would change group
-                    </span>
-                    .
-                  </p>
-                  <p className="text-xs text-genie-text-secondary">
-                    Cells per group:{' '}
-                    {Object.entries(report.groupCounts)
-                      .map(([g, n]) => `${g} ${n}`)
-                      .join(' · ')}
-                  </p>
-                  {report.runErrors.length > 0 && (
-                    <div className="rounded-genie-md border border-[rgba(211,47,47,0.4)] bg-[#fdecec] px-4 py-3 text-sm text-genie-danger-fg">
-                      <p className="font-medium">These runs could not be grouped with the proposed rules:</p>
-                      <ul className="list-disc pl-5">
-                        {report.runErrors.map((e) => (
-                          <li key={e.runLabel}>
-                            {e.runLabel}: {e.message}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                  {validation.comparison && <RulesDiff comparison={validation.comparison} />}
-                  {report.warnings.length > 0 && (
-                    <p className="text-xs text-genie-warning-fg">Warnings: {report.warnings.join('; ')}</p>
-                  )}
-                  <div className="flex flex-wrap gap-4">
-                    <ChangeList title="Would change group" tone="danger" items={report.changed} />
-                    <ChangeList title="NA → grouped" tone="success" items={report.nowGrouped} />
-                    <ChangeList title="Still NA (complete data)" tone="muted" items={report.stillUnassigned} />
-                  </div>
-                </>
               )}
             </div>
           )}
