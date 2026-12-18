@@ -123,6 +123,25 @@ describe('only new groups: existing groups never change', () => {
     expect(v.stillUnassigned.map((c) => c.cellId)).toEqual(['0-5-19', '0-5-21', '0-5-23', '0-5-25']);
   });
 
+  it('cells saved under older group names do not block: only a move caused by the new groups does (KAN-165)', () => {
+    // A run graded with older rules: the cells now in BA were saved as C2R1, BB as C2R2.
+    const old = BATCH.replace(/,BA\r?$/gm, ',C2R1').replace(/,BB\r?$/gm, ',C2R2');
+    const oldRun: RunReport = { ...run, runId: 'old', label: '10 Dec 0-5', frame: frameFromCsvText(old) };
+    const v = validateProposal(proposal, [oldRun], before);
+    expect(v.changed).toEqual([]);
+    expect(v.gradedEarlier.length).toBeGreaterThan(0);
+    expect(new Set(v.gradedEarlier.map((c) => `${c.from}→${c.to}`))).toEqual(new Set(['C2R1→BA', 'C2R2→BB']));
+    expect(v.nowGrouped.map((c) => c.cellId)).toEqual(R4_CELLS);
+    const sheet = validationSheetCsv(v, [oldRun], ['4Fast_R(mOhm)']);
+    expect(sheet).toContain('C2R1,BA,Graded with older rules (not changed by the new groups)');
+    // A proposal that really moves a graded cell still blocks, whatever name it was saved under.
+    const narrowed = proposal.replace(/("BA".*?4Fast_R\(mOhm\)",\s*between: \[)0, 4\.5\]/s, '$10, 2.5]');
+    expect(narrowed).not.toBe(proposal);
+    const moved = validateProposal(narrowed, [oldRun], before).changed;
+    expect(moved.length).toBeGreaterThan(0);
+    expect(moved.every((c) => c.from === 'C2R1' && c.to !== 'BA')).toBe(true);
+  });
+
   it('refuses a file that changes, removes or moves an existing group', () => {
     const widened = parseRules(proposal.replace(/("BC".*?between: \[)5\.51, 6\.5\]/s, '$15.51, 7.5]')).rules!;
     expect(addOnlyProblems(before, widened)).toEqual([expect.stringContaining('Group BC was changed')]);
