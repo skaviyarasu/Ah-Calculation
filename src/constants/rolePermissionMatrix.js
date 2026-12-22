@@ -153,7 +153,7 @@ export const PERMISSION_MATRIX = [
         label: 'Cell grading admin',
         actions: {
           others: [
-            makeEntry('admin_cell_grading', 'cell_grouping', 'Cell grading admin', 'Grading history, Unassigned cells (NA), approve devices and set the office network. Not users or roles (KAN-167).')
+            makeEntry('admin_cell_grading', 'cell_grouping', 'Cell grading admin', 'Grading history, Unassigned cells (NA), approve devices and set the office network. Also opens Group cells (KAN-217). Not users or roles (KAN-167).')
           ]
         }
       }
@@ -189,7 +189,7 @@ export const PERMISSION_MATRIX = [
         key: 'vehicle_service_admin',
         label: 'Service admin',
         actions: {
-          others: [makeEntry('admin_service', 'vehicle_service', 'Service admin', 'Reopen a job card, move it back a phase, close it without a delivery (with a reason). Not users or roles (KAN-167).')]
+          others: [makeEntry('admin_service', 'vehicle_service', 'Service admin', 'Reopen a job card, move it back a phase, close it without a delivery (with a reason). Also opens the job cards (KAN-217). Not users or roles (KAN-167).')]
         }
       }
     ]
@@ -210,7 +210,7 @@ export const PERMISSION_MATRIX = [
         key: 'sales_admin',
         label: 'Sales admin',
         actions: {
-          others: [makeEntry('admin_sales', 'sales', 'Sales admin', 'All leads and assigning them, team views, targets, approving plans, replying to challenges, validating orders. Not prices, users or roles (KAN-167).')]
+          others: [makeEntry('admin_sales', 'sales', 'Sales admin', 'All leads and assigning them, team views, targets, approving plans, replying to challenges, validating orders. Also opens the sales screens (KAN-217). Not prices, users or roles (KAN-167).')]
         }
       }
     ]

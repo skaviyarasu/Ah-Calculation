@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { priceCalculator } from '../lib/supabase';
+import { withSalesAdmin } from '../lib/moduleAccess.ts';
 
 /**
  * KAN-139: sales price calculator access for the signed-in user (migration 20261215090000_price_calculator):
@@ -17,7 +18,7 @@ export function useSalesAccess(isAdmin, roleLoading) {
     (async () => {
       try {
         const fromDb = await priceCalculator.getAccess();
-        if (!cancelled) setAccess(isAdmin ? { canUse: true, canManage: true, canAdmin: true } : { ...fromDb, canAdmin: Boolean(fromDb.canAdmin) });
+        if (!cancelled) setAccess(isAdmin ? { canUse: true, canManage: true, canAdmin: true } : withSalesAdmin({ ...fromDb, canAdmin: Boolean(fromDb.canAdmin) }) /* KAN-217 */);
       } catch (error) {
         console.error('Error checking price calculator access:', error);
         if (!cancelled) setAccess({ canUse: isAdmin, canManage: isAdmin, canAdmin: isAdmin });

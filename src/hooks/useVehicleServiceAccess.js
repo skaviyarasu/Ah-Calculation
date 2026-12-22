@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { vehicleService } from '../lib/supabase';
+import { withServiceAdmin } from '../lib/moduleAccess.ts';
 
 const NONE = { canView: false, canManageJobCards: false, canRecordCharges: false, canManageSetup: false, canRecordOwnWork: false, canSeeCost: false, isServiceAdmin: false };
 
@@ -26,7 +27,8 @@ export function useVehicleServiceAccess(isAdmin, roleLoading) {
       try {
         const fromDb = await vehicleService.getAccess();
         if (!cancelled) {
-          setAccess(isAdmin ? all(true) : fromDb);
+          // KAN-217: Service admin also opens the module (view job cards).
+          setAccess(isAdmin ? all(true) : withServiceAdmin(fromDb));
         }
       } catch (error) {
         console.error('Error checking vehicle service access:', error);

@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion';
 import { rbac, auth, organization } from '../lib/supabase';
 import UserRegistration from './UserRegistration';
+import { KindNotice } from './vehicleService/ui.tsx';
+import { roleAccessWarnings } from '../lib/moduleAccess.ts';
 import {
   PERMISSION_MATRIX,
   PERMISSION_COLUMNS,
@@ -283,6 +285,13 @@ export default function AdminPanel() {
   };
 
   const activeCountForEntries = (entries = []) => entries.filter((entry) => hasEntry(entry)).length;
+
+  // KAN-217: warn when a role held by users has no rights, or a module admin right has no view right.
+  const roleWarnings = useMemo(() => {
+    const granted = Object.values(selectedRolePermissions || {}).map((e) => ({ permission: e.permission, resource: e.resource ?? null }));
+    const holders = users.filter((u) => (u.roles || []).includes(selectedRoleKey)).length;
+    return roleAccessWarnings(granted, holders);
+  }, [selectedRolePermissions, users, selectedRoleKey]);
 
   const unmappedPermissions = useMemo(() => {
     const entries = Object.values(selectedRolePermissions || {});
@@ -1328,6 +1337,15 @@ export default function AdminPanel() {
                   <div className="py-12 text-center text-sm text-gray-500">Loading permissions…</div>
                 ) : (
                   <div className="space-y-6">
+                    {roleWarnings.length > 0 && (
+                      <KindNotice title="Check this role">
+                        <ul className="list-disc pl-5">
+                          {roleWarnings.map((w) => (
+                            <li key={w}>{w}</li>
+                          ))}
+                        </ul>
+                      </KindNotice>
+                    )}
                     {PERMISSION_MATRIX.map((module) => (
                       <div key={module.module} className="border border-gray-200 rounded-lg overflow-hidden">
                         <div className="bg-gray-100 px-4 py-3 flex items-start justify-between gap-3">
