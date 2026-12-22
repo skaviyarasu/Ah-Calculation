@@ -3,6 +3,7 @@
  * Mirrors vs_job_cards (site_address, picked_up_at), vs_job_card_carry_items and vs_pick_up_vehicle.
  */
 import type { CarryItem, JobCard, ServiceType, SignatureInput, VisitKind } from './types.ts';
+import { englishProblem } from '../speech/script.ts';
 
 /** A field service card (null kind = not a field visit). */
 export const isFieldVisit = (card: Pick<JobCard, 'visit_kind'>): boolean => card.visit_kind === 'field';
@@ -29,6 +30,9 @@ export const pickUpError = (reason: string, signerName: string, image: string | 
   if (!reason.trim()) return 'Say why the vehicle is picked up (what could not be done on site).';
   if (image && !signerName.trim()) return 'Enter the name of the person who signed.';
   if (!image && signerName.trim()) return 'Ask the customer to sign, or clear the name.';
+  // KAN-218: names in English letters (same rule as sales, KAN-153).
+  const script = englishProblem(signerName, "the customer's name");
+  if (script) return script;
   return null;
 };
 

@@ -28,6 +28,8 @@ describe('field visits (KAN-127)', () => {
     expect(pickUpError('Motor', 'Ravi', null)).toMatch(/sign/);
     expect(pickUpError('Motor', '', null)).toBeNull();
     expect(pickUpError('Motor', 'Ravi', 'data:image/png;base64,x')).toBeNull();
+    // KAN-218: the signer's name in English letters
+    expect(pickUpError('Motor', 'ரவி', 'data:image/png;base64,x')).toMatch(/English letters/);
     expect(pickUpSignature(' Ravi ', 'data:image/png;base64,x')).toEqual({ name: 'Ravi', image: 'data:image/png;base64,x' });
     expect(pickUpSignature('', null)).toBeNull();
   });

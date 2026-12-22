@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import type { CheckResult, JobCardCheck, MyInspection, MyPendingAction, ServiceStage, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
 import { VISIT_KIND_LABEL, formatMinutes, hasAction, notePrompt, resultLabel, resultsFor, unitLabel } from '../../lib/vehicleService/index.ts';
 import { ErrorBox, KindNotice, errorText, field } from './ui.tsx';
+import VoiceInput from '../VoiceInput.tsx';
 
 const time = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
 
@@ -166,7 +167,7 @@ function CheckRow({ check, disabled, onAnswer }: { check: JobCardCheck; disabled
       {showNote && (
         <label className="flex flex-col gap-1">
           <span className="text-sm text-genie-text-secondary">{notePrompt(check, 'not_ok')}</span>
-          <input className={field} value={note} maxLength={500} disabled={disabled} onChange={(e) => setNote(e.target.value)} />
+          <VoiceInput className={field} voiceLabel="Note" autoComplete="off" value={note} maxLength={500} disabled={disabled} onValueChange={setNote} />
         </label>
       )}
       {showNote && (note.trim() !== (check.notes ?? '') || pendingNotOk) && (
@@ -239,7 +240,7 @@ function PendingActionRow({ action, busy, act, api }: { action: MyPendingAction;
         <>
           <label className="flex flex-col gap-1">
             <span className="text-sm text-genie-text-secondary">Type why it could not be done</span>
-            <input className={field} value={note} maxLength={500} disabled={busy} onChange={(e) => setNote(e.target.value)} />
+            <VoiceInput className={field} voiceLabel="Why it could not be done" autoComplete="off" value={note} maxLength={500} disabled={busy} onValueChange={setNote} />
           </label>
           <div className="grid grid-cols-2 gap-2">
             <button

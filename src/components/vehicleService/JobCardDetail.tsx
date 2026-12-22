@@ -98,6 +98,7 @@ import { SparesLimit } from './SparesLimit.tsx';
 import { DeliveryBadge, JobCardForm, jobCardInputError } from './JobCards.tsx';
 import { FieldVisitPanel } from './FieldVisit.tsx';
 import { ErrorBox, Field, KindNotice, ConfirmButton, KindNoticeButton, LinkButton, StatusPill, errorText, field, formatDateTime, fromLocalInput, toLocalInput } from './ui.tsx';
+import VoiceInput from '../VoiceInput.tsx';
 
 export interface JobCardDetailProps {
   api: VehicleServiceApi;
@@ -965,7 +966,7 @@ function ProblemsTab({ bundle, editable, busy, run, api, technicians, problemTyp
       {editable && (
         <div className="flex flex-wrap items-end gap-4 border-t border-genie-border pt-4">
           <Field label="New problem (customer complaint)" className="min-w-[280px] flex-1">
-            <input className={field} value={description} onChange={(e) => setDescription(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="e.g. Battery drains overnight" />
+            <VoiceInput className={field} voiceLabel="New problem" autoComplete="off" value={description} onValueChange={setDescription} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="e.g. Battery drains overnight" />
           </Field>
           <Field label="Problem type">
             <ProblemTypeSelect types={problemTypes} value={typeId} onChange={setTypeId} />
@@ -1044,10 +1045,10 @@ function ProblemRow({
           )}
         </span>
         <Field label="Problem" className="min-w-[240px] flex-1">
-          <input className={field} value={description} disabled={!editable} onChange={(e) => setDescription(e.target.value)} />
+          <VoiceInput className={field} voiceLabel="Problem" autoComplete="off" value={description} disabled={!editable} onValueChange={setDescription} />
         </Field>
         <Field label="Diagnosis / work done" className="min-w-[240px] flex-1">
-          <input className={field} value={diagnosis} disabled={!editable} onChange={(e) => setDiagnosis(e.target.value)} />
+          <VoiceInput className={field} voiceLabel="Diagnosis / work done" autoComplete="off" value={diagnosis} disabled={!editable} onValueChange={setDiagnosis} />
         </Field>
         <Field label="Problem type" className="basis-52">
           <ProblemTypeSelect

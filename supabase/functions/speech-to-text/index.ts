@@ -61,7 +61,7 @@ Deno.serve(async (req) => {
   const apiKey = Deno.env.get('SARVAM_API_KEY');
   if (!apiKey) return fail(503, 'not_set_up', 'SARVAM_API_KEY is not set for this function.');
 
-  // 1. Who is calling? Signed in, with the sales permission.
+  // 1. Who is calling? Signed in, with a sales or service permission.
   const authHeader = req.headers.get('Authorization') ?? '';
   if (!authHeader.startsWith('Bearer ')) return fail(401, 'not_signed_in', 'Sign in first.');
   const asCaller = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
@@ -70,9 +70,17 @@ Deno.serve(async (req) => {
   });
   const { data: userData, error: userError } = await asCaller.auth.getUser();
   if (userError || !userData.user) return fail(401, 'not_signed_in', 'Your session has expired. Sign in again.');
-  const { data: allowed, error: permError } = await asCaller.rpc('sp_can', { p_permission: 'use_price_calculator' });
-  if (permError) return fail(500, 'failed', `Could not check your permission: ${permError.message}`);
-  if (allowed !== true) return fail(403, 'not_allowed', 'Voice typing is for the sales team.');
+  // KAN-218: sales (use_price_calculator) or service (view_job_cards, or record_own_work for technicians).
+  const checks = await Promise.all([
+    asCaller.rpc('sp_can', { p_permission: 'use_price_calculator' }),
+    asCaller.rpc('vehicle_service_can', { p_permission: 'view_job_cards' }),
+    asCaller.rpc('vehicle_service_can', { p_permission: 'record_own_work' }),
+  ]);
+  if (!checks.some((c) => c.data === true)) {
+    const permError = checks.find((c) => c.error)?.error;
+    if (permError) return fail(500, 'failed', `Could not check your permission: ${permError.message}`);
+    return fail(403, 'not_allowed', 'Voice typing is for the sales and service teams.');
+  }
 
   // 2. The recording.
   let form: FormData;

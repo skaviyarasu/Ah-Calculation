@@ -5,7 +5,7 @@
 //
 // - Deploy with Verify JWT OFF (--no-verify-jwt): a browser WebSocket cannot send the
 //   Authorization header. The phone sends its session token as the first message instead, and
-//   this function checks it (signed in + sp_can('use_price_calculator')) before opening Sarvam.
+//   this function checks it (signed in + sales or service permission, KAN-218) before opening Sarvam.
 // - The Sarvam key stays on the server: secret SARVAM_API_KEY (same as speech-to-text).
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { createRelay, sarvamUrl, type Sock } from './relay.ts';
@@ -21,9 +21,14 @@ async function auth(token: string) {
   });
   const { data, error } = await asCaller.auth.getUser(token);
   if (error || !data.user) return 'not_signed_in' as const;
-  const { data: allowed, error: permError } = await asCaller.rpc('sp_can', { p_permission: 'use_price_calculator' });
-  if (permError) return 'failed' as const;
-  return allowed === true ? ('ok' as const) : ('not_allowed' as const);
+  // KAN-218: sales (use_price_calculator) or service (view_job_cards, or record_own_work for technicians).
+  const checks = await Promise.all([
+    asCaller.rpc('sp_can', { p_permission: 'use_price_calculator' }),
+    asCaller.rpc('vehicle_service_can', { p_permission: 'view_job_cards' }),
+    asCaller.rpc('vehicle_service_can', { p_permission: 'record_own_work' }),
+  ]);
+  if (checks.some((c) => c.data === true)) return 'ok' as const;
+  return checks.some((c) => c.error) ? ('failed' as const) : ('not_allowed' as const);
 }
 
 Deno.serve((req) => {
