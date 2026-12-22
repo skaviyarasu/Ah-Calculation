@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { cellGrouping } from '../lib/supabase';
+import { withGradingAdmin } from '../lib/moduleAccess.ts';
 
 /**
  * Cell grouping access for the signed-in user:
@@ -19,11 +20,12 @@ export function useCellGroupingAccess(isAdmin, roleLoading) {
       try {
         const fromDb = await cellGrouping.getAccess();
         if (!cancelled) {
-          setAccess({
+          // KAN-217: Cell grading admin can also group cells.
+          setAccess(withGradingAdmin({
             canManageRules: isAdmin || fromDb.canManageRules,
             canProcessReports: isAdmin || fromDb.canProcessReports,
             canAdmin: isAdmin || Boolean(fromDb.canAdmin)
-          });
+          }));
         }
       } catch (error) {
         console.error('Error checking cell grouping access:', error);
