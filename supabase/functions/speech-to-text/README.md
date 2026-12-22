@@ -2,7 +2,7 @@
 
 Voice typing on the sales screens. The phone records up to 30 seconds of audio, this function sends it to **Sarvam AI** speech to text and returns the text.
 
-- Only signed-in users with the sales permission (`sp_can('use_price_calculator')`, admins included) can call it.
+- Only signed-in users with a sales or service permission (`sp_can('use_price_calculator')`, or `vehicle_service_can` view_job_cards / record_own_work; admins included; KAN-218) can call it.
 - The Sarvam key stays on the server as the secret `SARVAM_API_KEY`. It is never in the app.
 - The app sends `lang=auto` (KAN-151): Sarvam detects Tamil or English (`language_code=unknown`) and writes in mode `codemix`: Tamil words in Tamil script, English words in English. `en-IN` / `ta-IN` are still accepted. Model `saaras:v4`.
 - Deploy this function before an app version that sends `auto` goes live.

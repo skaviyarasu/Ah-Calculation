@@ -6,6 +6,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { CarryItem, JobCard, Signature, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
 import { carryProgress, fieldVisitOpen, mapsLink, pickUpError, pickUpSignature, sitePhone } from '../../lib/vehicleService/index.ts';
 import { ConfirmButton, ErrorBox, KindNotice, field, formatDateTime } from './ui.tsx';
+import VoiceInput from '../VoiceInput.tsx';
 
 type Act = (action: () => Promise<unknown>, done?: string) => Promise<boolean>;
 
@@ -199,11 +200,11 @@ export function PickUpForm({ card, busy, act, api, onCancel }: { card: Pick<JobC
       <p className="text-sm text-genie-text-secondary">The vehicle goes to the shop on this same job card; the work continues there.</p>
       <label className="flex flex-col gap-1">
         <span className="genie-label">Why is it picked up? *</span>
-        <input className={field} value={reason} maxLength={500} disabled={busy} placeholder="e.g. Motor needs the shop" onChange={(e) => setReason(e.target.value)} />
+        <VoiceInput className={field} voiceLabel="Why is it picked up" autoComplete="off" value={reason} maxLength={500} disabled={busy} placeholder="e.g. Motor needs the shop" onValueChange={setReason} />
       </label>
       <label className="flex flex-col gap-1">
         <span className="genie-label">Customer&apos;s name (if they sign)</span>
-        <input className={field} value={name} maxLength={120} disabled={busy} onChange={(e) => setName(e.target.value)} />
+        <VoiceInput className={field} voiceLabel="Customer's name" english autoComplete="off" value={name} maxLength={120} disabled={busy} onValueChange={setName} />
       </label>
       <SignaturePad onChange={setImage} disabled={busy} />
       <ErrorBox message={problem} />

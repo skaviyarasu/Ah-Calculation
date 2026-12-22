@@ -5,6 +5,8 @@ import JobCardDetail from './JobCardDetail.tsx';
 import type { UnitChoice, VehicleChoice } from './register.tsx';
 import { ScanDialog, UnitPage, UnitPicker, VehiclePicker, registerChoiceProblem, saveRegisterChoices } from './register.tsx';
 import { ErrorBox, Field, StatusPill, errorText, field, formatDateTime, fromLocalInput, toLocalInput } from './ui.tsx';
+import VoiceInput from '../VoiceInput.tsx';
+import { englishProblem } from '../../lib/speech/script.ts';
 import { useDetailHistory } from '../../hooks/useDetailHistory.ts';
 
 export interface JobCardsProps {
@@ -58,7 +60,7 @@ export function JobCardForm({
       </Field>
       )}
       <Field label="Customer name *">
-        <input className={field} value={value.customer_name} disabled={disabled} onChange={(e) => set('customer_name', e.target.value)} />
+        <VoiceInput className={field} voiceLabel="Customer name" english maxLength={120} autoComplete="off" value={value.customer_name} disabled={disabled} onValueChange={(v) => set('customer_name', v)} />
       </Field>
       <Field label="Customer phone">
         <input className={field} value={value.customer_phone ?? ''} disabled={disabled} onChange={(e) => set('customer_phone', e.target.value)} />
@@ -77,7 +79,7 @@ export function JobCardForm({
         />
       </Field>
       <Field label="Notes" className="basis-full">
-        <textarea className={`${field} min-h-[64px]`} value={value.notes ?? ''} disabled={disabled} onChange={(e) => set('notes', e.target.value)} />
+        <VoiceInput className={`${field} h-auto min-h-[64px] py-2`} multiline voiceLabel="Notes" value={value.notes ?? ''} disabled={disabled} onValueChange={(v) => set('notes', v)} />
       </Field>
     </div>
   );
@@ -86,6 +88,9 @@ export function JobCardForm({
 export function jobCardInputError(v: JobCardInput, serviceType: ServiceType | null): string | null {
   if (!serviceType) return 'Pick the service type.';
   if (!v.customer_name.trim()) return 'Enter the customer name.';
+  // KAN-218: names in English letters (same rule as sales, KAN-153).
+  const script = englishProblem(v.customer_name, 'the customer name');
+  if (script) return script;
   if (!v.expected_delivery_at) return 'Enter the expected delivery date.';
   if (Date.parse(v.expected_delivery_at) < Date.parse(v.received_at)) return 'The expected delivery is before it was received.';
   return null;

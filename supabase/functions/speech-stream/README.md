@@ -2,7 +2,7 @@
 
 Live voice typing: the words show while the salesperson speaks. A WebSocket relay between the phone and **Sarvam realtime speech to text** (`wss://api.sarvam.ai/speech-to-text-realtime/ws`, `saaras:v4`, `language_code=auto`, `mode=codemix`, 16 kHz PCM).
 
-- The phone sends its Supabase session token as the **first message** (never in the URL). The function checks sign-in and the sales permission (`sp_can('use_price_calculator')`) before opening Sarvam.
+- The phone sends its Supabase session token as the **first message** (never in the URL). The function checks sign-in and a sales or service permission (`sp_can('use_price_calculator')`, or `vehicle_service_can` view_job_cards / record_own_work; KAN-218) before opening Sarvam.
 - The Sarvam key stays on the server: secret `SARVAM_API_KEY` (shared with `speech-to-text`).
 - Up to 60 seconds of audio per session. Partials are shown live; each finished sentence (after about 1 s of silence) goes into the field.
 - If this function is missing or fails to start, the app uses record-and-send (`speech-to-text`) for the rest of the visit.

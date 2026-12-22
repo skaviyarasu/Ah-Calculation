@@ -33,6 +33,10 @@ export interface VoiceInputProps extends InputProps {
    * English letters, and typed Tamil letters show a warning. Notes leave this off.
    */
   english?: boolean;
+  /** KAN-218: a multi-line box (textarea) for longer notes, such as the job card notes. */
+  multiline?: boolean;
+  /** Lines shown when multiline (default 3). */
+  rows?: number;
 }
 
 /** Only one field listens at a time across the app. */
@@ -60,7 +64,7 @@ function MicIcon({ on }: { on: boolean }) {
   );
 }
 
-export default function VoiceInput({ value, onValueChange, voiceLabel, english = false, className = 'genie-field', maxLength, ...rest }: VoiceInputProps) {
+export default function VoiceInput({ value, onValueChange, voiceLabel, english = false, multiline = false, rows = 3, className = 'genie-field', maxLength, ...rest }: VoiceInputProps) {
   const [supported] = useState(() => canRecord() || recognitionCtor() != null);
   const [phase, setPhase] = useState<Phase>('idle');
   const listening = phase === 'listening';
@@ -425,14 +429,30 @@ export default function VoiceInput({ value, onValueChange, voiceLabel, english =
       {scriptWarning}
     </span>
   );
-  if (!supported)
+  // The text box itself: one line, or a textarea for longer notes (KAN-218).
+  const box = (cls: string) =>
+    multiline ? (
+      <textarea
+        {...(rest as unknown as React.TextareaHTMLAttributes<HTMLTextAreaElement>)}
+        rows={rows}
+        aria-invalid={scriptWarning ? true : undefined}
+        className={cls}
+        maxLength={maxLength}
+        value={value}
+        onChange={(e) => onValueChange(e.target.value)}
+      />
+    ) : (
+      <input {...rest} type="text" aria-invalid={scriptWarning ? true : undefined} className={cls} maxLength={maxLength} value={value} onChange={(e) => onValueChange(e.target.value)} />
+    );
+  // No mic while the field is locked (a closed card, or no right to edit).
+  if (!supported || rest.disabled)
     return english ? (
       <span className="flex w-full min-w-0 flex-col gap-1">
-        <input {...rest} type="text" aria-invalid={scriptWarning ? true : undefined} className={className} maxLength={maxLength} value={value} onChange={(e) => onValueChange(e.target.value)} />
+        {box(className)}
         {warning}
       </span>
     ) : (
-      <input {...rest} type="text" className={className} maxLength={maxLength} value={value} onChange={(e) => onValueChange(e.target.value)} />
+      box(className)
     );
   const speakHint = english ? 'It is written in English letters. Tap ■ when you finish.' : 'Speak in Tamil or English, then tap ■.';
 
@@ -441,8 +461,8 @@ export default function VoiceInput({ value, onValueChange, voiceLabel, english =
   const sending = phase === 'sending' || phase === 'finishing';
   return (
     <span className="flex w-full min-w-0 flex-col gap-1">
-      <span className="flex w-full min-w-0 items-center gap-2">
-        <input {...rest} type="text" aria-invalid={scriptWarning ? true : undefined} className={`${className} min-w-0 flex-1`} maxLength={maxLength} value={value} onChange={(e) => onValueChange(e.target.value)} />
+      <span className={`flex w-full min-w-0 gap-2 ${multiline ? 'items-start' : 'items-center'}`}>
+        {box(`${className} min-w-0 flex-1`)}
         <button
           type="button"
           onClick={toggle}
