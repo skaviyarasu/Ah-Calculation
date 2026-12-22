@@ -53,6 +53,9 @@ import {
   nextPhase,
   phaseBlocker,
   phasesOf,
+  showReadiness,
+  showSchedule,
+  visibleTabs,
   previousPhase,
   canEditCharges,
   canEditService,
@@ -208,8 +211,10 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
   const typeTechnicians = technicians.filter((t) => t.service_type_ids.includes(card.service_type_id) || assigned.has(t.id));
   // KAN-122: only the problem types for this job card's kind of unit (charger, controller, ...) or for every kind.
   const typeProblemTypes = problemTypesFor(problemTypes, card.service_type_id, card.unit?.kind);
-  const usesQuotation = phases.includes('quotation');
-  const tab: Tab = chosenTab ?? (card.status === 'open' && card.phase === 'inspection' ? 'inspection' : card.status === 'open' && card.phase === 'quotation' ? 'quotation' : 'stages');
+  // KAN-219: a chosen tab that the phase no longer shows falls back to the phase's main tab.
+  const shownTabs = visibleTabs(bundle, phases);
+  const phaseTab: Tab = card.status === 'open' && card.phase === 'inspection' ? 'inspection' : card.status === 'open' && card.phase === 'quotation' && shownTabs.includes('quotation') ? 'quotation' : shownTabs.includes('stages') ? 'stages' : 'details';
+  const tab: Tab = chosenTab && shownTabs.includes(chosenTab) ? chosenTab : phaseTab;
   const pendingDecisions = bundle.problems.filter((p) => p.approval === 'pending').length;
   const progress = checkProgress(bundle.checks);
   const editService = canEditService(card.status, access);
@@ -331,18 +336,31 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
         )}
         <div className="flex flex-wrap gap-2 border-b border-genie-border">
           {(
-            [
-              ['details', 'Details'],
-              ['problems', `Problems (${bundle.problems.length})`],
-              ['inspection', inspectionTabLabel(progress)],
-              ...(usesQuotation || bundle.quotations.length ? ([['quotation', pendingDecisions && card.phase !== 'inspection' ? `Quotation (${pendingDecisions} awaiting)` : 'Quotation']] as Array<[Tab, string]>) : []),
-              ['stages', 'Stages & time'],
-              ...((card.status === 'open' && card.phase === 'in_service') || bundle.qualityChecks.length
-                ? ([['quality', bundle.qualityChecks.length ? `Quality check (${bundle.qualityChecks[bundle.qualityChecks.length - 1].passed ? 'passed' : 'failed'})` : 'Quality check']] as Array<[Tab, string]>)
-                : []),
-              ['time', bundle.deviations.length ? `Plan vs actual (${bundle.deviations.length} deviation${bundle.deviations.length === 1 ? '' : 's'})` : 'Plan vs actual'],
-              ['charges', 'Spares & labour'],
-            ] as Array<[Tab, string]>
+            // KAN-219: only the work of past and current phases (visibleTabs); labels as before.
+            shownTabs.map((id): [Tab, string] => [
+              id,
+              id === 'details'
+                ? 'Details'
+                : id === 'problems'
+                  ? `Problems (${bundle.problems.length})`
+                  : id === 'inspection'
+                    ? inspectionTabLabel(progress)
+                    : id === 'quotation'
+                      ? pendingDecisions && card.phase !== 'inspection'
+                        ? `Quotation (${pendingDecisions} awaiting)`
+                        : 'Quotation'
+                      : id === 'stages'
+                        ? 'Stages & time'
+                        : id === 'quality'
+                          ? bundle.qualityChecks.length
+                            ? `Quality check (${bundle.qualityChecks[bundle.qualityChecks.length - 1].passed ? 'passed' : 'failed'})`
+                            : 'Quality check'
+                          : id === 'time'
+                            ? bundle.deviations.length
+                              ? `Plan vs actual (${bundle.deviations.length} deviation${bundle.deviations.length === 1 ? '' : 's'})`
+                              : 'Plan vs actual'
+                            : 'Spares & labour',
+            ])
           ).map(([id, label]) => (
             <button
               key={id}
@@ -363,7 +381,7 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
           <DetailsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} serviceType={serviceType} canEditRegister={access.canManageJobCards} onOpenUnit={onOpenUnit} />
         </>
       )}
-      {tab === 'problems' && <ProblemsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} technicians={typeTechnicians} problemTypes={typeProblemTypes} vendors={vendors} calendar={calendar} />}
+      {tab === 'problems' && <ProblemsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} technicians={typeTechnicians} problemTypes={typeProblemTypes} vendors={vendors} calendar={calendar} phases={phases} />}
       {tab === 'quotation' && (
         <QuotationTab
           bundle={bundle}
@@ -930,7 +948,7 @@ function ProblemTypeSelect({ types, value, onChange, disabled }: { types: Proble
   );
 }
 
-function ProblemsTab({ bundle, editable, busy, run, api, technicians, problemTypes, vendors, calendar }: TabProps & { technicians: Technician[]; problemTypes: ProblemType[]; vendors: Vendor[]; calendar: ShopCalendar | null }) {
+function ProblemsTab({ bundle, editable, busy, run, api, technicians, problemTypes, vendors, calendar, phases }: TabProps & { technicians: Technician[]; problemTypes: ProblemType[]; vendors: Vendor[]; calendar: ShopCalendar | null; phases: JobCardPhase[] }) {
   const [description, setDescription] = useState('');
   const [technician, setTechnician] = useState<string | null>(null);
   const [typeId, setTypeId] = useState<string | null>(null);
@@ -960,7 +978,7 @@ function ProblemsTab({ bundle, editable, busy, run, api, technicians, problemTyp
       {bundle.problems.length === 0 && <p className="text-sm text-genie-text-secondary">No problems recorded yet.</p>}
       <div className="flex flex-col gap-4">
         {bundle.problems.map((p, i) => (
-          <ProblemRow key={p.id} index={i} problem={p} editable={editable} busy={busy} run={run} api={api} technicians={technicians} problemTypes={problemTypes} vendors={vendors} source={bundle.comebackSources.find((c) => c.problem_id === p.comeback_of_problem_id) ?? null} card={bundle.card} stageLogs={bundle.stageLogs} calendar={calendar} decisionAsked={decisionAsked(bundle)} />
+          <ProblemRow key={p.id} index={i} problem={p} editable={editable} busy={busy} run={run} api={api} technicians={technicians} problemTypes={problemTypes} vendors={vendors} source={bundle.comebackSources.find((c) => c.problem_id === p.comeback_of_problem_id) ?? null} card={bundle.card} stageLogs={bundle.stageLogs} calendar={calendar} decisionAsked={decisionAsked(bundle)} phases={phases} />
         ))}
       </div>
       {editable && (
@@ -998,8 +1016,10 @@ function ProblemRow({
   stageLogs,
   calendar,
   decisionAsked: asked,
+  phases,
 }: Omit<TabProps, 'bundle'> & {
   decisionAsked: boolean;
+  phases: JobCardPhase[];
   index: number;
   problem: Problem;
   technicians: Technician[];
@@ -1098,10 +1118,10 @@ function ProblemRow({
       <AnalysisPanel problem={problem} editable={editable} busy={busy} run={run} api={api} technicians={technicians} />
       <ComebackPanel problem={problem} source={source} editable={editable} busy={busy} run={run} api={api} />
       <ReworkLinkPanel problem={problem} jobCardId={card.id} editable={editable} busy={busy} run={run} api={api} />
-      {problem.approval === 'approved' && problem.status === 'open' && (
+      {problem.approval === 'approved' && problem.status === 'open' && showReadiness(card, problem, phases) && (
         <ReadinessPanel problem={problem} editable={editable} busy={busy} run={run} api={api} vendors={vendors} problemType={problemTypes.find((t) => t.id === problem.problem_type_id) ?? null} />
       )}
-      <SchedulePanel problem={problem} card={card} stageLogs={stageLogs} technicians={technicians} calendar={calendar} editable={editable} busy={busy} run={run} api={api} />
+      {showSchedule(card, problem, phases) && <SchedulePanel problem={problem} card={card} stageLogs={stageLogs} technicians={technicians} calendar={calendar} editable={editable} busy={busy} run={run} api={api} />}
     </div>
   );
 }

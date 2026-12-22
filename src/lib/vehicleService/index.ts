@@ -6,6 +6,7 @@ export * from './delivery.ts';
 export * from './inspection.ts';
 export * from './myWork.ts';
 export * from './phase.ts';
+export * from './phaseSections.ts';
 export * from './register.ts';
 export * from './timeline.ts';
 export * from './andon.ts';
