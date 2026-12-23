@@ -53,6 +53,16 @@ export {
 } from './naWorkbench.ts';
 export type { DuplicateCell, RunReport, UnassignedCell, NearestGroup, ConditionCheck, Suggestion, ValidationReport, CellChange } from './naWorkbench.ts';
 export { compareRules, rerunUnassigned, reportGroupColumn, stepLines } from './rerun.ts';
+export {
+  MID_V_BAND_COLUMN,
+  MID_V_BANDS,
+  MID_V_BAND_CHEMISTRIES,
+  midVBand,
+  withMidVBand,
+  withMidVBandResult,
+  binCounts,
+} from './midVBand.ts';
+export type { BinCount } from './midVBand.ts';
 export type { RulesComparison, StepChange, RerunResult } from './rerun.ts';
 export { groupFilesForTry } from './tryFiles.ts';
 export type { TriedFiles } from './tryFiles.ts';

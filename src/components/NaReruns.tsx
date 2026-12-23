@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { frameToCsv, parseRules, readCsv, rerunUnassigned, reportGroupColumn } from '../lib/cellGrouping/index.ts';
+import { frameToCsv, parseRules, readCsv, rerunUnassigned, reportGroupColumn, withMidVBand } from '../lib/cellGrouping/index.ts';
 import type { CellChange, PublishedRules } from '../lib/cellGrouping/index.ts';
 import type { RunRecord } from './CellGrouping';
 import type { GradingRun } from './GradingHistory';
@@ -76,8 +76,11 @@ export default function NaReruns({ api, published, recordRun }: { api: NaRerunsA
       const [reportText, oldVersion] = await Promise.all([api.runFileText(run.report_path), run.rules_id ? api.getRulesVersion(run.rules_id) : null]);
       const oldRules = (oldVersion && parseRules(oldVersion.yaml_text).rules) || next.rules;
       const report = readCsv(reportText);
-      const r = rerunUnassigned(report, reportGroupColumn(report.columns), oldRules, next.rules, run.input_file_name);
-      const csv = frameToCsv(r.frame, Array.from({ length: r.frame.length }, (_, i) => i));
+      const groupCol = reportGroupColumn(report.columns);
+      const r = rerunUnassigned(report, groupCol, oldRules, next.rules, run.input_file_name);
+      // regrouped NMC cells get their Mid_V band too (KAN-221)
+      const out = withMidVBand(r.frame, groupCol, run.chemistry, [oldRules, next.rules]);
+      const csv = frameToCsv(out, Array.from({ length: out.length }, (_, i) => i));
       const stem = (run.report_path.split('/').pop() ?? 'report.csv').replace(/\.csv$/i, '').replace(/_rerun$/, '');
       const fileName = `${stem}_rerun.csv`;
       let saved = false;
