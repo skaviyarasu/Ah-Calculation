@@ -260,7 +260,111 @@ steps:
         - { col: "3End Voltage(mV)", between: [2900, 2949] }
     then:
       action: keep
-      
+
+  # C series = 5CC_Ratio 75-79.99 %: normal capacity but more resistance than B. Same 5Time and
+  # 3End Voltage bands as A and B. Each also needs 3Mid_V >= 3550 (Mid_V standard MV-3: lower is not
+  # packed). CG and CH start at 130.01 so they do not overlap CA and CB at 130.0
+  # (first match wins there anyway). Pack C cells only with each other. Owner decision 23 Dec 2026 (KAN-222). Add-only.
+  - name: "CA"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", op: ">=", value: 3550 }
+    then:
+      action: keep
+
+  - name: "CB"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", op: ">=", value: 3550 }
+    then:
+      action: keep
+
+  - name: "CC"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", op: ">=", value: 3550 }
+    then:
+      action: keep
+
+  - name: "CD"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", op: ">=", value: 3550 }
+    then:
+      action: keep
+
+  - name: "CE"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", op: ">=", value: 3550 }
+    then:
+      action: keep
+
+  - name: "CF"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", op: ">=", value: 3550 }
+    then:
+      action: keep
+
+  - name: "CG"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [130.01, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", op: ">=", value: 3550 }
+    then:
+      action: keep
+
+  - name: "CH"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [130.01, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", op: ">=", value: 3550 }
+    then:
+      action: keep
+
+  - name: "CI"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", op: ">=", value: 3550 }
+    then:
+      action: keep
+
+  - name: "CJ"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", op: ">=", value: 3550 }
+    then:
+      action: keep
+
   - name: "Unassigned"
     # no filter => applies to all still-uncategorized rows (because once: true)
     then:
