@@ -60,6 +60,7 @@ export {
   midVBand,
   withMidVBand,
   withMidVBandResult,
+  rulesBandMidV,
   binCounts,
 } from './midVBand.ts';
 export type { BinCount } from './midVBand.ts';

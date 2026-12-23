@@ -2,6 +2,9 @@
  * KAN-222: NMC cells with 5CC_Ratio 75-79.99 % get a C group (CA..CJ) instead of Unassigned
  * (owner, 23 Dec 2026). Same 5Time and 3End Voltage bands as A and B, plus 3Mid_V >= 3550 (Mid_V
  * standard MV-3). Added after BJ, before Unassigned: add-only, no graded cell moves.
+ *
+ * Runs on the 2-character NMC rules as published before KAN-223 (tests/fixtures/rules/GroupingRules-NMC-2char.yaml);
+ * rules/GroupingRules-NMC.yaml now puts the 3Mid_V band in the code (nmcMidVCode.test.ts).
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -10,7 +13,7 @@ import { applySteps } from '../../src/lib/cellGrouping/engine.ts';
 import { parseRules } from '../../src/lib/cellGrouping/loadRules.ts';
 import { addOnlyProblems, codeScheme } from '../../src/lib/cellGrouping/naWorkbench.ts';
 
-const yamlText = readFileSync(new URL('../../rules/GroupingRules-NMC.yaml', import.meta.url), 'utf8');
+const yamlText = readFileSync(new URL('../fixtures/rules/GroupingRules-NMC-2char.yaml', import.meta.url), 'utf8');
 /** The rules as published with KAN-220: the same file without the C series. */
 const publishedText = yamlText.replace(/ {2}# C series[\s\S]*?(?= {2}- name: "Unassigned")/, '');
 

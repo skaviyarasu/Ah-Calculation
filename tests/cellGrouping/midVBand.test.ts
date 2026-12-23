@@ -1,6 +1,9 @@
 /**
  * KAN-221: NMC results get a Mid_V band (15 mV, M0-M9) beside the group, so cells are binned by
  * grade + band (e.g. AG-M1). The band never changes the group.
+ *
+ * Runs on the 2-character NMC rules as published before KAN-223 (tests/fixtures/rules/GroupingRules-NMC-2char.yaml);
+ * rules/GroupingRules-NMC.yaml now puts the 3Mid_V band in the code (nmcMidVCode.test.ts).
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -11,13 +14,13 @@ import * as XLSX from 'xlsx';
 import { parseRules } from '../../src/lib/cellGrouping/loadRules.ts';
 import { MID_V_BAND_COLUMN, binCounts, midVBand, withMidVBand, withMidVBandResult } from '../../src/lib/cellGrouping/midVBand.ts';
 
-const rules = parseRules(readFileSync(new URL('../../rules/GroupingRules-NMC.yaml', import.meta.url), 'utf8')).rules!;
+const rules = parseRules(readFileSync(new URL('../fixtures/rules/GroupingRules-NMC-2char.yaml', import.meta.url), 'utf8')).rules!;
 
-/** Real cells of the 23-12-26 NMC BLUE CELL run (01-2-8 Unassigned, 06-2-4 RC), plus made-up edge cells. */
+/** Real cells of the 23-12-26 NMC BLUE CELL run (02-2-7 Unassigned, 06-2-4 RC), plus made-up edge cells. */
 const BATCH = `Number,1Capacity(mAh),3End Voltage(mV),5Time(minute),5CC_Ratio(%),3Mid_V(mV)
 01-2-1,3042,2982,132.8,90.74,3676
 01-2-4,3170,2979,136.6,89.98,3666
-01-2-8,3943,2989,149.7,79.01,3578
+02-2-7,4197,3000,169.7,72.2,3472
 03-1-1,3228,2982,143.2,91.69,3668
 05-1-1,3142,2990,142.1,83.69,3613
 06-2-4,0,2999,134.5,91.03,3301
@@ -68,8 +71,8 @@ describe('Mid_V band (KAN-221)', () => {
     const r = graded();
     const cat = byCell(r, 'Category');
     const band = byCell(r, MID_V_BAND_COLUMN);
-    expect(cat['01-2-8']).toBe('Unassigned');
-    expect(band['01-2-8']).toBe('');
+    expect(cat['02-2-7']).toBe('Unassigned');
+    expect(band['02-2-7']).toBe('');
     expect(cat['06-2-4']).toBe('RC');
     expect(band['06-2-4']).toBe('');
     expect(band['X-AG-blank']).toBe('');
