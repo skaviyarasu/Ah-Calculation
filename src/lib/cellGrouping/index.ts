@@ -4,7 +4,7 @@ export { normalizeRules } from './normalize.ts';
 export type { NormalizeResult, RuleIssue } from './normalize.ts';
 export { applySteps, outputTable, summarizeGroups, DEFAULT_GROUP_COL } from './engine.ts';
 export type { GroupSummary } from './engine.ts';
-export { readWorkbook, exportResults, buildResultWorkbook, labelText, DEFAULT_CELL_LIST, GROUP_COLUMN } from './excel.ts';
+export { readWorkbook, exportResults, exportCellList, buildResultWorkbook, labelText, DEFAULT_CELL_LIST, GROUP_COLUMN } from './excel.ts';
 export type { Workbook, CellListSheet } from './excel.ts';
 export { frameFromGrid } from './frame.ts';
 export { readCsv, resultToCsv, frameToCsv, parseCsvRows } from './csv.ts';
@@ -53,17 +53,7 @@ export {
 } from './naWorkbench.ts';
 export type { DuplicateCell, RunReport, UnassignedCell, NearestGroup, ConditionCheck, Suggestion, ValidationReport, CellChange } from './naWorkbench.ts';
 export { compareRules, rerunUnassigned, reportGroupColumn, stepLines } from './rerun.ts';
-export {
-  MID_V_BAND_COLUMN,
-  MID_V_BANDS,
-  MID_V_BAND_CHEMISTRIES,
-  midVBand,
-  withMidVBand,
-  withMidVBandResult,
-  rulesBandMidV,
-  binCounts,
-} from './midVBand.ts';
-export type { BinCount } from './midVBand.ts';
+export { MID_V_BAND_COLUMN, withoutMidVBand } from './midVBand.ts';
 export type { RulesComparison, StepChange, RerunResult } from './rerun.ts';
 export { groupFilesForTry } from './tryFiles.ts';
 export type { TriedFiles } from './tryFiles.ts';

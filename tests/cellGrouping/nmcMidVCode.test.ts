@@ -2,14 +2,12 @@
  * KAN-223: the NMC group code gets the 3Mid_V band as a 3rd character (owner, 23 Dec 2026).
  * Fixed 15 mV bands: 0 = 3685 - 3699.99, 1 = 3670 - 3684.99 ... 9 = 3550 - 3564.99. Below 3550
  * or from 3700: Unassigned. RC stays first. The first two characters are the grade as before.
- * With such rules no separate Mid_V band column is added (it would repeat the 3rd character).
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { frameFromCsvText } from '../../src/lib/cellGrouping/csv.ts';
 import { applySteps } from '../../src/lib/cellGrouping/engine.ts';
 import { parseRules } from '../../src/lib/cellGrouping/loadRules.ts';
-import { MID_V_BAND_COLUMN, binCounts, midVBand, rulesBandMidV, withMidVBand, withMidVBandResult } from '../../src/lib/cellGrouping/midVBand.ts';
 import { codeScheme } from '../../src/lib/cellGrouping/naWorkbench.ts';
 
 const parsed = parseRules(readFileSync(new URL('../../rules/GroupingRules-NMC.yaml', import.meta.url), 'utf8'));
@@ -39,6 +37,8 @@ function grade(r = rules) {
   const result = applySteps(frame(), r, { groupCol: 'Category' });
   return Object.fromEntries((result.frame.data.Number as string[]).map((n, i) => [n, String(result.frame.data.Category[i])]));
 }
+/** Fixed 15 mV band digit of a Mid_V: 0 = 3685 - 3699.99 ... 9 = 3550 - 3564.99. */
+const bandDigit = (mv: number) => String(Math.floor((3699.99 - mv) / 15));
 const GRADES = twoChar.steps.filter((s) => s.filter && s.name !== 'RC').map((s) => String(s.name));
 
 describe('NMC code with the 3Mid_V band (KAN-223)', () => {
@@ -77,7 +77,7 @@ describe('NMC code with the 3Mid_V band (KAN-223)', () => {
     expect(now['06-4-8']).toBe('AA1');
     for (const cell of ['01-2-1', '01-2-4', '01-2-8', '03-1-1', '05-1-1', '06-4-8']) {
       expect(now[cell].slice(0, 2), cell).toBe(before[cell]);
-      expect(`M${now[cell][2]}`, cell).toBe(midVBand(Number(BATCH.split('\n').find((l) => l.startsWith(cell))!.split(',')[5])));
+      expect(now[cell][2], cell).toBe(bandDigit(Number(BATCH.split('\n').find((l) => l.startsWith(cell))!.split(',')[5])));
     }
   });
 
@@ -95,18 +95,6 @@ describe('NMC code with the 3Mid_V band (KAN-223)', () => {
     expect(now['X-3549']).toBe('Unassigned');
     expect(now['X-3700']).toBe('Unassigned');
     expect(now['X-blank']).toBe('Unassigned');
-  });
-
-  it('adds no separate Mid_V band column when the rules band the cells, and drops an older one', () => {
-    expect(rulesBandMidV(rules)).toBe(true);
-    expect(rulesBandMidV(twoChar)).toBe(false);
-    const result = withMidVBandResult(applySteps(frame(), rules, { groupCol: 'Category' }), 'NMC');
-    expect(result.frame.columns).not.toContain(MID_V_BAND_COLUMN);
-    expect(binCounts(result.frame, 'Category')).toEqual([]);
-    // a saved report of a run made before KAN-223 (with a band column), rerun with the banded rules
-    const old = withMidVBand(applySteps(frame(), twoChar, { groupCol: 'Category' }).frame, 'Category', 'NMC', [twoChar]);
-    expect(old.columns).toContain(MID_V_BAND_COLUMN);
-    expect(withMidVBand(old, 'Category', 'NMC', [twoChar, rules]).columns).not.toContain(MID_V_BAND_COLUMN);
   });
 
   it('keeps the code scheme for the Unassigned cells page: 1st character = CC ratio band, 3rd = Mid_V band', () => {
