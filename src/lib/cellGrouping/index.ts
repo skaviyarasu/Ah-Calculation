@@ -47,6 +47,8 @@ export {
   stepsOverlap,
   suggestionsForEveryBand,
   addOnlyProblems,
+  RETEST_GROUPS,
+  isRetestStep,
   validationSheetCsv,
 } from './naWorkbench.ts';
 export type { DuplicateCell, RunReport, UnassignedCell, NearestGroup, ConditionCheck, Suggestion, ValidationReport, CellChange } from './naWorkbench.ts';

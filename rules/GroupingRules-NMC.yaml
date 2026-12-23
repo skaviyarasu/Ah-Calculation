@@ -1,0 +1,267 @@
+# Preprocessing of raw grading-machine Excel files (used by the Ah-Calculation app;
+# ignored by categorize_csv.py). Keep the quotes: "3SD (%)  " has 2 trailing spaces.
+preprocess:
+  skip_rows: 3
+  header:
+    - "Number"
+    - "cell No."
+    - "1Open Voltage(mV)"
+    - "1Ave_Voltage(mV)"
+    - "1End Voltage(mV)"
+    - "1Time(minute)"
+    - "1Capacity(mAh)"
+    - "1Energy(mWh)"
+    - "1End Current(mA)"
+    - "1CC_Time(min)"
+    - "1CC_Capacity(mAh)"
+    - "1CC_Ratio(%)"
+    - "2Open Voltage(mV)"
+    - "2Ave_Voltage(mV)"
+    - "2End Voltage(mV)"
+    - "2Time(minute)"
+    - "3Open Voltage(mV)"
+    - "3Ave_Voltage(mV)"
+    - "3End Voltage(mV)"
+    - "3Time(minute)"
+    - "3Capacity(mAh)"
+    - "3Energy(mWh)"
+    - "3End Current(mA)"
+    - "3Capacity Spoilage(mAh)"
+    - "3Discharge Efficiency(%)"
+    - "3Loss Rate(%)"
+    - "3DC_Ratio(%)"
+    - "3SD (%)  "
+    - "3Mid_V(mV)"
+    - "#3600min(mV)"
+    - "#3600min(mAh)"
+    - "#3600min(%)"
+    - "#3500min(mV)"
+    - "#3500min(mAh)"
+    - "#3500min(%)"
+    - "#3400min(mV)"
+    - "#3400min(mAh)"
+    - "#3400min(%)"
+    - "#3300min(mV)"
+    - "#3300min(mAh)"
+    - "#3300min(%)"
+    - "#3000min(mV)"
+    - "#3000min(mAh)"
+    - "#3000min(%)"
+    - "4Open Voltage(mV)"
+    - "4Ave_Voltage(mV)"
+    - "4End Voltage(mV)"
+    - "4Time(minute)"
+    - "5Open Voltage(mV)"
+    - "5Ave_Voltage(mV)"
+    - "5End Voltage(mV)"
+    - "5Time(minute)"
+    - "5Capacity(mAh)"
+    - "5Energy(mWh)"
+    - "5End Current(mA)"
+    - "5CC_Time(min)"
+    - "5CC_Capacity(mAh)"
+    - "5CC_Ratio(%)"
+    - "ERROR"
+  drop_rows:
+    - { col: "5CC_Ratio(%)", op: "==", value: "***" }
+
+global:
+  # keep_unmatched: keep rows that didn't match any step
+  # drop_unmatched: only rows matched by a 'keep' step remain
+  default_action: keep_unmatched
+
+steps:
+  # RC = retest: step 1 did not charge (1Capacity = 0), so step 3 discharged a cell that was
+  # never charged and its grade cannot be trusted. First, so it wins over every grade.
+  # Owner decision 23 Dec 2026 (KAN-220).
+  - name: "RC"
+    filter:
+      all:
+        - { col: "1Capacity(mAh)", op: "==", value: 0 }
+    then:
+      action: keep
+
+  - name: "AA"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+    then:
+      action: keep
+
+  - name: "AB"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }    
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+    then:
+      action: keep
+
+  - name: "AC"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }    
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+    then:
+      action: keep
+
+  - name: "AD"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+    then:
+      action: keep
+
+  - name: "AE"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+    then:
+      action: keep
+
+  - name: "AF"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+    then:
+      action: keep
+
+  - name: "AG"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }    
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+    then:
+      action: keep
+
+  - name: "AH"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }    
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+    then:
+      action: keep
+
+  - name: "AI"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }    
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+    then:
+      action: keep
+
+  - name: "AJ"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+    then:
+      action: keep
+
+  - name: "BA"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+    then:
+      action: keep
+
+  - name: "BB"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }    
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+    then:
+      action: keep
+
+  - name: "BC"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }    
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+    then:
+      action: keep
+
+  - name: "BD"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+    then:
+      action: keep
+
+  - name: "BE"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+    then:
+      action: keep
+
+  - name: "BF"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+    then:
+      action: keep
+
+  - name: "BG"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }    
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+    then:
+      action: keep
+
+  - name: "BH"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }    
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+    then:
+      action: keep
+
+  - name: "BI"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }    
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+    then:
+      action: keep
+
+  - name: "BJ"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+    then:
+      action: keep
+      
+  - name: "Unassigned"
+    # no filter => applies to all still-uncategorized rows (because once: true)
+    then:
+      action: keep

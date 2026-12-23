@@ -152,11 +152,11 @@ export interface NearestGroup {
 /**
  * Grouping steps ranked by how close the cell is to them: fewest failed conditions first, then the
  * smallest distance (relative to each column's span in the rules). Steps without a filter
- * (catch-all) and drop steps are left out.
+ * (catch-all), drop steps and retest groups (KAN-220) are left out.
  */
 export function nearestGroups(frame: Frame, row: number, rules: RuleSet, limit = 3, spans = columnSpans(rules)): NearestGroup[] {
   const ranked = rules.steps.flatMap((step, stepIndex) => {
-    if (step.filter === null || step.action !== 'keep') return [];
+    if (step.filter === null || step.action !== 'keep' || isRetestStep(step)) return [];
     const checks = step.filter.conditions.map((c) => checkCondition(frame, row, c, spans));
     const failed = step.filter.mode === 'any' && checks.some((k) => k.passed) ? [] : checks.filter((k) => !k.passed);
     const anyBest = step.filter.mode === 'any' && failed.length ? [failed.reduce((a, b) => (b.relative < a.relative ? b : a))] : failed;
@@ -366,7 +366,19 @@ export function adjacentBand(lo: number, hi: number, x: number): [number, number
 // Fast_R band D; the provisional "C2R1" = capacity 2, Fast_R 1.
 // ---------------------------------------------------------------------------
 
-const groupingSteps = (rules: RuleSet) => rules.steps.filter((s) => s.filter !== null && s.action === 'keep');
+/**
+ * Groups for cells whose test did not run as it should, so they are tested again instead of graded:
+ * RC = step 1 did not charge (NMC 1Capacity(mAh) = 0; owner, 23 Dec 2026, KAN-220). They come before
+ * the grades and check columns the grades do not, so they are not grades: left out of the code scheme,
+ * the nearest groups of an NA cell and the overlap check (a retest group takes its cells first).
+ */
+export const RETEST_GROUPS: ReadonlySet<string> = new Set(['RC']);
+
+/** True for a retest group (RETEST_GROUPS). */
+export const isRetestStep = (step: Step): boolean => RETEST_GROUPS.has(String(step.name));
+
+/** Grade steps: keep steps with conditions, retest groups left out. */
+const groupingSteps = (rules: RuleSet) => rules.steps.filter((s) => s.filter !== null && s.action === 'keep' && !isRetestStep(s));
 
 function betweenOn(step: Step, col: string): [number, number] | null {
   const c = step.filter?.conditions.find((x) => x.col === col && x.between);
@@ -759,7 +771,8 @@ export function validateProposal(yamlText: string, runs: RunReport[], currentRul
  * Why new rules are not only new groups added to the published ones (empty = they are): an
  * existing group removed, changed or moved, the default or preprocessing changed, or a new group
  * that is not a plain range group placed before the catch-all (NA) step, or that could overlap an
- * existing group or another new one. Existing groups and their ranges are never changed, because
+ * existing group or another new one. Retest groups (RC, KAN-220) take their cells before the grades,
+ * so overlapping one is not a problem. Existing groups and their ranges are never changed, because
  * that would change cells already graded (owner, 17 Dec 2026).
  */
 export function addOnlyProblems(current: RuleSet, next: RuleSet): string[] {
@@ -784,13 +797,13 @@ export function addOnlyProblems(current: RuleSet, next: RuleSet): string[] {
     if (!s.filter) problems.push(`New group ${name(s)} has no conditions: it would take every cell not grouped above.`);
     else if (s.action !== 'keep' || s.set.length || !s.once) problems.push(`New group ${name(s)} must be a plain group (action keep, nothing set, once).`);
     if (firstCatchAll >= 0 && i > firstCatchAll) problems.push(`New group ${name(s)} comes after the NA step: it would never get a cell.`);
-    if (!s.filter) return;
+    if (!s.filter || isRetestStep(s)) return;
     const hit = existing.filter((g) => stepsOverlap(s, g)).map(name);
     if (hit.length) problems.push(`New group ${name(s)} overlaps ${hit.join(', ')}: a cell could match both.`);
   });
   for (let a = 0; a < added.length; a++)
     for (let b = a + 1; b < added.length; b++)
-      if (added[a].s.filter && added[b].s.filter && stepsOverlap(added[a].s, added[b].s))
+      if (added[a].s.filter && added[b].s.filter && !isRetestStep(added[a].s) && !isRetestStep(added[b].s) && stepsOverlap(added[a].s, added[b].s))
         problems.push(`New groups ${name(added[a].s)} and ${name(added[b].s)} overlap.`);
   return problems;
 }
