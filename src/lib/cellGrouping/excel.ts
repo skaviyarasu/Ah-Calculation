@@ -4,7 +4,6 @@
  * grouping result as a multi-sheet workbook.
  */
 import * as XLSX from 'xlsx';
-import { MID_V_BAND_COLUMN, binCounts } from './midVBand.ts';
 import { summarizeGroups } from './engine.ts';
 import { frameFromGrid } from './frame.ts';
 import type { RawCell } from './frame.ts';
@@ -109,12 +108,8 @@ function cellListSheet(result: GroupingResult, rows: number[], spec: CellListShe
   const { frame } = result;
   const named = spec.columns.map((c) => (c === GROUP_COLUMN ? result.groupCol : c));
   const listed = named.includes(result.groupCol) ? [...new Set(named)] : [...new Set(named), result.groupCol];
-  // NMC: the Mid_V band right after the group, so the list shows each cell's bin (KAN-221)
-  const columns = frame.data[MID_V_BAND_COLUMN] && !listed.includes(MID_V_BAND_COLUMN)
-    ? listed.flatMap((c) => (c === result.groupCol ? [c, MID_V_BAND_COLUMN] : [c]))
-    : listed;
-  const aoa: Array<Array<string | number | boolean>> = [columns];
-  for (const r of rows) aoa.push(columns.map((c) => (frame.data[c] ? toSheetValue(frame.data[c][r]) : '')));
+  const aoa: Array<Array<string | number | boolean>> = [listed];
+  for (const r of rows) aoa.push(listed.map((c) => (frame.data[c] ? toSheetValue(frame.data[c][r]) : '')));
   return XLSX.utils.aoa_to_sheet(aoa);
 }
 
@@ -133,8 +128,6 @@ export function buildResultWorkbook(result: GroupingResult, cellList: CellListSh
   add(cellListSheet(result, result.outputRows, cellList), cellList.name);
   for (const g of groups.filter((x) => !x.rejected)) add(rowsSheet(frame, g.rows), labelText(g.label));
   add(rowsSheet(frame, result.rejectedRows), 'Rejected');
-  const bins = binCounts(frame, result.groupCol, result.outputRows);
-  if (bins.length) add(XLSX.utils.aoa_to_sheet([['Bin', 'Group', 'Mid_V band', 'Cells'], ...bins.map((b) => [b.bin, b.group, b.band, b.cells])]), 'Bins');
 
   const excluded = result.outputRows.length === frame.length ? 0 : frame.length - result.outputRows.length;
   const summary: Array<Array<string | number>> = [
@@ -149,6 +142,16 @@ export function buildResultWorkbook(result: GroupingResult, cellList: CellListSh
   ];
   add(XLSX.utils.aoa_to_sheet(summary), 'Summary');
   return wb;
+}
+
+/**
+ * Operator download (KAN-224): one sheet, the Cell List (Number, group column, 3Capacity(mAh)) of
+ * every kept cell. The detailed workbook (buildResultWorkbook) is for admins only.
+ */
+export function exportCellList(result: GroupingResult, cellList: CellListSheet = DEFAULT_CELL_LIST): Uint8Array {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, cellListSheet(result, result.outputRows, cellList), safeSheetName(cellList.name, new Set()));
+  return new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer);
 }
 
 /** Serialises the export workbook to .xlsx bytes. */

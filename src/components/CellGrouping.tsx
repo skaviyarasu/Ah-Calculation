@@ -27,8 +27,7 @@ import {
   resultToCsv,
   summarizeGroups,
   summarizeRun,
-  withMidVBandResult,
-  binCounts,
+  exportCellList,
 } from '../lib/cellGrouping/index.ts';
 import type {
   BatchResult,
@@ -695,8 +694,7 @@ function ReportProcessor({
         const batchPre = batchPreprocess(batch, pre);
         const out = preprocessSheetRows(machineSheetRows(batch), batchPre);
         setMissing(missingRuleColumns(latestParsed.rules, out.frame));
-        // NMC: Mid_V band beside the group, for binning by grade + band (KAN-221)
-        const grouped = withMidVBandResult(applySteps(out.frame, latestParsed.rules, { groupCol: groupCol.trim() || DEFAULT_GROUP_COL }), chemistry);
+        const grouped = applySteps(out.frame, latestParsed.rules, { groupCol: groupCol.trim() || DEFAULT_GROUP_COL });
         setResult(grouped);
         setResultInfo({ chemistry, rules: latest, conversion: { batch, names: batchPre.header ?? [] } });
         setActiveGroup(0);
@@ -733,7 +731,7 @@ function ReportProcessor({
       const frame = preprocessed ? preprocessed.frame : workbook.sheet(sheetName || undefined);
       setMissing(missingRuleColumns(latestParsed.rules, frame));
       // NMC: Mid_V band beside the group, for binning by grade + band (KAN-221)
-      const grouped = withMidVBandResult(applySteps(frame, latestParsed.rules, { groupCol: groupCol.trim() || DEFAULT_GROUP_COL }), chemistry);
+      const grouped = applySteps(frame, latestParsed.rules, { groupCol: groupCol.trim() || DEFAULT_GROUP_COL });
       setResult(grouped);
       setResultInfo({
         chemistry,
@@ -802,6 +800,12 @@ function ReportProcessor({
     const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
     downloadBytes(exportResults(result), `${stem}_${resultInfo.chemistry}_groups_${stamp}.xlsx`);
   };
+  /** Operator download (KAN-224): the Cell List only (Number, Category, 3Capacity(mAh)). */
+  const exportCellListExcel = () => {
+    if (!result || !resultInfo) return;
+    const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
+    downloadBytes(exportCellList(result), `${stem}_${resultInfo.chemistry}_cell_list_${stamp}.xlsx`);
+  };
   /** The converted, preprocessed input (what used to be saved by hand before running the Python script). */
   const exportPreprocessed = () => {
     if (!resultInfo?.preprocessed) return;
@@ -852,7 +856,6 @@ function ReportProcessor({
     : [];
   const total = result?.frame.length || 1;
   // NMC bins = grade + Mid_V band (KAN-221), among the cells the result keeps
-  const bins = useMemo(() => (result ? binCounts(result.frame, result.groupCol, result.outputRows) : []), [result]);
   const fileCaption = perCell
     ? `${perCell.length} per-cell report${perCell.length === 1 ? '' : 's'}`
     : workbook && workbook.sheetNames.length > 1
@@ -1040,11 +1043,24 @@ function ReportProcessor({
         <section className="genie-card">
           <h3 className="genie-card-title">3 · Result</h3>
           <div className="flex flex-wrap items-center gap-3">
-            <p className="text-xs leading-[1.4] text-genie-text-secondary">Rules used: {rulesUsed}</p>
+            {advanced && <p className="text-xs leading-[1.4] text-genie-text-secondary">Rules used: {rulesUsed}</p>}
             {recordState?.state === 'saving' && <span className="text-xs text-genie-text-secondary">Saving to the grading history…</span>}
             {recordState?.state === 'saved' && <StatusPill tone="success">Recorded in the grading history</StatusPill>}
             {recordState?.state === 'failed' && <StatusPill tone="warning">Not recorded in the grading history: {recordState.message}</StatusPill>}
           </div>
+
+          {/* Operators: no details after a run, only the Cell List to download (KAN-224); admins see everything below for analysis. */}
+          {!advanced && (
+            <div className="flex flex-wrap items-center gap-4">
+              <p className="text-base leading-[1.4] text-genie-text">{result.outputRows.length} cells graded.</p>
+              <button onClick={exportCellListExcel} className="genie-btn-secondary">
+                Download Excel
+              </button>
+            </div>
+          )}
+
+          {advanced && (
+          <>
 
           {resultInfo.conversion && (
             <div className="flex flex-col gap-3 rounded-genie-md bg-genie-muted p-4 leading-[1.4]">
@@ -1200,33 +1216,6 @@ function ReportProcessor({
             </table>
           </div>
 
-          {bins.length > 0 && (
-            <div className="flex flex-col gap-2">
-              <p className="text-base font-semibold leading-[1.4] text-genie-text">Bins: grade + Mid_V band</p>
-              <p className="text-sm text-genie-text-secondary">
-                Put each cell in the bin of its group and Mid_V band (column "Mid_V band"). One pack takes cells of one bin only. Bands are 15 mV wide; "Not packed" = Mid_V below 3550 mV.
-              </p>
-              <div className="w-full overflow-x-auto">
-                <table className="text-left leading-[1.4]">
-                  <thead>
-                    <tr className="text-sm font-medium text-genie-text-secondary">
-                      <th className="w-[140px] pb-2 pr-4 font-medium">Bin</th>
-                      <th className="w-[80px] pb-2 pr-4 font-medium">Cells</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {bins.map((b) => (
-                      <tr key={b.bin} className="border-t border-genie-border">
-                        <td className={`py-1.5 pr-4 text-sm font-medium ${b.band === 'Not packed' || b.band === 'Check test' ? 'text-genie-warning-fg' : 'text-genie-text'}`}>{b.bin}</td>
-                        <td className="py-1.5 pr-4 text-base text-genie-text">{b.cells}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
           <div className="flex flex-wrap gap-3">
             <button onClick={exportCsv} title="Same content as the CSV written by categorize_csv.py" className="genie-btn-secondary">
               Download grouped CSV
@@ -1257,6 +1246,8 @@ function ReportProcessor({
             </div>
             {tabs[activeGroup] && <RowsTable result={result} rows={tabs[activeGroup].rows} />}
           </div>
+          </>
+          )}
         </section>
       )}
     </>

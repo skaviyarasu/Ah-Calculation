@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { frameToCsv, parseRules, readCsv, rerunUnassigned, reportGroupColumn, withMidVBand } from '../lib/cellGrouping/index.ts';
+import { frameToCsv, parseRules, readCsv, rerunUnassigned, reportGroupColumn, withoutMidVBand } from '../lib/cellGrouping/index.ts';
 import type { CellChange, PublishedRules } from '../lib/cellGrouping/index.ts';
 import type { RunRecord } from './CellGrouping';
 import type { GradingRun } from './GradingHistory';
@@ -75,11 +75,11 @@ export default function NaReruns({ api, published, recordRun }: { api: NaRerunsA
       if (!next.rules) throw new Error(`The published ${run.chemistry} rules have errors.`);
       const [reportText, oldVersion] = await Promise.all([api.runFileText(run.report_path), run.rules_id ? api.getRulesVersion(run.rules_id) : null]);
       const oldRules = (oldVersion && parseRules(oldVersion.yaml_text).rules) || next.rules;
-      const report = readCsv(reportText);
+      // reports saved on 23 Dec 2026 have a separate Mid_V band column: dropped (KAN-224)
+      const report = withoutMidVBand(readCsv(reportText));
       const groupCol = reportGroupColumn(report.columns);
       const r = rerunUnassigned(report, groupCol, oldRules, next.rules, run.input_file_name);
-      // regrouped NMC cells get their Mid_V band too (KAN-221)
-      const out = withMidVBand(r.frame, groupCol, run.chemistry, [oldRules, next.rules]);
+      const out = r.frame;
       const csv = frameToCsv(out, Array.from({ length: out.length }, (_, i) => i));
       const stem = (run.report_path.split('/').pop() ?? 'report.csv').replace(/\.csv$/i, '').replace(/_rerun$/, '');
       const fileName = `${stem}_rerun.csv`;
