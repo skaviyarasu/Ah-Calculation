@@ -11,7 +11,11 @@ import { applySteps } from '../../src/lib/cellGrouping/engine.ts';
 import { parseRules } from '../../src/lib/cellGrouping/loadRules.ts';
 import { addOnlyProblems, codeScheme, isRetestStep, nearestGroups } from '../../src/lib/cellGrouping/naWorkbench.ts';
 
-const yamlText = readFileSync(new URL('../../rules/GroupingRules-NMC.yaml', import.meta.url), 'utf8');
+/** The rules file without the C series (KAN-222, tested in nmcCSeries.test.ts), so this test stays about RC. */
+const yamlText = readFileSync(new URL('../../rules/GroupingRules-NMC.yaml', import.meta.url), 'utf8').replace(
+  / {2}# C series[\s\S]*?(?= {2}- name: "Unassigned")/,
+  '',
+);
 /** The rules as published before KAN-220: the same file without the RC step. */
 const publishedText = yamlText.replace(/ {2}# RC = retest[\s\S]*?action: keep\r?\n\r?\n/, '');
 
