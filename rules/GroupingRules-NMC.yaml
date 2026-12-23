@@ -81,287 +81,3010 @@ steps:
     then:
       action: keep
 
-  - name: "AA"
+  # 3rd character = 3Mid_V band, fixed 15 mV ranges (about 5 mOhm at 3 A; Mid_V standard):
+  #   0 = 3685 - 3699.99, 1 = 3670 - 3684.99, 2 = 3655 - 3669.99, 3 = 3640 - 3654.99, 4 = 3625 - 3639.99,
+  #   5 = 3610 - 3624.99, 6 = 3595 - 3609.99, 7 = 3580 - 3594.99, 8 = 3565 - 3579.99, 9 = 3550 - 3564.99.
+  # Below 3550 (not packed) or from 3700 (check the test): Unassigned. A pack takes one code only.
+  # First two characters as before: 5CC_Ratio band (A 90-100, B 80-89.99, C 75-79.99) + 5Time / 3End
+  # Voltage band. Owner decision 23 Dec 2026 (KAN-223); saved runs keep their 2-character codes.
+
+  - name: "AA0"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [90, 100] }
         - { col: "5Time(minute)", between: [120.0, 130.0] }
         - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
     then:
       action: keep
 
-  - name: "AB"
+  - name: "AA1"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [90, 100] }
-        - { col: "5Time(minute)", between: [120.0, 130.0] }    
-        - { col: "3End Voltage(mV)", between: [2900, 2949] }
-    then:
-      action: keep
-
-  - name: "AC"
-    filter:
-      all:
-        - { col: "5CC_Ratio(%)", between: [90, 100] }
-        - { col: "5Time(minute)", between: [100.0, 109.99] }    
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
         - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
     then:
       action: keep
 
-  - name: "AD"
+  - name: "AA2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "AA3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "AA4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "AA5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "AA6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "AA7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "AA8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "AA9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "AB0"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
+    then:
+      action: keep
+
+  - name: "AB1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "AB2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "AB3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "AB4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "AB5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "AB6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "AB7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "AB8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "AB9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "AC0"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
+    then:
+      action: keep
+
+  - name: "AC1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "AC2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "AC3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "AC4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "AC5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "AC6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "AC7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "AC8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "AC9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "AD0"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [90, 100] }
         - { col: "5Time(minute)", between: [100.0, 109.99] }
         - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
     then:
       action: keep
 
-  - name: "AE"
+  - name: "AD1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "AD2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "AD3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "AD4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "AD5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "AD6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "AD7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "AD8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "AD9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "AE0"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [90, 100] }
         - { col: "5Time(minute)", between: [110.0, 119.99] }
         - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
     then:
       action: keep
 
-  - name: "AF"
+  - name: "AE1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "AE2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "AE3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "AE4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "AE5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "AE6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "AE7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "AE8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "AE9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "AF0"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [90, 100] }
         - { col: "5Time(minute)", between: [110.0, 119.99] }
         - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
     then:
       action: keep
 
-  - name: "AG"
+  - name: "AF1"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [90, 100] }
-        - { col: "5Time(minute)", between: [130.0, 140.0] }    
-        - { col: "3End Voltage(mV)", between: [2950, 3001] }
-    then:
-      action: keep
-
-  - name: "AH"
-    filter:
-      all:
-        - { col: "5CC_Ratio(%)", between: [90, 100] }
-        - { col: "5Time(minute)", between: [130.0, 140.0] }    
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
         - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
     then:
       action: keep
 
-  - name: "AI"
+  - name: "AF2"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [90, 100] }
-        - { col: "5Time(minute)", between: [140.1, 150.0] }    
-        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
     then:
       action: keep
 
-  - name: "AJ"
+  - name: "AF3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "AF4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "AF5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "AF6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "AF7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "AF8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "AF9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "AG0"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
+    then:
+      action: keep
+
+  - name: "AG1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "AG2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "AG3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "AG4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "AG5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "AG6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "AG7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "AG8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "AG9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "AH0"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
+    then:
+      action: keep
+
+  - name: "AH1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "AH2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "AH3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "AH4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "AH5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "AH6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "AH7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "AH8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "AH9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "AI0"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
+    then:
+      action: keep
+
+  - name: "AI1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "AI2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "AI3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "AI4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "AI5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "AI6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "AI7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "AI8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "AI9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "AJ0"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [90, 100] }
         - { col: "5Time(minute)", between: [140.1, 150.0] }
         - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
     then:
       action: keep
 
-  - name: "BA"
+  - name: "AJ1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "AJ2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "AJ3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "AJ4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "AJ5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "AJ6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "AJ7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "AJ8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "AJ9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [90, 100] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "BA0"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [80, 89.99] }
         - { col: "5Time(minute)", between: [120.0, 130.0] }
         - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
     then:
       action: keep
 
-  - name: "BB"
+  - name: "BA1"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [80, 89.99] }
-        - { col: "5Time(minute)", between: [120.0, 130.0] }    
-        - { col: "3End Voltage(mV)", between: [2900, 2949] }
-    then:
-      action: keep
-
-  - name: "BC"
-    filter:
-      all:
-        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
-        - { col: "5Time(minute)", between: [100.0, 109.99] }    
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
         - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
     then:
       action: keep
 
-  - name: "BD"
+  - name: "BA2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "BA3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "BA4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "BA5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "BA6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "BA7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "BA8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "BA9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "BB0"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
+    then:
+      action: keep
+
+  - name: "BB1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "BB2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "BB3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "BB4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "BB5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "BB6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "BB7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "BB8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "BB9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "BC0"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
+    then:
+      action: keep
+
+  - name: "BC1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "BC2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "BC3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "BC4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "BC5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "BC6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "BC7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "BC8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "BC9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "BD0"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [80, 89.99] }
         - { col: "5Time(minute)", between: [100.0, 109.99] }
         - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
     then:
       action: keep
 
-  - name: "BE"
+  - name: "BD1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "BD2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "BD3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "BD4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "BD5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "BD6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "BD7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "BD8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "BD9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "BE0"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [80, 89.99] }
         - { col: "5Time(minute)", between: [110.0, 119.99] }
         - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
     then:
       action: keep
 
-  - name: "BF"
+  - name: "BE1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "BE2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "BE3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "BE4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "BE5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "BE6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "BE7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "BE8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "BE9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "BF0"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [80, 89.99] }
         - { col: "5Time(minute)", between: [110.0, 119.99] }
         - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
     then:
       action: keep
 
-  - name: "BG"
+  - name: "BF1"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [80, 89.99] }
-        - { col: "5Time(minute)", between: [130.0, 140.0] }    
-        - { col: "3End Voltage(mV)", between: [2950, 3001] }
-    then:
-      action: keep
-
-  - name: "BH"
-    filter:
-      all:
-        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
-        - { col: "5Time(minute)", between: [130.0, 140.0] }    
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
         - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
     then:
       action: keep
 
-  - name: "BI"
+  - name: "BF2"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [80, 89.99] }
-        - { col: "5Time(minute)", between: [140.1, 150.0] }    
-        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
     then:
       action: keep
 
-  - name: "BJ"
+  - name: "BF3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "BF4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "BF5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "BF6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "BF7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "BF8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "BF9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "BG0"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
+    then:
+      action: keep
+
+  - name: "BG1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "BG2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "BG3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "BG4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "BG5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "BG6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "BG7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "BG8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "BG9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "BH0"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
+    then:
+      action: keep
+
+  - name: "BH1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "BH2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "BH3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "BH4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "BH5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "BH6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "BH7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "BH8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "BH9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [130.0, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "BI0"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
+    then:
+      action: keep
+
+  - name: "BI1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "BI2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "BI3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "BI4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "BI5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "BI6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "BI7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "BI8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "BI9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "BJ0"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [80, 89.99] }
         - { col: "5Time(minute)", between: [140.1, 150.0] }
         - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
     then:
       action: keep
 
-  # C series = 5CC_Ratio 75-79.99 %: normal capacity but more resistance than B. Same 5Time and
-  # 3End Voltage bands as A and B. Each also needs 3Mid_V >= 3550 (Mid_V standard MV-3: lower is not
-  # packed). CG and CH start at 130.01 so they do not overlap CA and CB at 130.0
-  # (first match wins there anyway). Pack C cells only with each other. Owner decision 23 Dec 2026 (KAN-222). Add-only.
-  - name: "CA"
+  - name: "BJ1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "BJ2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "BJ3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "BJ4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "BJ5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "BJ6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "BJ7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "BJ8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "BJ9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [80, 89.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "CA0"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [75, 79.99] }
         - { col: "5Time(minute)", between: [120.0, 130.0] }
         - { col: "3End Voltage(mV)", between: [2950, 3001] }
-        - { col: "3Mid_V(mV)", op: ">=", value: 3550 }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
     then:
       action: keep
 
-  - name: "CB"
+  - name: "CA1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "CA2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "CA3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "CA4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "CA5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "CA6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "CA7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "CA8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "CA9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "CB0"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [75, 79.99] }
         - { col: "5Time(minute)", between: [120.0, 130.0] }
         - { col: "3End Voltage(mV)", between: [2900, 2949] }
-        - { col: "3Mid_V(mV)", op: ">=", value: 3550 }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
     then:
       action: keep
 
-  - name: "CC"
+  - name: "CB1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "CB2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "CB3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "CB4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "CB5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "CB6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "CB7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "CB8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "CB9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [120.0, 130.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "CC0"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [75, 79.99] }
         - { col: "5Time(minute)", between: [100.0, 109.99] }
         - { col: "3End Voltage(mV)", between: [2950, 3001] }
-        - { col: "3Mid_V(mV)", op: ">=", value: 3550 }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
     then:
       action: keep
 
-  - name: "CD"
+  - name: "CC1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "CC2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "CC3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "CC4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "CC5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "CC6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "CC7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "CC8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "CC9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "CD0"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [75, 79.99] }
         - { col: "5Time(minute)", between: [100.0, 109.99] }
         - { col: "3End Voltage(mV)", between: [2900, 2949] }
-        - { col: "3Mid_V(mV)", op: ">=", value: 3550 }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
     then:
       action: keep
 
-  - name: "CE"
+  - name: "CD1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "CD2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "CD3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "CD4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "CD5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "CD6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "CD7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "CD8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "CD9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [100.0, 109.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "CE0"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [75, 79.99] }
         - { col: "5Time(minute)", between: [110.0, 119.99] }
         - { col: "3End Voltage(mV)", between: [2950, 3001] }
-        - { col: "3Mid_V(mV)", op: ">=", value: 3550 }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
     then:
       action: keep
 
-  - name: "CF"
+  - name: "CE1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "CE2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "CE3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "CE4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "CE5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "CE6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "CE7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "CE8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "CE9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "CF0"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [75, 79.99] }
         - { col: "5Time(minute)", between: [110.0, 119.99] }
         - { col: "3End Voltage(mV)", between: [2900, 2949] }
-        - { col: "3Mid_V(mV)", op: ">=", value: 3550 }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
     then:
       action: keep
 
-  - name: "CG"
+  - name: "CF1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "CF2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "CF3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "CF4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "CF5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "CF6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "CF7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "CF8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "CF9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [110.0, 119.99] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "CG0"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [75, 79.99] }
         - { col: "5Time(minute)", between: [130.01, 140.0] }
         - { col: "3End Voltage(mV)", between: [2950, 3001] }
-        - { col: "3Mid_V(mV)", op: ">=", value: 3550 }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
     then:
       action: keep
 
-  - name: "CH"
+  - name: "CG1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [130.01, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "CG2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [130.01, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "CG3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [130.01, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "CG4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [130.01, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "CG5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [130.01, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "CG6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [130.01, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "CG7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [130.01, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "CG8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [130.01, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "CG9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [130.01, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "CH0"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [75, 79.99] }
         - { col: "5Time(minute)", between: [130.01, 140.0] }
         - { col: "3End Voltage(mV)", between: [2900, 2949] }
-        - { col: "3Mid_V(mV)", op: ">=", value: 3550 }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
     then:
       action: keep
 
-  - name: "CI"
+  - name: "CH1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [130.01, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "CH2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [130.01, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "CH3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [130.01, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "CH4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [130.01, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "CH5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [130.01, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "CH6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [130.01, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "CH7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [130.01, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "CH8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [130.01, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "CH9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [130.01, 140.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "CI0"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [75, 79.99] }
         - { col: "5Time(minute)", between: [140.1, 150.0] }
         - { col: "3End Voltage(mV)", between: [2950, 3001] }
-        - { col: "3Mid_V(mV)", op: ">=", value: 3550 }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
     then:
       action: keep
 
-  - name: "CJ"
+  - name: "CI1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "CI2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "CI3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "CI4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "CI5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "CI6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "CI7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "CI8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "CI9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2950, 3001] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
+    then:
+      action: keep
+
+  - name: "CJ0"
     filter:
       all:
         - { col: "5CC_Ratio(%)", between: [75, 79.99] }
         - { col: "5Time(minute)", between: [140.1, 150.0] }
         - { col: "3End Voltage(mV)", between: [2900, 2949] }
-        - { col: "3Mid_V(mV)", op: ">=", value: 3550 }
+        - { col: "3Mid_V(mV)", between: [3685, 3699.99] }
+    then:
+      action: keep
+
+  - name: "CJ1"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3670, 3684.99] }
+    then:
+      action: keep
+
+  - name: "CJ2"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3655, 3669.99] }
+    then:
+      action: keep
+
+  - name: "CJ3"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3640, 3654.99] }
+    then:
+      action: keep
+
+  - name: "CJ4"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3625, 3639.99] }
+    then:
+      action: keep
+
+  - name: "CJ5"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3610, 3624.99] }
+    then:
+      action: keep
+
+  - name: "CJ6"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3595, 3609.99] }
+    then:
+      action: keep
+
+  - name: "CJ7"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3580, 3594.99] }
+    then:
+      action: keep
+
+  - name: "CJ8"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3565, 3579.99] }
+    then:
+      action: keep
+
+  - name: "CJ9"
+    filter:
+      all:
+        - { col: "5CC_Ratio(%)", between: [75, 79.99] }
+        - { col: "5Time(minute)", between: [140.1, 150.0] }
+        - { col: "3End Voltage(mV)", between: [2900, 2949] }
+        - { col: "3Mid_V(mV)", between: [3550, 3564.99] }
     then:
       action: keep
 

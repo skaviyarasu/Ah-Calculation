@@ -7,8 +7,11 @@
  * Bands are fixed and 15 mV wide (about 5 mOhm at the 3 A discharge): M0 3685-3699 down to
  * M9 3550-3564. Below 3550 = not packed; 3700 and above = check the test. Only graded cells get a
  * band: none for NA (catch-all), rejected (drop) and retest (RC) cells, or without a Mid_V.
- * The band is its own column beside the group, never part of the group code, so the grading rules
- * and already graded cells do not change (add-only).
+ * The band is its own column beside the group.
+ *
+ * KAN-223 (owner, 23 Dec 2026): the NMC rules now put the band in the group code as a 3rd character
+ * (AG1 = AG with 3Mid_V 3670 - 3684.99). When the rules band the cells like that, no band column is
+ * added (it would only repeat the 3rd character); the column stays for rules that do not.
  */
 import { catchAllNames } from './naWorkbench.ts';
 import { RETEST_GROUPS } from './naWorkbench.ts';
@@ -73,6 +76,7 @@ export function noBandGroups(rules: RuleSet[]): Set<string> {
  */
 export function withMidVBand(frame: Frame, groupCol: string, chemistry: string, rules: RuleSet[]): Frame {
   if (!MID_V_BAND_CHEMISTRIES.has(chemistry)) return frame;
+  if (rules.some(rulesBandMidV)) return withoutBandColumn(frame);
   if (!frame.columns.includes(MID_V_SOURCE_COLUMN) || !frame.columns.includes(groupCol)) return frame;
   const none = noBandGroups(rules);
   const groups = frame.data[groupCol];
@@ -89,6 +93,21 @@ export function withMidVBand(frame: Frame, groupCol: string, chemistry: string, 
     data: { ...frame.data, [MID_V_BAND_COLUMN]: bands },
     kinds: { ...frame.kinds, [MID_V_BAND_COLUMN]: 'object' },
   };
+}
+
+/** True when the rules put the Mid_V band in the group code: a grade step has a 3Mid_V range (KAN-223). */
+export function rulesBandMidV(rules: RuleSet): boolean {
+  return rules.steps.some((s) => s.action === 'keep' && s.filter?.conditions.some((c) => c.col === MID_V_SOURCE_COLUMN && c.between));
+}
+
+/** The frame without a band column (e.g. a saved report of a run made before KAN-223, rerun with banded rules). */
+function withoutBandColumn(frame: Frame): Frame {
+  if (!frame.columns.includes(MID_V_BAND_COLUMN)) return frame;
+  const data = { ...frame.data };
+  delete data[MID_V_BAND_COLUMN];
+  const kinds = { ...frame.kinds };
+  delete kinds[MID_V_BAND_COLUMN];
+  return { ...frame, columns: frame.columns.filter((c) => c !== MID_V_BAND_COLUMN), data, kinds };
 }
 
 /** A grading result with the Mid_V band column added (see withMidVBand). */

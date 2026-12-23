@@ -3,6 +3,9 @@
  * before every grade (owner, 23 Dec 2026). rules/GroupingRules-NMC.yaml = the published NMC rules
  * with RC added first. Retest groups stay out of the code scheme, the nearest groups and the overlap
  * check of the Unassigned cells page.
+ *
+ * Runs on the 2-character NMC rules as published before KAN-223 (tests/fixtures/rules/GroupingRules-NMC-2char.yaml);
+ * rules/GroupingRules-NMC.yaml now puts the 3Mid_V band in the code (nmcMidVCode.test.ts).
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -12,7 +15,7 @@ import { parseRules } from '../../src/lib/cellGrouping/loadRules.ts';
 import { addOnlyProblems, codeScheme, isRetestStep, nearestGroups } from '../../src/lib/cellGrouping/naWorkbench.ts';
 
 /** The rules file without the C series (KAN-222, tested in nmcCSeries.test.ts), so this test stays about RC. */
-const yamlText = readFileSync(new URL('../../rules/GroupingRules-NMC.yaml', import.meta.url), 'utf8').replace(
+const yamlText = readFileSync(new URL('../fixtures/rules/GroupingRules-NMC-2char.yaml', import.meta.url), 'utf8').replace(
   / {2}# C series[\s\S]*?(?= {2}- name: "Unassigned")/,
   '',
 );
