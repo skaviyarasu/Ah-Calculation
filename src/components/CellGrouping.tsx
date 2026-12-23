@@ -27,6 +27,8 @@ import {
   resultToCsv,
   summarizeGroups,
   summarizeRun,
+  withMidVBandResult,
+  binCounts,
 } from '../lib/cellGrouping/index.ts';
 import type {
   BatchResult,
@@ -693,7 +695,8 @@ function ReportProcessor({
         const batchPre = batchPreprocess(batch, pre);
         const out = preprocessSheetRows(machineSheetRows(batch), batchPre);
         setMissing(missingRuleColumns(latestParsed.rules, out.frame));
-        const grouped = applySteps(out.frame, latestParsed.rules, { groupCol: groupCol.trim() || DEFAULT_GROUP_COL });
+        // NMC: Mid_V band beside the group, for binning by grade + band (KAN-221)
+        const grouped = withMidVBandResult(applySteps(out.frame, latestParsed.rules, { groupCol: groupCol.trim() || DEFAULT_GROUP_COL }), chemistry);
         setResult(grouped);
         setResultInfo({ chemistry, rules: latest, conversion: { batch, names: batchPre.header ?? [] } });
         setActiveGroup(0);
@@ -729,7 +732,8 @@ function ReportProcessor({
       const preprocessed = !isCsv && pre && fileBytes ? { ...preprocessExcel(fileBytes, pre, sheetName || undefined), pre } : undefined;
       const frame = preprocessed ? preprocessed.frame : workbook.sheet(sheetName || undefined);
       setMissing(missingRuleColumns(latestParsed.rules, frame));
-      const grouped = applySteps(frame, latestParsed.rules, { groupCol: groupCol.trim() || DEFAULT_GROUP_COL });
+      // NMC: Mid_V band beside the group, for binning by grade + band (KAN-221)
+      const grouped = withMidVBandResult(applySteps(frame, latestParsed.rules, { groupCol: groupCol.trim() || DEFAULT_GROUP_COL }), chemistry);
       setResult(grouped);
       setResultInfo({
         chemistry,
@@ -847,6 +851,8 @@ function ReportProcessor({
       ]
     : [];
   const total = result?.frame.length || 1;
+  // NMC bins = grade + Mid_V band (KAN-221), among the cells the result keeps
+  const bins = useMemo(() => (result ? binCounts(result.frame, result.groupCol, result.outputRows) : []), [result]);
   const fileCaption = perCell
     ? `${perCell.length} per-cell report${perCell.length === 1 ? '' : 's'}`
     : workbook && workbook.sheetNames.length > 1
@@ -1193,6 +1199,33 @@ function ReportProcessor({
               </tbody>
             </table>
           </div>
+
+          {bins.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <p className="text-base font-semibold leading-[1.4] text-genie-text">Bins: grade + Mid_V band</p>
+              <p className="text-sm text-genie-text-secondary">
+                Put each cell in the bin of its group and Mid_V band (column "Mid_V band"). One pack takes cells of one bin only. Bands are 15 mV wide; "Not packed" = Mid_V below 3550 mV.
+              </p>
+              <div className="w-full overflow-x-auto">
+                <table className="text-left leading-[1.4]">
+                  <thead>
+                    <tr className="text-sm font-medium text-genie-text-secondary">
+                      <th className="w-[140px] pb-2 pr-4 font-medium">Bin</th>
+                      <th className="w-[80px] pb-2 pr-4 font-medium">Cells</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bins.map((b) => (
+                      <tr key={b.bin} className="border-t border-genie-border">
+                        <td className={`py-1.5 pr-4 text-sm font-medium ${b.band === 'Not packed' || b.band === 'Check test' ? 'text-genie-warning-fg' : 'text-genie-text'}`}>{b.bin}</td>
+                        <td className="py-1.5 pr-4 text-base text-genie-text">{b.cells}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           <div className="flex flex-wrap gap-3">
             <button onClick={exportCsv} title="Same content as the CSV written by categorize_csv.py" className="genie-btn-secondary">

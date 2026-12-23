@@ -4,6 +4,7 @@
  * grouping result as a multi-sheet workbook.
  */
 import * as XLSX from 'xlsx';
+import { MID_V_BAND_COLUMN, binCounts } from './midVBand.ts';
 import { summarizeGroups } from './engine.ts';
 import { frameFromGrid } from './frame.ts';
 import type { RawCell } from './frame.ts';
@@ -107,7 +108,11 @@ export const DEFAULT_CELL_LIST: CellListSheet = { name: 'Cell List', columns: ['
 function cellListSheet(result: GroupingResult, rows: number[], spec: CellListSheet): XLSX.WorkSheet {
   const { frame } = result;
   const named = spec.columns.map((c) => (c === GROUP_COLUMN ? result.groupCol : c));
-  const columns = named.includes(result.groupCol) ? [...new Set(named)] : [...new Set(named), result.groupCol];
+  const listed = named.includes(result.groupCol) ? [...new Set(named)] : [...new Set(named), result.groupCol];
+  // NMC: the Mid_V band right after the group, so the list shows each cell's bin (KAN-221)
+  const columns = frame.data[MID_V_BAND_COLUMN] && !listed.includes(MID_V_BAND_COLUMN)
+    ? listed.flatMap((c) => (c === result.groupCol ? [c, MID_V_BAND_COLUMN] : [c]))
+    : listed;
   const aoa: Array<Array<string | number | boolean>> = [columns];
   for (const r of rows) aoa.push(columns.map((c) => (frame.data[c] ? toSheetValue(frame.data[c][r]) : '')));
   return XLSX.utils.aoa_to_sheet(aoa);
@@ -128,6 +133,8 @@ export function buildResultWorkbook(result: GroupingResult, cellList: CellListSh
   add(cellListSheet(result, result.outputRows, cellList), cellList.name);
   for (const g of groups.filter((x) => !x.rejected)) add(rowsSheet(frame, g.rows), labelText(g.label));
   add(rowsSheet(frame, result.rejectedRows), 'Rejected');
+  const bins = binCounts(frame, result.groupCol, result.outputRows);
+  if (bins.length) add(XLSX.utils.aoa_to_sheet([['Bin', 'Group', 'Mid_V band', 'Cells'], ...bins.map((b) => [b.bin, b.group, b.band, b.cells])]), 'Bins');
 
   const excluded = result.outputRows.length === frame.length ? 0 : frame.length - result.outputRows.length;
   const summary: Array<Array<string | number>> = [
