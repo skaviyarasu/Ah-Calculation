@@ -31,6 +31,8 @@ import Today from '../../src/components/sales/Activities.tsx';
 import SalesDashboard from '../../src/components/sales/Dashboard.tsx';
 import PriceLists from '../../src/components/sales/PriceLists.tsx';
 import { dashboardApi, goalsApi, leadsApi, salesApi, targetsApi, todayApi } from './salesFixtures.ts';
+import ExpoLeads from '../../src/components/marketing/ExpoLeads.tsx';
+import { expoLeadsApi } from './marketingFixtures.ts';
 import PullToRefresh from '../../src/components/PullToRefresh.tsx';
 import UnassignedCells from '../../src/components/UnassignedCells.tsx';
 import { naCellsProps } from './gradingFixtures.ts';
@@ -63,6 +65,8 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'sales-price-calculator': { label: 'Price calculator', render: () => <PriceCalculator api={salesApi} initial={{ lines: [{ packId: 'sp2', quantity: 2 }, { packId: 'sp5', quantity: 1 }], forWhom: 'Sri Balaji EV Motors' }} /> },
   'sales-price-rates': { label: 'Price per Wh', render: () => <PriceRates api={salesApi} /> },
   // KAN-141: leads (admin view: all salespeople) and one lead with models and its price list.
+  'marketing-expo-leads': { label: 'Expo leads', render: () => <ExpoLeads api={expoLeadsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} /> },
+  'marketing-expo-leads-admin': { label: 'Expo leads', render: () => <ExpoLeads api={expoLeadsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin /> },
   'sales-leads': { label: 'Leads', render: () => <Leads api={leadsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin /> },
   // KAN-143: Price lists (choose a lead; with a lead chosen) and the history.
   'sales-price-lists': { label: 'Price lists', render: () => <PriceLists api={leadsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} onOpenLead={() => undefined} /> },

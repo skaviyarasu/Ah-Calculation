@@ -24,6 +24,7 @@ import CustomerMeasures from "./components/vehicleService/CustomerMeasures";
 import PriceCalculator from "./components/sales/PriceCalculator";
 import PriceRates from "./components/sales/PriceRates";
 import Leads from "./components/sales/Leads";
+import ExpoLeads from "./components/marketing/ExpoLeads";
 import Targets from "./components/sales/Targets";
 import GoalPlan from "./components/sales/GoalPlan";
 import Today from "./components/sales/Activities";
@@ -38,9 +39,10 @@ import { useBranch } from "./hooks/useBranch";
 import { useCellGroupingAccess } from "./hooks/useCellGroupingAccess";
 import { useVehicleServiceAccess } from "./hooks/useVehicleServiceAccess";
 import { useSalesAccess } from "./hooks/useSalesAccess";
+import { useMarketingAccess } from "./hooks/useMarketingAccess";
 import { useJobOptimizerAccess } from "./hooks/useJobOptimizerAccess";
 import { landingView } from "./lib/landing";
-import { auth, cellGrouping, priceCalculator, salesActivities, salesDashboard, salesGoals, salesLeads, salesTargets, vehicleService } from "./lib/supabase";
+import { auth, cellGrouping, expoLeads, priceCalculator, salesActivities, salesDashboard, salesGoals, salesLeads, salesTargets, vehicleService } from "./lib/supabase";
 import { ROLE_METADATA } from "./constants/rolePermissionMatrix";
 
 // Office-network restriction for Group cells (database/20_cell_grouping_office_network.sql)
@@ -125,6 +127,8 @@ function MainApp() {
   // KAN-139: sales price calculator (Sales role) and price per Wh + packs (admin).
   // KAN-167: admin rights per module (admin_service, admin_sales, admin_cell_grading); Administrator has all.
   const { canUse: canUsePriceCalculator, canManage: canManagePrices, canAdmin: canAdminSales, loading: salesLoading } = useSalesAccess(isAdmin, loading);
+  // KAN-226: Marketing (expo leads): members record their own leads; the marketing admin sees all.
+  const { canRecord: canRecordExpoLeads, canAdmin: canAdminMarketing, loading: marketingLoading } = useMarketingAccess(isAdmin, loading);
   // A scanned unit sticker opens the app at ?unit=TAG: show that unit under Job cards.
   const [scannedUnitTag] = useState(() => new URLSearchParams(window.location.search).get("unit"));
   useEffect(() => {
@@ -178,6 +182,11 @@ function MainApp() {
       setCurrentView("ah-balancer");
     }
   }, [currentView, canUsePriceCalculator, canManagePrices, salesLoading]);
+
+  // Redirect away from the marketing views without access (KAN-226)
+  useEffect(() => {
+    if (!marketingLoading && currentView === "marketing-expo-leads" && !canRecordExpoLeads) setCurrentView("ah-balancer");
+  }, [currentView, canRecordExpoLeads, marketingLoading]);
 
   // Redirect away from inventory/accounting views if user doesn't have permission
   useEffect(() => {
@@ -249,6 +258,12 @@ function MainApp() {
         ],
       },
       {
+        id: "marketing",
+        label: "Marketing",
+        breadcrumb: "Marketing",
+        items: canRecordExpoLeads ? [{ id: "marketing-expo-leads", label: "Expo leads", description: "Record expo visitors: name, mobile, segment, follow-up and notes, with voice typing (KAN-226)" }] : [],
+      },
+      {
         id: "stores",
         label: "Inventory & accounts",
         breadcrumb: "Inventory & accounts",
@@ -267,12 +282,12 @@ function MainApp() {
       },
     ].filter((group) => group.items.length > 0),
     touchOnly
-  ), [canViewInventory, isAdmin, canUseJobOptimizer, canAdminGrading, canUseCellGrouping, canViewJobCards, canManageJobCards, canManageServiceSetup, canRecordOwnWork, canSeeCost, canUsePriceCalculator, canManagePrices, touchOnly]);
+  ), [canViewInventory, isAdmin, canUseJobOptimizer, canAdminGrading, canUseCellGrouping, canViewJobCards, canManageJobCards, canManageServiceSetup, canRecordOwnWork, canSeeCost, canUsePriceCalculator, canManagePrices, canRecordExpoLeads, touchOnly]);
 
   // KAN-112: a page restored after a refresh that is not in the menu (any more) goes to the default page:
   // Job Optimizer when the person may use it (KAN-168), else the first page in their menu (on a phone or
   // tablet, KAN-114, the first page they may use there).
-  const accessLoading = loading || groupingLoading || serviceLoading || salesLoading || optimizerLoading;
+  const accessLoading = loading || groupingLoading || serviceLoading || salesLoading || marketingLoading || optimizerLoading;
   useEffect(() => {
     if (accessLoading) return;
     if (navigationGroups.some((g) => g.items.some((i) => i.id === currentView))) return;
@@ -471,6 +486,9 @@ function MainApp() {
                   openView("sales-leads");
                 }}
               />
+            )}
+            {currentView === "marketing-expo-leads" && canRecordExpoLeads && currentUser && (
+              <ExpoLeads api={expoLeads} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={canAdminMarketing} />
             )}
             {currentView === "inventory" && <InventoryManagement />}
             {currentView === "accounting" && <AccountingDashboard />}

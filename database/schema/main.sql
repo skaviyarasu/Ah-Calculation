@@ -593,3 +593,10 @@
 -- atlas:import policies/price_rates_readable.sql
 -- atlas:import policies/price_rates_managed.sql
 -- atlas:import policies/rate_history_readable.sql
+-- atlas:import functions/mk_can.sql
+-- atlas:import tables/mk_expo_leads.sql
+-- atlas:import functions/mk_expo_lead_ok.sql
+-- atlas:import functions/mk_expo_leads_stamp.sql
+-- atlas:import functions/mk_team_names.sql
+-- atlas:import triggers/mk_expo_leads_mk_expo_leads_stamp.sql
+-- atlas:import policies/own_expo_leads.sql

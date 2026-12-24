@@ -71,15 +71,17 @@ Deno.serve(async (req) => {
   const { data: userData, error: userError } = await asCaller.auth.getUser();
   if (userError || !userData.user) return fail(401, 'not_signed_in', 'Your session has expired. Sign in again.');
   // KAN-218: sales (use_price_calculator) or service (view_job_cards, or record_own_work for technicians).
+  // KAN-226: marketing (record_expo_leads) for the expo lead form.
   const checks = await Promise.all([
     asCaller.rpc('sp_can', { p_permission: 'use_price_calculator' }),
     asCaller.rpc('vehicle_service_can', { p_permission: 'view_job_cards' }),
     asCaller.rpc('vehicle_service_can', { p_permission: 'record_own_work' }),
+    asCaller.rpc('mk_can', { p_permission: 'record_expo_leads' }),
   ]);
   if (!checks.some((c) => c.data === true)) {
     const permError = checks.find((c) => c.error)?.error;
     if (permError) return fail(500, 'failed', `Could not check your permission: ${permError.message}`);
-    return fail(403, 'not_allowed', 'Voice typing is for the sales and service teams.');
+    return fail(403, 'not_allowed', 'Voice typing is for the sales, service and marketing teams.');
   }
 
   // 2. The recording.

@@ -91,7 +91,7 @@ export function cloudErrorText(code: string | null | undefined): string {
     case 'not_signed_in':
       return 'Your session has ended. Sign in again, then use the mic.';
     case 'not_allowed':
-      return 'Voice typing is for the sales and service teams. Ask the administrator for access.';
+      return 'Voice typing is for the sales, service and marketing teams. Ask the administrator for access.';
     case 'not_set_up':
       return 'Voice typing is not set up on the server yet. Using the phone’s own voice typing for now.';
     case 'no_credits':

@@ -31,6 +31,10 @@ export const ROLE_METADATA = {
     label: 'Sales',
     description: 'Uses the price calculator (LFP and NMC pack prices from the price per Wh, with GST) and keeps own leads with price lists. Cannot change prices or see other salespeople\'s leads.'
   },
+  marketing: {
+    label: 'Marketing',
+    description: 'Records expo leads (name, mobile, customer segment, follow-up, notes) with voice typing and sees own leads. Cannot see other members\' leads (KAN-226).'
+  },
   operator: {
     label: 'Operator',
     description: 'Processes cell grading reports with the grouping rules published by an administrator.'
@@ -211,6 +215,26 @@ export const PERMISSION_MATRIX = [
         label: 'Sales admin',
         actions: {
           others: [makeEntry('admin_sales', 'sales', 'Sales admin', 'All leads and assigning them, team views, targets, approving plans, replying to challenges, validating orders. Also opens the sales screens (KAN-217). Not prices, users or roles (KAN-167).')]
+        }
+      }
+    ]
+  },
+  {
+    module: 'Marketing',
+    description: 'Expo leads: record visitors at expos and events, with voice typing (KAN-226).',
+    rows: [
+      {
+        key: 'marketing_expo_leads',
+        label: 'Expo leads',
+        actions: {
+          create: [makeEntry('record_expo_leads', 'marketing', 'Record expo leads', 'Record expo visitors and see, change and remove own expo leads.')]
+        }
+      },
+      {
+        key: 'marketing_admin',
+        label: 'Marketing admin',
+        actions: {
+          others: [makeEntry('admin_marketing', 'marketing', 'Marketing admin', 'See, change and download every member\'s expo leads. Also opens Expo leads. Not users or roles.')]
         }
       }
     ]
