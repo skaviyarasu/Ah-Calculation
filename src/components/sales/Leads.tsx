@@ -465,6 +465,7 @@ function LeadList({
                     <span className="block text-sm text-genie-text-secondary">
                       {l.phone}
                       {` · ${l.location}`}
+                      {l.source === 'expo' ? ' · from the expo' : ''}
                       {isAdmin ? ` · ${ownerName(l.owner_id)}` : ''}
                     </span>
                   </span>
@@ -621,6 +622,12 @@ function LeadPage({
             </a>
           </div>
         </div>
+        {lead.source_note && (
+          <div className="rounded-genie-md border border-genie-info-border bg-genie-info-bg px-4 py-3">
+            <p className="text-sm font-semibold text-genie-info-fg">From Marketing{lead.source === 'expo' ? ' (expo)' : ''}</p>
+            <p className="whitespace-pre-wrap text-sm leading-[1.4] text-genie-text">{lead.source_note}</p>
+          </div>
+        )}
         <LeadFields draft={draft} setDraft={setDraft} idPrefix="lead" />
         <div>
           <button type="button" className="genie-btn-secondary" disabled={busy || !changed || !!problem} onClick={save}>

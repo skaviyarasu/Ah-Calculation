@@ -4,6 +4,10 @@
 -- create "mk_expo_leads_stamp" function
 CREATE FUNCTION "mk_expo_leads_stamp" () RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+  -- KAN-228: a lead handed to Sales stays as it was (only the link is cleared when Sales removes its lead)
+  IF OLD.handed_over_at IS NOT NULL AND (to_jsonb(NEW) - 'sales_lead_id' - 'updated_at') IS DISTINCT FROM (to_jsonb(OLD) - 'sales_lead_id' - 'updated_at') THEN
+    RAISE EXCEPTION 'This lead was handed to Sales and cannot be changed.' USING ERRCODE = 'check_violation';
+  END IF;
   IF NEW.owner_id IS DISTINCT FROM OLD.owner_id THEN
     IF NOT mk_can('admin_marketing') THEN
       RAISE EXCEPTION 'An expo lead stays with the member who recorded it; only the marketing admin gives it to another member.' USING ERRCODE = 'check_violation';

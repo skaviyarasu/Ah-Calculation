@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { Due, ExpoLead, ExpoLeadInput, ExpoLeadRow, FollowUp, FollowUpArgs, FollowUpHow, Segment, Status } from '../../lib/marketing/expoLeads.ts';
+import type { Due, ExpoLead, ExpoLeadInput, ExpoLeadRow, FollowUp, FollowUpArgs, FollowUpHow, HandOverArgs, SalesProgress, Segment, Status } from '../../lib/marketing/expoLeads.ts';
 import {
   FOLLOW_UP_HOW,
   SEGMENTS,
   STATUSES,
+  canHandOver,
   cleanExpoLead,
   dayFromToday,
   dueByMember,
@@ -15,13 +16,14 @@ import {
   followUpLabel,
   matchesExpoLead,
   recordedToday,
+  salesStageLabel,
   saveErrorText,
   segmentLabel,
   toInput,
 } from '../../lib/marketing/expoLeads.ts';
 import { ConfirmButton, ErrorBox, Field, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
 import VoiceInput from '../VoiceInput.tsx';
-import { DueByMemberCard, DuplicatesCard, FollowUpPanel, History, StatusPill, showDate } from './expoLeadParts.tsx';
+import { DueByMemberCard, DuplicatesCard, FollowUpPanel, HandOverPanel, History, StatusPill, showDate } from './expoLeadParts.tsx';
 
 /**
  * KAN-226: Expo leads (Marketing). Record each expo visitor: expo name (kept on this phone for the next lead),
@@ -45,6 +47,12 @@ export interface ExpoLeadsApi {
   assignLeads(ids: string[], ownerId: string): Promise<number>;
   /** Marketing admin: keep one lead, move the other's notes and follow-ups to it, remove the other. */
   mergeLeads(keepId: string, dropId: string): Promise<ExpoLead>;
+  /** KAN-228 marketing admin: salespeople to hand leads to. */
+  listSalespeople(): Promise<{ user_id: string; name: string }[]>;
+  /** KAN-228: Sales stage of the handed-over leads. */
+  listSalesProgress(): Promise<SalesProgress[]>;
+  /** KAN-228 marketing admin: hand an interested lead to a salesperson; returns the expo lead (now converted). */
+  handOver(args: HandOverArgs): Promise<ExpoLead>;
 }
 
 export type TeamMember = { user_id: string; name: string; is_member: boolean };
@@ -159,6 +167,9 @@ function LeadRowView({
   today,
   ticked,
   onTick,
+  progress,
+  salespeople,
+  onHandedOver,
 }: {
   lead: ExpoLead;
   ownerName: string | null;
@@ -169,8 +180,11 @@ function LeadRowView({
   today: string;
   ticked?: boolean;
   onTick?: (on: boolean) => void;
+  progress?: SalesProgress;
+  salespeople?: { user_id: string; name: string }[];
+  onHandedOver?: (l: ExpoLead) => void;
 }) {
-  const [mode, setMode] = useState<'view' | 'edit' | 'follow'>('view');
+  const [mode, setMode] = useState<'view' | 'edit' | 'follow' | 'hand'>('view');
   const [editing, setEditing] = useState<ExpoLeadInput | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [historyVersion, setHistoryVersion] = useState(0);
@@ -223,11 +237,20 @@ function LeadRowView({
         </div>
       </li>
     );
+  const handOver = async (args: HandOverArgs) => {
+    const l = await api.handOver(args);
+    onSaved(l);
+    onHandedOver?.(l);
+    setMode('view');
+    setShowHistory(true);
+    setHistoryVersion((v) => v + 1);
+  };
+  const handed = Boolean(lead.handed_over_at);
   const due = dueOf(lead, today);
   const dueTone = due === 'overdue' ? 'font-semibold text-genie-danger-fg' : due === 'today' ? 'font-semibold text-genie-warning-fg' : 'text-genie-text-secondary';
   return (
     <li className="flex gap-3 border-t border-genie-border py-3 leading-[1.4]">
-      {onTick && (
+      {onTick && !handed && (
         <label className="flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center" title="Tick to give to another member">
           <input type="checkbox" className="h-5 w-5" checked={Boolean(ticked)} aria-label={`Tick ${lead.name}`} onChange={(e) => onTick(e.target.checked)} />
         </label>
@@ -244,7 +267,11 @@ function LeadRowView({
         </div>
         <p className="text-sm">
           <span className={dueTone}>
-            {lead.follow_up_how
+            {handed
+              ? progress
+                ? `Handed to Sales: ${progress.salesperson} · ${salesStageLabel(progress.stage)}`
+                : 'Handed to Sales (the Sales lead was removed)'
+              : lead.follow_up_how
               ? `${due === 'overdue' ? 'Overdue: ' : due === 'today' ? 'Today: ' : 'Next: '}${followUpLabel(lead.follow_up_how)} on ${showDate(lead.follow_up_on)}`
               : lead.status === 'not_interested'
                 ? `Not interested: ${lead.status_reason ?? ''}`
@@ -260,11 +287,22 @@ function LeadRowView({
         <ErrorBox message={error} />
         {mode === 'follow' ? (
           <FollowUpPanel lead={lead} onRecord={record} onCancel={() => setMode('view')} />
+        ) : mode === 'hand' && salespeople ? (
+          <HandOverPanel lead={lead} salespeople={salespeople} onHandOver={handOver} onCancel={() => setMode('view')} />
+        ) : handed ? (
+          <div className="flex flex-wrap items-center gap-y-2">
+            <LinkButton onClick={() => setShowHistory((s) => !s)}>{showHistory ? 'Hide follow-ups' : 'Follow-ups'}</LinkButton>
+          </div>
         ) : (
           <div className="flex flex-wrap items-center gap-y-2">
             <button type="button" className="genie-btn-secondary mr-3" disabled={busy} onClick={() => setMode('follow')}>
               Record follow-up
             </button>
+            {salespeople && canHandOver(lead) && (
+              <button type="button" className="genie-btn-secondary mr-3" disabled={busy} onClick={() => setMode('hand')}>
+                Hand over to Sales
+              </button>
+            )}
             <LinkButton onClick={() => setShowHistory((s) => !s)}>{showHistory ? 'Hide follow-ups' : 'Follow-ups'}</LinkButton>
             <LinkButton
               disabled={busy}
@@ -305,7 +343,7 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
   const [query, setQuery] = useState('');
   const [who, setWho] = useState<string>(isAdmin ? 'all' : 'mine');
   const [segment, setSegment] = useState<Segment | ''>('');
-  const [status, setStatus] = useState<Status | 'open' | ''>('');
+  const [status, setStatus] = useState<Status | 'open' | 'handed' | ''>('');
   const [due, setDue] = useState<Due | 'all'>('all');
   const [sort, setSort] = useState<'newest' | 'follow_up'>('newest');
   const [ticked, setTicked] = useState<Set<string>>(new Set());
@@ -313,16 +351,26 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
   const [assigning, setAssigning] = useState(false);
   const [assignNote, setAssignNote] = useState<string | null>(null);
   const [assignError, setAssignError] = useState<string | null>(null);
+  const [salespeople, setSalespeople] = useState<{ user_id: string; name: string }[]>([]);
+  const [progress, setProgress] = useState<Record<string, SalesProgress>>({});
+  const [handNote, setHandNote] = useState<string | null>(null);
   const today = dayFromToday(0);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const [list, people] = await Promise.all([api.listLeads(), api.listTeam().catch(() => [] as TeamMember[])]);
+        const [list, people, sellers, moves] = await Promise.all([
+          api.listLeads(),
+          api.listTeam().catch(() => [] as TeamMember[]),
+          isAdmin ? api.listSalespeople().catch(() => []) : Promise.resolve([]),
+          api.listSalesProgress().catch(() => [] as SalesProgress[]),
+        ]);
         if (cancelled) return;
         setLeads(list);
         setTeam(people);
+        setSalespeople(sellers);
+        setProgress(Object.fromEntries(moves.map((m) => [m.expo_lead_id, m])));
       } catch (e) {
         if (!cancelled) setLoadError(errorText(e));
       }
@@ -330,7 +378,7 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
     return () => {
       cancelled = true;
     };
-  }, [api]);
+  }, [api, isAdmin]);
 
   const save = async () => {
     const problem = expoLeadProblem(draft);
@@ -356,7 +404,7 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
   const nameOf = (id: string | null) => (id ? ownerName(id) : 'Someone');
   const mine = (l: ExpoLead) => who === 'all' || (who === 'mine' ? l.owner_id === me.id : l.owner_id === who);
   const base = useMemo(
-    () => (leads ?? []).filter((l) => mine(l) && (!segment || l.segment === segment) && (!status || (status === 'open' ? !['not_interested', 'converted'].includes(l.status) : l.status === status)) && matchesExpoLead(l, query)),
+    () => (leads ?? []).filter((l) => mine(l) && (!segment || l.segment === segment) && (!status || (status === 'open' ? !['not_interested', 'converted'].includes(l.status) : status === 'handed' ? Boolean(l.handed_over_at) : l.status === status)) && matchesExpoLead(l, query)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [leads, who, segment, status, query, me.id]
   );
@@ -449,9 +497,10 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
             <input className={field} value={query} type="search" placeholder="Name, mobile, notes or expo" onChange={(e) => setQuery(e.target.value)} />
           </Field>
           <Field label="Status" className="basis-40">
-            <select className={field} value={status} onChange={(e) => setStatus(e.target.value as Status | 'open' | '')}>
+            <select className={field} value={status} onChange={(e) => setStatus(e.target.value as Status | 'open' | 'handed' | '')}>
               <option value="">All statuses</option>
               <option value="open">Still open</option>
+              <option value="handed">Handed to Sales</option>
               {STATUSES.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.label}
@@ -512,6 +561,11 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
             </button>
           </div>
         )}
+        {handNote && (
+          <div role="status" className="rounded-genie-md border border-genie-success-border bg-genie-success-bg px-4 py-3 text-sm text-genie-success-fg">
+            {handNote}
+          </div>
+        )}
         <ErrorBox message={assignError} />
         {assignNote && (
           <div role="status" className="rounded-genie-md border border-genie-success-border bg-genie-success-bg px-4 py-3 text-sm text-genie-success-fg">
@@ -549,6 +603,13 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
                           })
                       : undefined
                   }
+                  progress={progress[l.id]}
+                  salespeople={isAdmin ? salespeople : undefined}
+                  onHandedOver={(n) => {
+                    const seller = salespeople.find((s) => s.user_id === n.handed_over_to)?.name ?? 'the salesperson';
+                    setProgress((p) => ({ ...p, [n.id]: { expo_lead_id: n.id, salesperson: seller, stage: 'lead', stage_changed_at: new Date().toISOString() } }));
+                    setHandNote(`${n.name} handed to ${seller}. They have a call for today in Sales.`);
+                  }}
                   onSaved={(n) => setLeads((all) => (all ?? []).map((x) => (x.id === n.id ? n : x)))}
                   onRemoved={(id) => setLeads((all) => (all ?? []).filter((x) => x.id !== id))}
                 />

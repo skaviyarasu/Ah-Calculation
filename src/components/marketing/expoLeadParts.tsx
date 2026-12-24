@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import type { ExpoLead, FollowUp, FollowUpArgs, FollowUpHow, FollowUpInput, MemberDue, Status } from '../../lib/marketing/expoLeads.ts';
-import { FOLLOW_UP_HOW, STATUSES, dayFromToday, followUpArgs, followUpLabel, followUpProblem, isClosed, newFollowUp, statusLabel } from '../../lib/marketing/expoLeads.ts';
+import type { ExpoLead, FollowUp, FollowUpArgs, FollowUpHow, FollowUpInput, HandOverArgs, HandOverInput, MemberDue, Status } from '../../lib/marketing/expoLeads.ts';
+import { FOLLOW_UP_HOW, STATUSES, dayFromToday, emptyHandOver, followUpArgs, followUpLabel, followUpProblem, handOverArgs, handOverProblem, isClosed, newFollowUp, statusLabel } from '../../lib/marketing/expoLeads.ts';
 import { ConfirmButton, ErrorBox, Field, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
 import VoiceInput from '../VoiceInput.tsx';
 
@@ -241,5 +241,72 @@ export function DuplicatesCard({ groups, nameOf, onMerge }: { groups: ExpoLead[]
         ))}
       </ul>
     </section>
+  );
+}
+
+/** KAN-228: marketing admin hands an interested lead to a salesperson; the location Sales needs is asked here. */
+export function HandOverPanel({
+  lead,
+  salespeople,
+  onHandOver,
+  onCancel,
+}: {
+  lead: ExpoLead;
+  salespeople: { user_id: string; name: string }[];
+  onHandOver: (args: HandOverArgs) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [h, setH] = useState<HandOverInput>(emptyHandOver);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const set = (patch: Partial<HandOverInput>) => setH((x) => ({ ...x, ...patch }));
+  const save = async () => {
+    const problem = handOverProblem(h);
+    if (problem) return setError(problem);
+    setBusy(true);
+    setError(null);
+    try {
+      await onHandOver(handOverArgs(lead.id, h));
+    } catch (e) {
+      setError(errorText(e));
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-4 rounded-genie-md bg-genie-muted p-4">
+      <p className="text-base font-semibold text-genie-text">Hand {lead.name} to Sales</p>
+      <p className="text-xs leading-[1.4] text-genie-text-secondary">
+        The salesperson gets a Sales lead with the notes and follow-ups, and a call for today. This lead then becomes Converted and can no longer be changed.
+      </p>
+      {salespeople.length === 0 ? (
+        <p className="text-sm text-genie-text">No salespeople yet: give someone the Sales role in Admin Studio first.</p>
+      ) : (
+        <Field label="Salesperson" className="w-full md:basis-72">
+          <select className={field} value={h.salesperson} onChange={(e) => set({ salesperson: e.target.value })}>
+            <option value="">Pick a salesperson</option>
+            {salespeople.map((s) => (
+              <option key={s.user_id} value={s.user_id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      <Field label="Location (area or town)" className="w-full">
+        <VoiceInput english voiceLabel="Location" id={`ho-${lead.id}-location`} value={h.location} maxLength={200} placeholder="Anna Nagar, Chennai" onValueChange={(v) => set({ location: v })} />
+      </Field>
+      <Field label="Map link (optional)" className="w-full">
+        <input className={field} type="url" inputMode="url" value={h.map_link} maxLength={500} placeholder="https://maps.app.goo.gl/…" onChange={(e) => set({ map_link: e.target.value })} />
+      </Field>
+      <ErrorBox message={error} />
+      <div className="flex flex-wrap gap-3">
+        <button type="button" className="genie-btn-secondary" disabled={busy || salespeople.length === 0} onClick={save}>
+          {busy ? 'Handing over…' : 'Hand over to Sales'}
+        </button>
+        <button type="button" className="genie-btn-secondary" disabled={busy} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </div>
   );
 }

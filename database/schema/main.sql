@@ -606,3 +606,8 @@
 -- atlas:import functions/mk_merge_expo_leads.sql
 -- atlas:import policies/follow_ups_of_visible_leads.sql
 -- atlas:import policies/follow_ups_added.sql
+-- atlas:import functions/mk_expo_leads_keep_handed.sql
+-- atlas:import triggers/mk_expo_leads_mk_expo_leads_keep_handed.sql
+-- atlas:import functions/mk_hand_over_to_sales.sql
+-- atlas:import functions/mk_sales_progress.sql
+-- atlas:import functions/mk_salespeople.sql
