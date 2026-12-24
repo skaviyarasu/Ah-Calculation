@@ -1,7 +1,7 @@
 /** KAN-226: expo lead form rules (Marketing). */
 import { describe, expect, it } from 'vitest';
 import type { ExpoLead } from '../../src/lib/marketing/expoLeads.ts';
-import { cleanExpoLead, dayFromToday, emptyInput, expoLeadProblem, exportRows, matchesExpoLead, recordedToday, saveErrorText, toInput, STATUSES, dueByMember, dueOf, duplicateGroups, followUpArgs, followUpProblem, isClosed, newFollowUp, statusLabel } from '../../src/lib/marketing/expoLeads.ts';
+import { cleanExpoLead, dayFromToday, emptyInput, expoLeadProblem, exportRows, matchesExpoLead, recordedToday, saveErrorText, toInput, STATUSES, dueByMember, dueOf, duplicateGroups, followUpArgs, followUpProblem, isClosed, newFollowUp, statusLabel, canHandOver, emptyHandOver, handOverProblem, handOverArgs, salesStageLabel } from '../../src/lib/marketing/expoLeads.ts';
 
 const good = { ...emptyInput('EV Expo Chennai'), name: ' Ravi Kumar ', mobile: '+91 98765-43210', segment: 'ev_owner' as const };
 
@@ -122,6 +122,21 @@ describe('Expo lead form (KAN-226)', () => {
     expect(rows[1]).toContain('Not interested');
     expect(rows[1]).toContain('Price');
     expect(statusLabel('converted')).toBe('Converted');
+  });
+
+  // KAN-228
+  it('hands over only interested leads, once, with a salesperson and an English location', () => {
+    expect(canHandOver({ status: 'interested', handed_over_at: null })).toBe(true);
+    expect(canHandOver({ status: 'contacted', handed_over_at: null })).toBe(false);
+    expect(canHandOver({ status: 'interested', handed_over_at: '2026-12-24T10:00:00Z' })).toBe(false);
+    const h = emptyHandOver();
+    expect(handOverProblem(h)).toMatch(/salesperson/);
+    expect(handOverProblem({ ...h, salesperson: 's1' })).toMatch(/location/);
+    expect(handOverProblem({ ...h, salesperson: 's1', location: 'அண்ணா நகர்' })).toMatch(/English letters/);
+    expect(handOverProblem({ ...h, salesperson: 's1', location: 'Anna Nagar', map_link: 'near bus stand' })).toMatch(/http/);
+    expect(handOverProblem({ ...h, salesperson: 's1', location: ' Anna Nagar ' })).toBeNull();
+    expect(handOverArgs('l1', { salesperson: 's1', location: ' Anna Nagar ', map_link: ' ' })).toEqual({ p_lead: 'l1', p_salesperson: 's1', p_location: 'Anna Nagar', p_map_link: null });
+    expect(salesStageLabel('prospect')).toBe('Prospect');
   });
 });
 

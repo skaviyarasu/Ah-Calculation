@@ -37,6 +37,9 @@ export interface Lead {
   stage_changed_at?: string;
   /** KAN-144: what the customer asks for, as V / Ah / quantity. */
   needs?: LeadNeed[];
+  /** KAN-228: 'expo' when Marketing handed the lead over, with Marketing's note. */
+  source?: string | null;
+  source_note?: string | null;
 }
 
 export interface LeadInput {

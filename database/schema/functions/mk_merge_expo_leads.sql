@@ -17,6 +17,9 @@ BEGIN
   IF k.id IS NULL OR d.id IS NULL OR k.id = d.id THEN
     RAISE EXCEPTION 'Pick two different leads.' USING ERRCODE = 'check_violation';
   END IF;
+  IF k.handed_over_at IS NOT NULL OR d.handed_over_at IS NOT NULL THEN
+    RAISE EXCEPTION 'A lead handed to Sales cannot be merged.' USING ERRCODE = 'check_violation';
+  END IF;
   IF k.mobile <> d.mobile THEN
     RAISE EXCEPTION 'Only leads with the same mobile can be merged.' USING ERRCODE = 'check_violation';
   END IF;

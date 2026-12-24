@@ -10,6 +10,9 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'This lead is not yours, or it was removed.' USING ERRCODE = 'check_violation';
   END IF;
+  IF l.handed_over_at IS NOT NULL THEN
+    RAISE EXCEPTION 'This lead was handed to Sales: the salesperson follows it up now.' USING ERRCODE = 'check_violation';
+  END IF;
   INSERT INTO mk_expo_lead_follow_ups (lead_id, how, outcome, status_before, status_after, next_follow_up_on, next_follow_up_how)
   VALUES (p_lead, p_how, btrim(p_outcome), l.status, p_status, p_next_on, p_next_how);
   UPDATE mk_expo_leads

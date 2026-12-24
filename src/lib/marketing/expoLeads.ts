@@ -58,6 +58,11 @@ export interface ExpoLead {
   status_changed_at: string;
   assigned_by: string | null;
   assigned_at: string | null;
+  /** KAN-228: handed to Sales (read-only after); the Sales lead link is cleared if Sales removes it. */
+  sales_lead_id?: string | null;
+  handed_over_to?: string | null;
+  handed_over_by?: string | null;
+  handed_over_at?: string | null;
 }
 
 /** One follow-up in a lead's history (how is null for a merge note). */
@@ -264,3 +269,48 @@ export function saveErrorText(message: string): string {
   if (/mk_expo_leads_closed_check/i.test(message)) return 'This lead is closed (not interested or converted), so it has no next follow-up. Record a follow-up to open it again.';
   return message;
 }
+
+/** KAN-228: the hand-over to Sales form. */
+export interface HandOverInput {
+  salesperson: string;
+  location: string;
+  map_link: string;
+}
+export const emptyHandOver = (): HandOverInput => ({ salesperson: '', location: '', map_link: '' });
+
+/** Where a handed-over lead is in Sales. */
+export interface SalesProgress {
+  expo_lead_id: string;
+  salesperson: string;
+  stage: string;
+  stage_changed_at: string;
+}
+
+/** Only an interested lead not yet handed over can go to Sales. */
+export const canHandOver = (l: Pick<ExpoLead, 'status' | 'handed_over_at'>) => l.status === 'interested' && !l.handed_over_at;
+
+/** What is wrong with the hand-over, or null. Location in English letters (Sales rule, KAN-153). */
+export function handOverProblem(h: HandOverInput): string | null {
+  if (!h.salesperson) return 'Pick the salesperson.';
+  const loc = h.location.trim();
+  if (!loc) return 'Type or speak the location (area or town): Sales needs it.';
+  if (loc.length > 200) return 'The location is longer than 200 letters.';
+  const english = englishProblem(loc, 'the location');
+  if (english) return english;
+  const map = h.map_link.trim();
+  if (map && !/^https?:\/\//i.test(map)) return 'The map link must start with http:// or https://. Leave it empty if you have none.';
+  if (map.length > 500) return 'The map link is too long.';
+  return null;
+}
+
+/** Arguments for mk_hand_over_to_sales. Call after handOverProblem. */
+export const handOverArgs = (leadId: string, h: HandOverInput) => ({
+  p_lead: leadId,
+  p_salesperson: h.salesperson,
+  p_location: h.location.trim(),
+  p_map_link: h.map_link.trim() || null,
+});
+export type HandOverArgs = ReturnType<typeof handOverArgs>;
+
+const SALES_STAGES: Record<string, string> = { lead: 'Lead', prospect: 'Prospect', negotiation: 'Negotiation', customer: 'Customer', lost: 'Lost' };
+export const salesStageLabel = (s: string) => SALES_STAGES[s] ?? s;

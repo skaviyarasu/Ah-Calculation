@@ -3729,7 +3729,7 @@ export const priceCalculator = {
 // shows a salesperson only their own leads; the admin sees everyone's.
 // KAN-144: type, stage, expected close and the need lines (V, Ah, quantity) come with each lead.
 const NEED_COLUMNS = 'id, lead_id, voltage_v, capacity_ah, quantity, chemistry, use_for, pack_id, created_at'
-const LEAD_COLUMNS = `id, owner_id, name, company, phone, location, latitude, longitude, map_link, created_at, updated_at, assigned_by, assigned_at, lead_type, stage, lost_reason, expected_close, stage_changed_at, sp_lead_packs(pack_id), sp_lead_needs(${NEED_COLUMNS})`
+const LEAD_COLUMNS = `id, owner_id, name, company, phone, location, latitude, longitude, map_link, created_at, updated_at, assigned_by, assigned_at, lead_type, stage, lost_reason, expected_close, stage_changed_at, source, source_note, sp_lead_packs(pack_id), sp_lead_needs(${NEED_COLUMNS})`
 const toNeed = (n) => ({ ...n, voltage_v: Number(n.voltage_v), capacity_ah: Number(n.capacity_ah), quantity: Number(n.quantity) })
 const toLead = (row) => {
   const { sp_lead_packs: chosen, sp_lead_needs: needs, ...lead } = row
@@ -4090,7 +4090,7 @@ export const salesDashboard = {
 
 // KAN-226: expo leads (Marketing). A member sees their own leads; the marketing admin (admin_marketing) and the
 // Administrator see everyone's (row-level security on mk_expo_leads, migration 20261224100000).
-const EXPO_LEAD_COLUMNS = 'id, owner_id, event_name, name, mobile, segment, follow_up_on, follow_up_how, notes, brand, selling_entity, created_at, updated_at, status, status_reason, status_changed_at, assigned_by, assigned_at'
+const EXPO_LEAD_COLUMNS = 'id, owner_id, event_name, name, mobile, segment, follow_up_on, follow_up_how, notes, brand, selling_entity, created_at, updated_at, status, status_reason, status_changed_at, assigned_by, assigned_at, sales_lead_id, handed_over_to, handed_over_by, handed_over_at'
 export const expoLeads = {
   /** canRecord: record expo leads (Marketing role, marketing admin, admin); canAdmin: see all leads (admin_marketing, admin). */
   async getAccess() {
@@ -4144,6 +4144,26 @@ export const expoLeads = {
   async assignLeads(ids, ownerId) {
     const rows = spData(await supabase.from('mk_expo_leads').update({ owner_id: ownerId }).in('id', ids).select('id')) || []
     return rows.length
+  },
+
+  /** Marketing admin: salespeople a lead can be handed to (KAN-228). */
+  async listSalespeople() {
+    const { data, error } = await supabase.rpc('mk_salespeople')
+    if (error) return []
+    return data || []
+  },
+
+  /** Sales stage of the handed-over leads the caller can see (KAN-228). */
+  async listSalesProgress() {
+    const { data, error } = await supabase.rpc('mk_sales_progress')
+    if (error) return []
+    return data || []
+  },
+
+  /** Marketing admin: hand an interested lead to a salesperson (KAN-228). */
+  async handOver(args) {
+    const lead = spData(await supabase.rpc('mk_hand_over_to_sales', args))
+    return spData(await supabase.from('mk_expo_leads').select(EXPO_LEAD_COLUMNS).eq('id', lead.id).single())
   },
 
   /** Marketing admin: keep one lead, move the other's notes and follow-ups to it, remove the other (KAN-227). */
