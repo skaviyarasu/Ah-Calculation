@@ -22,10 +22,12 @@ async function auth(token: string) {
   const { data, error } = await asCaller.auth.getUser(token);
   if (error || !data.user) return 'not_signed_in' as const;
   // KAN-218: sales (use_price_calculator) or service (view_job_cards, or record_own_work for technicians).
+  // KAN-226: marketing (record_expo_leads) for the expo lead form.
   const checks = await Promise.all([
     asCaller.rpc('sp_can', { p_permission: 'use_price_calculator' }),
     asCaller.rpc('vehicle_service_can', { p_permission: 'view_job_cards' }),
     asCaller.rpc('vehicle_service_can', { p_permission: 'record_own_work' }),
+    asCaller.rpc('mk_can', { p_permission: 'record_expo_leads' }),
   ]);
   if (checks.some((c) => c.data === true)) return 'ok' as const;
   return checks.some((c) => c.error) ? ('failed' as const) : ('not_allowed' as const);

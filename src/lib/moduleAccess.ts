@@ -34,6 +34,7 @@ export const MODULE_ADMIN_RIGHTS: { module: string; resource: string; admin: str
   { module: 'Vehicle service', resource: 'vehicle_service', admin: 'admin_service', opens: ['view_job_cards', 'record_own_work'] },
   { module: 'Sales', resource: 'sales', admin: 'admin_sales', opens: ['use_price_calculator'] },
   { module: 'Cell grading', resource: 'cell_grouping', admin: 'admin_cell_grading', opens: ['process_grading_reports', 'manage_grouping_rules'] },
+  { module: 'Marketing', resource: 'marketing', admin: 'admin_marketing', opens: ['record_expo_leads'] },
 ];
 
 /**

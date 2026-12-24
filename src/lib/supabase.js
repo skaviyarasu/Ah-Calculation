@@ -4087,3 +4087,45 @@ export const salesDashboard = {
   listPlannedActivities: (...a) => salesActivities.listPlannedActivities(...a),
   listChallenges: (...a) => salesActivities.listChallenges(...a)
 }
+
+// KAN-226: expo leads (Marketing). A member sees their own leads; the marketing admin (admin_marketing) and the
+// Administrator see everyone's (row-level security on mk_expo_leads, migration 20261224100000).
+const EXPO_LEAD_COLUMNS = 'id, owner_id, event_name, name, mobile, segment, follow_up_on, follow_up_how, notes, brand, selling_entity, created_at, updated_at'
+export const expoLeads = {
+  /** canRecord: record expo leads (Marketing role, marketing admin, admin); canAdmin: see all leads (admin_marketing, admin). */
+  async getAccess() {
+    const check = async (permission) => {
+      const { data, error } = await supabase.rpc('mk_can', { p_permission: permission })
+      if (error) {
+        console.error(`Error checking ${permission}:`, error)
+        return false
+      }
+      return Boolean(data)
+    }
+    const [canRecord, canAdmin] = await Promise.all([check('record_expo_leads'), check('admin_marketing')])
+    return { canRecord: canRecord || canAdmin, canAdmin }
+  },
+
+  async listLeads() {
+    return spData(await supabase.from('mk_expo_leads').select(EXPO_LEAD_COLUMNS).order('created_at', { ascending: false })) || []
+  },
+
+  async addLead(lead) {
+    return spData(await supabase.from('mk_expo_leads').insert(lead).select(EXPO_LEAD_COLUMNS).single())
+  },
+
+  async updateLead(id, lead) {
+    return spData(await supabase.from('mk_expo_leads').update(lead).eq('id', id).select(EXPO_LEAD_COLUMNS).single())
+  },
+
+  async deleteLead(id) {
+    spData(await supabase.from('mk_expo_leads').delete().eq('id', id))
+  },
+
+  /** Marketing admin: who recorded the leads (user id -> name). Empty for anyone else. */
+  async listOwnerNames() {
+    const { data, error } = await supabase.rpc('mk_team_names')
+    if (error) return {}
+    return Object.fromEntries((data || []).map((u) => [u.user_id, u.name]))
+  }
+}
