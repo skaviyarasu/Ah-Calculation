@@ -406,5 +406,18 @@ export const fakeApi = new Proxy({} as VehicleServiceApi, {
   },
 });
 
+/** KAN-230: My work where a Repair stage of t1 runs since an earlier day on a card with no problem assigned (hidden before). */
+export const hiddenRunningApi = new Proxy(fakeApi, {
+  get: (target, name: string) =>
+    name === 'listMyBoard'
+      ? async () => {
+          const b = structuredClone(board).map((x) => ({ ...x, stageLogs: x.stageLogs.map((l) => (l.technician_id === 't1' && !l.ended_at ? { ...l, ended_at: at(0, 9) } : l)) }));
+          const c = b[0].card;
+          b[0].stageLogs = [...b[0].stageLogs, { id: 'hidden-run', job_card_id: c.id, stage_id: `${c.service_type_id}-40`, problem_id: null, technician_id: 't1', started_at: at(-9, 12, 20), ended_at: null, notes: null } as (typeof b)[0]['stageLogs'][0]];
+          return b;
+        }
+      : (target as unknown as Record<string, unknown>)[name],
+});
+
 export const fullAccess = { canView: true, canManageJobCards: true, canRecordCharges: true, canManageSetup: true, canRecordOwnWork: true, canSeeCost: true, isAdmin: true };
 export const technicianAccess = { canView: true, canManageJobCards: false, canRecordCharges: false, canManageSetup: false, canRecordOwnWork: true, isAdmin: false };

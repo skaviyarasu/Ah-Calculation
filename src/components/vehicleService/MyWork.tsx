@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import type { AddMySpareResult, BoardItem, ComponentSpare, DeviationReason, MyJob, MyPendingAction, NextAction, ServiceStage, ServiceType, ShopCalendar, Spare, Technician, VehicleServiceAccess, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
-import { VISIT_KIND_LABEL, calendarFor, fieldVisitOpen, formatMinutes, inspectionStage, myInspections, myJobs, nextAction, plannedStartOf, priceListFor, remainingMinutes, technicianStages, unitLabel } from '../../lib/vehicleService/index.ts';
+import type { AddMySpareResult, BoardItem, ComponentSpare, DeviationReason, HiddenRunning, MyJob, MyPendingAction, NextAction, ServiceStage, ServiceType, ShopCalendar, Spare, Technician, VehicleServiceAccess, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
+import { VISIT_KIND_LABEL, calendarFor, fieldVisitOpen, formatMinutes, inspectionStage, myHiddenRunning, myInspections, myJobs, nextAction, plannedStartOf, priceListFor, remainingMinutes, technicianStages, unitLabel } from '../../lib/vehicleService/index.ts';
 import { MySpares } from './MySpares.tsx';
 import { InspectionTile, PendingActionsTile } from './MyInspection.tsx';
 import { FieldVisitTile } from './FieldVisit.tsx';
@@ -102,6 +102,13 @@ export default function MyWork({ api, access }: MyWorkProps) {
   const fieldVisits = useMemo(() => items.filter((b) => fieldVisitOpen(b.card)), [items]);
   const runningJob = jobs.find((j) => j.running) ?? null;
   const runningInspection = inspections.find((i) => i.running) ?? null;
+  /** KAN-230: running stages no tile shows (e.g. started from the job card on a problem not assigned to me). */
+  const hiddenRunning = useMemo(() => {
+    if (!me) return [];
+    const shown = new Set<string>([...jobs, ...inspections].flatMap((x) => (x.running ? [x.running.id] : [])));
+    return myHiddenRunning(items, me.id, shown, calendars, now);
+  }, [items, me, jobs, inspections, calendars, now]);
+  const hiddenCard = hiddenRunning[0]?.card ?? null;
   /** Jobs and inspections in one order (KAN-110): running first, then by planned start. */
   const work = useMemo(
     () =>
@@ -181,6 +188,18 @@ export default function MyWork({ api, access }: MyWorkProps) {
       )}
       <ErrorBox message={error} />
 
+      {hiddenRunning.map((h) => (
+        <RunningTile
+          key={h.log.id}
+          hidden={h}
+          stage={stages.find((s) => s.id === h.log.stage_id) ?? null}
+          now={now}
+          busy={busy}
+          canAct={access.canRecordOwnWork}
+          onStop={() => act(() => api.finishMyStage(h.log.id), `${stages.find((s) => s.id === h.log.stage_id)?.name ?? 'Stage'} stopped · ${h.card.job_card_no}`)}
+        />
+      ))}
+
       <PendingActionsTile actions={access.canRecordOwnWork ? actionsAfterInspection : []} busy={busy} act={act} api={api} />
 
       {fieldVisits.map((b) => (
@@ -197,7 +216,7 @@ export default function MyWork({ api, access }: MyWorkProps) {
               inspection={inspection}
               stage={inspectionStage(stages, inspection.card.service_type_id)}
               main={i === 0}
-              otherRunning={runningJob ? runningJob.card.job_card_no : runningInspection && runningInspection !== inspection ? runningInspection.card.job_card_no : null}
+              otherRunning={runningJob ? runningJob.card.job_card_no : runningInspection && runningInspection !== inspection ? runningInspection.card.job_card_no : hiddenCard?.job_card_no ?? null}
               now={now}
               busy={busy}
               canAct={access.canRecordOwnWork}
@@ -211,7 +230,7 @@ export default function MyWork({ api, access }: MyWorkProps) {
             action={nextAction(job, stages)}
             stages={technicianStages(stages, job.card.service_type_id)}
             main={i === 0}
-            otherRunning={runningJob && runningJob !== job ? runningJob : runningInspection ? { card: runningInspection.card } : null}
+            otherRunning={runningJob && runningJob !== job ? runningJob : runningInspection ? { card: runningInspection.card } : hiddenCard ? { card: hiddenCard } : null}
             reasons={reasons.filter((r) => r.active)}
             item={items.find((x) => x.card.id === job.card.id) ?? null}
             now={now}
@@ -248,7 +267,7 @@ export default function MyWork({ api, access }: MyWorkProps) {
         api={api}
         technicianId={me.id}
         calendar={calendarFor(calendars, me.branch_id)}
-        runningJob={runningJob?.card.job_card_no ?? runningInspection?.card.job_card_no ?? null}
+        runningJob={runningJob?.card.job_card_no ?? runningInspection?.card.job_card_no ?? hiddenCard?.job_card_no ?? null}
         now={now}
         busy={busy}
         canAct={access.canRecordOwnWork}
@@ -446,6 +465,39 @@ function JobTile({
 }
 
 /** Figma "Done moment" (373:84): thanks by name and what was done. Mascot bust: success and empty states. */
+/** KAN-230: a running stage of mine that no job tile shows, so it can always be stopped. */
+function RunningTile({ hidden, stage, now, busy, canAct, onStop }: { hidden: HiddenRunning; stage: ServiceStage | null; now: number; busy: boolean; canAct: boolean; onStop: () => void }) {
+  const { card, log, problem, fromEarlierDay } = hidden;
+  const minutes = Math.max(0, Math.round((now - Date.parse(log.started_at)) / 60000));
+  const started = new Date(log.started_at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const open = card.status === 'open';
+  return (
+    <section className="flex flex-col gap-3 rounded-[16px] border-2 border-genie-info-border bg-genie-surface p-4">
+      <p className="text-xs font-semibold uppercase leading-[1.4] text-genie-info-fg">Running · {card.job_card_no}</p>
+      <p className="text-lg font-semibold leading-[1.4] text-genie-text">
+        {stage?.name ?? 'Stage'}
+        {problem ? ` · ${problem.description}` : ''}
+      </p>
+      <p className="text-sm leading-[1.4] text-genie-text-secondary">
+        Started {started} · {formatMinutes(minutes)}
+      </p>
+      {fromEarlierDay ? (
+        <KindNotice title="Started on an earlier day" next="Next: if the work ended earlier, ask your supervisor to set the real end time on the job card's time log. Stop it here only if you are still working on it now.">
+          Stopping now records all the time since {started}.
+        </KindNotice>
+      ) : null}
+      {open ? (
+        <button type="button" className="genie-btn-secondary w-full" disabled={busy || !canAct} onClick={onStop}>
+          Stop {stage?.name ?? 'stage'}
+        </button>
+      ) : (
+        <p className="text-sm text-genie-text">The job card is no longer open: ask your supervisor to stop it on the job card&apos;s time log.</p>
+      )}
+      <p className="text-xs leading-[1.4] text-genie-text-secondary">Only one job runs at a time: stop this one before starting another.</p>
+    </section>
+  );
+}
+
 function DoneMoment({ name, doneToday }: { name: string; doneToday: string[] }) {
   return (
     <section className="flex flex-col items-center gap-3 rounded-[16px] border border-genie-success-border bg-genie-success-bg p-6 text-center leading-[1.4]">

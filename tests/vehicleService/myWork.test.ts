@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { myJobs, nextAction, technicianStages } from '../../src/lib/vehicleService/index.ts';
+import { myHiddenRunning, myJobs, nextAction, technicianStages } from '../../src/lib/vehicleService/index.ts';
 import type { BoardItem, JobCard, Problem, ServiceStage, ShopCalendar, StageLog } from '../../src/lib/vehicleService/index.ts';
 
 // KAN-106: technician "My work". India Standard Time is UTC+5:30; 9 Dec 2026 is a Wednesday.
@@ -99,5 +99,25 @@ describe('nextAction', () => {
 
   it('flags a service type with no technician stages', () => {
     expect(nextAction(job(), [stage('received', 10, false)])).toEqual({ kind: 'no_stages' });
+  });
+});
+
+// KAN-230: a running stage started from the job card on a problem not assigned to the technician was hidden.
+describe('running stages My work would otherwise hide (KAN-230)', () => {
+  it('shows a running stage on a problem assigned to nobody, which myJobs leaves out', () => {
+    const items = [item([problem({ technician_id: null })], [log('repair', 'p1', false)], { phase: 'in_service' })];
+    expect(myJobs(items, 'ravi', [cal], now)).toEqual([]);
+    const hidden = myHiddenRunning(items, 'ravi', new Set(), [cal], now);
+    expect(hidden).toHaveLength(1);
+    expect(hidden[0]).toMatchObject({ log: { id: 'repair-p1' }, problem: { id: 'p1' }, fromEarlierDay: false });
+  });
+
+  it('shows a running stage with no problem, from an earlier day, and skips logs already on a tile or not mine', () => {
+    const old = { ...log('estimate', 'none', false), problem_id: null, started_at: ist('2026-12-01T12:00:00') } as StageLog;
+    const items = [item([problem()], [log('repair', 'p1', false), old, log('repair', 'p2', false, 'mohan'), log('testing', 'p1', true)], { phase: 'inspection' })];
+    const hidden = myHiddenRunning(items, 'ravi', new Set(['repair-p1']), [cal], now);
+    expect(hidden.map((h) => h.log.id)).toEqual(['estimate-none']);
+    expect(hidden[0].problem).toBeNull();
+    expect(hidden[0].fromEarlierDay).toBe(true);
   });
 });

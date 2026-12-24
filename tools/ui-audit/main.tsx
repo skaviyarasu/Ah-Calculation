@@ -37,7 +37,7 @@ import PullToRefresh from '../../src/components/PullToRefresh.tsx';
 import UnassignedCells from '../../src/components/UnassignedCells.tsx';
 import { naCellsProps } from './gradingFixtures.ts';
 import LoginGate from '../../src/LoginGate.jsx';
-import { fakeApi, fullAccess, technicianAccess } from './fixtures.ts';
+import { fakeApi, fullAccess, hiddenRunningApi, technicianAccess } from './fixtures.ts';
 
 const api = fakeApi;
 const a = fullAccess;
@@ -45,6 +45,7 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   // KAN-164: Unassigned cells (NA), add new groups only (run.mjs clicks through the steps).
   'na-cells': { label: 'Unassigned cells (NA)', render: () => <UnassignedCells {...naCellsProps} /> },
   'service-my-work': { label: 'My work', render: () => <MyWork api={api} access={technicianAccess} /> },
+  'service-my-work-hidden-running': { label: 'My work', render: () => <MyWork api={hiddenRunningApi} access={technicianAccess} /> },
   'job-cards': { label: 'Job cards', render: () => <JobCards api={api} access={a} branchId="b1" /> },
   'job-card': { label: 'Job card', render: () => <JobCardDetail api={api} access={a} jobCardId="jc1" onBack={() => undefined} /> },
   // KAN-127: a field service card on its Details tab, before and after the pick-up.

@@ -40,7 +40,7 @@ const SIZES = [
   { name: '1440x900', w: 1440, h: 900 },
 ];
 const SCREENS = [
-  'login', 'na-cells', 'service-my-work', 'job-cards', 'job-card', 'job-card-field', 'job-card-picked-up', 'service-andon', 'service-priority', 'service-technician-day',
+  'login', 'na-cells', 'service-my-work', 'service-my-work-hidden-running', 'job-cards', 'job-card', 'job-card-field', 'job-card-picked-up', 'service-andon', 'service-priority', 'service-technician-day',
   'service-follow-ups', 'service-deviations', 'service-measures', 'service-problem-solving', 'service-setup',
   'service-skills', 'service-skills-cell', 'service-time', 'service-time-open', 'sales-price-calculator', 'sales-price-rates', 'sales-leads', 'sales-lead', 'sales-lead-admin', 'sales-price-lists', 'sales-price-lists-lead', 'sales-targets', 'sales-targets-admin', 'sales-plan', 'sales-plan-team', 'sales-plan-review', 'sales-today', 'sales-today-admin', 'sales-dashboard', 'sales-dashboard-admin', 'marketing-expo-leads', 'marketing-expo-leads-admin',
 ];
