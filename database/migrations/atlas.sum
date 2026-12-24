@@ -1,4 +1,4 @@
-h1:T4TF7avNUlxTxLtEGN804aO2AB6iO+wxDqkqR+xS9Rc=
+h1:bTigShLE5CyrgaQ44JwbuWT7ZETIvuhzZ6WqYp1DQPY=
 20261207113121_baseline.sql h1:4MPvfJVF34sxPbj3B5957a5EBvwDEpdtRRNfJRJCMS4=
 20261209082929_function_privileges.sql h1:t8c5i3m83bm+o3wn6BkXYhjtXIDoHkA8pLrNyyLjMF8=
 20261209092601_vehicle_service.sql h1:fKc/qzeBJIRWBGAk35bL1tE+qkIu2R8Wr6MXP7Mn3R0=
@@ -47,3 +47,4 @@ h1:T4TF7avNUlxTxLtEGN804aO2AB6iO+wxDqkqR+xS9Rc=
 20261218101516_module_admin.sql h1:uZbdcjz6h56qSFPbI4ptWn/uw7p269SOZRmJh7io67Q=
 20261222100000_module_admin_opens_module.sql h1:9DkCC9MzUXtJzxFAY9+AMqhoa1hMt5zf65J9NlWpPO4=
 20261224100000_marketing_expo_leads.sql h1:OmZzvGPgUinxtbMN09DE8aUy70tXTctwvb0c2115Oy0=
+20261224110000_manage_expo_leads.sql h1:K1Dj3UobXYG/qyj0kQlu3Xz7qonC6eUqb9yIpz1z2cE=

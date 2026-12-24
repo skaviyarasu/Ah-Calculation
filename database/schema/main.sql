@@ -600,3 +600,9 @@
 -- atlas:import functions/mk_team_names.sql
 -- atlas:import triggers/mk_expo_leads_mk_expo_leads_stamp.sql
 -- atlas:import policies/own_expo_leads.sql
+-- atlas:import functions/mk_is_member.sql
+-- atlas:import tables/mk_expo_lead_follow_ups.sql
+-- atlas:import functions/mk_record_follow_up.sql
+-- atlas:import functions/mk_merge_expo_leads.sql
+-- atlas:import policies/follow_ups_of_visible_leads.sql
+-- atlas:import policies/follow_ups_added.sql

@@ -4090,7 +4090,7 @@ export const salesDashboard = {
 
 // KAN-226: expo leads (Marketing). A member sees their own leads; the marketing admin (admin_marketing) and the
 // Administrator see everyone's (row-level security on mk_expo_leads, migration 20261224100000).
-const EXPO_LEAD_COLUMNS = 'id, owner_id, event_name, name, mobile, segment, follow_up_on, follow_up_how, notes, brand, selling_entity, created_at, updated_at'
+const EXPO_LEAD_COLUMNS = 'id, owner_id, event_name, name, mobile, segment, follow_up_on, follow_up_how, notes, brand, selling_entity, created_at, updated_at, status, status_reason, status_changed_at, assigned_by, assigned_at'
 export const expoLeads = {
   /** canRecord: record expo leads (Marketing role, marketing admin, admin); canAdmin: see all leads (admin_marketing, admin). */
   async getAccess() {
@@ -4122,10 +4122,33 @@ export const expoLeads = {
     spData(await supabase.from('mk_expo_leads').delete().eq('id', id))
   },
 
-  /** Marketing admin: who recorded the leads (user id -> name). Empty for anyone else. */
-  async listOwnerNames() {
+  /** Marketing members and lead owners: { user_id, name, is_member } (KAN-227). */
+  async listTeam() {
     const { data, error } = await supabase.rpc('mk_team_names')
-    if (error) return {}
-    return Object.fromEntries((data || []).map((u) => [u.user_id, u.name]))
+    if (error) return []
+    return data || []
+  },
+
+  /** A lead's follow-ups, newest first (KAN-227). */
+  async listFollowUps(leadId) {
+    return spData(await supabase.from('mk_expo_lead_follow_ups').select('*').eq('lead_id', leadId).order('recorded_at', { ascending: false })) || []
+  },
+
+  /** Record a follow-up in one step: history line + lead status and next follow-up (KAN-227). */
+  async recordFollowUp(args) {
+    const lead = spData(await supabase.rpc('mk_record_follow_up', args))
+    return spData(await supabase.from('mk_expo_leads').select(EXPO_LEAD_COLUMNS).eq('id', lead.id).single())
+  },
+
+  /** Marketing admin: give leads to another member (KAN-227). */
+  async assignLeads(ids, ownerId) {
+    const rows = spData(await supabase.from('mk_expo_leads').update({ owner_id: ownerId }).in('id', ids).select('id')) || []
+    return rows.length
+  },
+
+  /** Marketing admin: keep one lead, move the other's notes and follow-ups to it, remove the other (KAN-227). */
+  async mergeLeads(keepId, dropId) {
+    spData(await supabase.rpc('mk_merge_expo_leads', { p_keep: keepId, p_drop: dropId }))
+    return spData(await supabase.from('mk_expo_leads').select(EXPO_LEAD_COLUMNS).eq('id', keepId).single())
   }
 }
