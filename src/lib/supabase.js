@@ -4172,3 +4172,93 @@ export const expoLeads = {
     return spData(await supabase.from('mk_expo_leads').select(EXPO_LEAD_COLUMNS).eq('id', keepId).single())
   }
 }
+
+// KAN-231: tactical production tracking (PR-MFG-01): work orders with a promised date, packs, stage start and finish.
+const MF_WORK_ORDER_COLUMNS = 'id, number, kind, customer_name, customer_phone, promised_on, original_promised_on, note, status, cancel_reason, created_at, done_at'
+const MF_PACK_COLUMNS = 'id, number, work_order_id, line_id, stage_id, status, kwh, replaces_pack_id, failed_reason, created_at, done_at'
+const MF_LOG_COLUMNS = 'id, pack_id, stage_id, started_at, started_by, ended_at, ended_by, note'
+/** Days of history the screens load (open work orders always). */
+const MF_HISTORY_DAYS = 120
+
+export const production = {
+  /** canRecord: start and finish packs at the stages (Production team, production admin, admin); canAdmin: work orders and settings. */
+  async getAccess() {
+    const check = async (permission) => {
+      const { data, error } = await supabase.rpc('mf_can', { p_permission: permission })
+      if (error) {
+        console.error(`Error checking ${permission}:`, error)
+        return false
+      }
+      return Boolean(data)
+    }
+    const [canRecord, canAdmin] = await Promise.all([check('record_production'), check('admin_production')])
+    return { canRecord: canRecord || canAdmin, canAdmin }
+  },
+
+  /** Stages, open and recent work orders with their lines, packs and stage times, the shop calendar and names. */
+  async loadLine() {
+    const since = new Date(Date.now() - MF_HISTORY_DAYS * 86400000).toISOString()
+    const [stages, orders, logs, names, models] = await Promise.all([
+      supabase.from('mf_stages').select('id, code, name, seq, on_line, budget_minutes, parallel').order('seq'),
+      supabase.from('mf_work_orders').select(MF_WORK_ORDER_COLUMNS).or(`status.eq.open,created_at.gte.${since}`).order('created_at', { ascending: false }),
+      supabase.from('mf_stage_logs').select(MF_LOG_COLUMNS).or(`ended_at.is.null,started_at.gte.${since}`).order('started_at'),
+      supabase.rpc('mf_team_names'),
+      supabase.from('sp_packs').select('id, chemistry, voltage_v, capacity_ah, active').order('chemistry').order('voltage_v').order('capacity_ah')
+    ])
+    const workOrders = spData(orders) || []
+    const ids = workOrders.map((w) => w.id)
+    const [packs, lines] = ids.length
+      ? await Promise.all([
+          supabase.from('mf_packs').select(MF_PACK_COLUMNS).in('work_order_id', ids).order('created_at'),
+          supabase.from('mf_work_order_lines').select('id, work_order_id, pack_model_id, chemistry, voltage_v, capacity_ah, quantity').in('work_order_id', ids)
+        ])
+      : [{ data: [], error: null }, { data: [], error: null }]
+    const calendars = await vehicleService.listShopCalendars().catch(() => [])
+    return {
+      stages: spData(stages) || [],
+      workOrders,
+      lines: spData(lines) || [],
+      packs: (spData(packs) || []).map((p) => ({ ...p, kwh: Number(p.kwh) })),
+      logs: spData(logs) || [],
+      names: Object.fromEntries((spData(names) || []).map((n) => [n.user_id, n.name])),
+      models: (spData(models) || []).map((m) => ({ ...m, voltage_v: Number(m.voltage_v), capacity_ah: Number(m.capacity_ah) })),
+      calendars
+    }
+  },
+
+  async startStage(packId) {
+    spData(await supabase.rpc('mf_start_stage', { p_pack: packId }))
+  },
+
+  async finishStage(packId, note) {
+    spData(await supabase.rpc('mf_finish_stage', { p_pack: packId, p_note: note || null }))
+  },
+
+  /** A pack below the pass mark in the ageing test: to dismantling, with a replacement pack on the work order. */
+  async failAgeing(packId, reason) {
+    spData(await supabase.rpc('mf_fail_ageing', { p_pack: packId, p_reason: reason }))
+  },
+
+  /** Production admin: new work order; returns its id. */
+  async createWorkOrder({ kind, customer_name, customer_phone, promised_on, note, lines }) {
+    return spData(await supabase.rpc('mf_create_work_order', { p_kind: kind, p_customer: customer_name || null, p_phone: customer_phone || null, p_promised: promised_on, p_note: note || null, p_lines: lines }))
+  },
+
+  async updateWorkOrder(id, { customer_name, customer_phone, promised_on, note }) {
+    spData(await supabase.rpc('mf_update_work_order', { p_work_order: id, p_customer: customer_name || null, p_phone: customer_phone || null, p_promised: promised_on, p_note: note || null }))
+  },
+
+  async cancelWorkOrder(id, reason) {
+    spData(await supabase.rpc('mf_cancel_work_order', { p_work_order: id, p_reason: reason }))
+  },
+
+  /** Production admin: correct the start and finish of a stage time. */
+  async correctLog(logId, startedAt, endedAt) {
+    spData(await supabase.rpc('mf_correct_log', { p_log: logId, p_started: startedAt, p_ended: endedAt }))
+  },
+
+  /** Production admin: stage time budget (working minutes) and people or machines in parallel. */
+  async saveStage(stageId, budgetMinutes, parallel) {
+    spData(await supabase.from('mf_stages').update({ budget_minutes: budgetMinutes, parallel }).eq('id', stageId).select('id').single())
+  }
+}
