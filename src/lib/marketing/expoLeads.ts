@@ -23,6 +23,18 @@ export const FOLLOW_UP_HOW = [
 ] as const;
 export type FollowUpHow = (typeof FOLLOW_UP_HOW)[number]['id'];
 
+/** KAN-227: where the lead stands. Not interested and converted are closed (no next follow-up). */
+export const STATUSES = [
+  { id: 'new', label: 'New' },
+  { id: 'contacted', label: 'Contacted' },
+  { id: 'interested', label: 'Interested' },
+  { id: 'not_interested', label: 'Not interested' },
+  { id: 'converted', label: 'Converted' },
+] as const;
+export type Status = (typeof STATUSES)[number]['id'];
+export const statusLabel = (id: string | null | undefined) => STATUSES.find((s) => s.id === id)?.label ?? '';
+export const isClosed = (s: string) => s === 'not_interested' || s === 'converted';
+
 export const segmentLabel = (id: string | null | undefined) => SEGMENTS.find((s) => s.id === id)?.label ?? '';
 export const followUpLabel = (id: string | null | undefined) => FOLLOW_UP_HOW.find((s) => s.id === id)?.label ?? '';
 
@@ -41,6 +53,112 @@ export interface ExpoLead {
   selling_entity: string;
   created_at: string;
   updated_at: string;
+  status: Status;
+  status_reason: string | null;
+  status_changed_at: string;
+  assigned_by: string | null;
+  assigned_at: string | null;
+}
+
+/** One follow-up in a lead's history (how is null for a merge note). */
+export interface FollowUp {
+  id: string;
+  lead_id: string;
+  recorded_by: string | null;
+  recorded_at: string;
+  how: FollowUpHow | null;
+  outcome: string;
+  status_before: Status;
+  status_after: Status;
+  next_follow_up_on: string | null;
+  next_follow_up_how: FollowUpHow | null;
+}
+
+/** The follow-up form. */
+export interface FollowUpInput {
+  how: FollowUpHow | '';
+  outcome: string;
+  status: Status;
+  reason: string;
+  next_on: string;
+  next_how: FollowUpHow | '';
+}
+
+/** A new follow-up form for the lead: status moves on from New to Contacted; next follow-up empty. */
+export const newFollowUp = (l: Pick<ExpoLead, 'status' | 'follow_up_how'>): FollowUpInput => ({
+  how: l.follow_up_how ?? '',
+  outcome: '',
+  status: l.status === 'new' ? 'contacted' : l.status,
+  reason: '',
+  next_on: '',
+  next_how: '',
+});
+
+/** What is wrong with the follow-up, or null when it can be saved. */
+export function followUpProblem(f: FollowUpInput): string | null {
+  if (!f.how) return 'Pick how you followed up: call, WhatsApp, visit or send quote.';
+  if (!f.outcome.trim()) return 'Type or speak what happened.';
+  if (f.outcome.trim().length > 1000) return 'What happened is longer than 1000 letters.';
+  if (!STATUSES.some((s) => s.id === f.status)) return 'Pick the status.';
+  if (f.status === 'not_interested' && !f.reason.trim()) return 'Type why they are not interested.';
+  if (f.reason.trim().length > 300) return 'The reason is longer than 300 letters.';
+  if (isClosed(f.status) && (f.next_on || f.next_how)) return `A lead that is ${statusLabel(f.status).toLowerCase()} has no next follow-up.`;
+  if (f.next_how && !f.next_on) return 'Pick the next follow-up date.';
+  if (f.next_on && !f.next_how) return 'Pick how to follow up next.';
+  if (f.next_on && !DATE.test(f.next_on)) return 'The next follow-up date is not a date.';
+  return null;
+}
+
+/** Arguments for mk_record_follow_up. Call after followUpProblem. */
+export const followUpArgs = (leadId: string, f: FollowUpInput) => ({
+  p_lead: leadId,
+  p_how: f.how,
+  p_outcome: f.outcome.trim(),
+  p_status: f.status,
+  p_reason: f.status === 'not_interested' ? f.reason.trim() : null,
+  p_next_on: f.next_on || null,
+  p_next_how: f.next_how || null,
+});
+export type FollowUpArgs = ReturnType<typeof followUpArgs>;
+
+export type Due = 'overdue' | 'today' | 'upcoming' | 'none';
+
+/** When the next follow-up falls, against today (yyyy-mm-dd). */
+export function dueOf(l: Pick<ExpoLead, 'follow_up_on'>, today: string): Due {
+  if (!l.follow_up_on) return 'none';
+  return l.follow_up_on < today ? 'overdue' : l.follow_up_on === today ? 'today' : 'upcoming';
+}
+
+export interface MemberDue {
+  ownerId: string;
+  leads: number;
+  overdue: number;
+  today: number;
+  week: number;
+  interested: number;
+}
+
+/** Per member: leads, follow-ups overdue, due today, due in the next 7 days, interested. Most overdue first. */
+export function dueByMember(leads: ExpoLead[], today: string, weekEnd: string): MemberDue[] {
+  const m = new Map<string, MemberDue>();
+  for (const l of leads) {
+    const r = m.get(l.owner_id) ?? { ownerId: l.owner_id, leads: 0, overdue: 0, today: 0, week: 0, interested: 0 };
+    r.leads++;
+    const d = dueOf(l, today);
+    if (d === 'overdue') r.overdue++;
+    if (d === 'today') r.today++;
+    if (d === 'upcoming' && l.follow_up_on! <= weekEnd) r.week++;
+    if (l.status === 'interested') r.interested++;
+    m.set(l.owner_id, r);
+  }
+  return [...m.values()].sort((a, b) => b.overdue - a.overdue || b.today - a.today || b.leads - a.leads);
+}
+
+/** Leads sharing a mobile (recorded by more than one member), oldest first in each group. */
+export function duplicateGroups(leads: ExpoLead[]): ExpoLead[][] {
+  const by = new Map<string, ExpoLead[]>();
+  for (const l of leads) by.set(l.mobile, [...(by.get(l.mobile) ?? []), l]);
+  return [...by.values()].filter((g) => g.length > 1).map((g) => [...g].sort((a, b) => a.created_at.localeCompare(b.created_at)));
 }
 
 /** The form as the member fills it in. */
@@ -123,7 +241,7 @@ export function matchesExpoLead(l: ExpoLead, query: string): boolean {
 /** Download rows (header first) for the marketing admin's Excel. */
 export function exportRows(leads: ExpoLead[], ownerName: (id: string) => string): Array<Array<string>> {
   return [
-    ['Recorded', 'Recorded by', 'Expo', 'Name', 'Mobile', 'Customer segment', 'Follow-up date', 'Follow-up how', 'Notes'],
+    ['Recorded', 'Recorded by', 'Expo', 'Name', 'Mobile', 'Customer segment', 'Status', 'Reason', 'Follow-up date', 'Follow-up how', 'Notes'],
     ...leads.map((l) => [
       new Date(l.created_at).toLocaleString(),
       ownerName(l.owner_id),
@@ -131,6 +249,8 @@ export function exportRows(leads: ExpoLead[], ownerName: (id: string) => string)
       l.name,
       l.mobile,
       segmentLabel(l.segment),
+      statusLabel(l.status),
+      l.status_reason ?? '',
       l.follow_up_on ?? '',
       followUpLabel(l.follow_up_how),
       l.notes ?? '',
@@ -140,6 +260,7 @@ export function exportRows(leads: ExpoLead[], ownerName: (id: string) => string)
 
 /** Friendly text for a save error (the database refuses a second lead with the same mobile for the same member). */
 export function saveErrorText(message: string): string {
-  if (/mk_expo_leads_owner_id_mobile_key|duplicate key/i.test(message)) return 'You already recorded this mobile number. Find it in your leads below and change it there.';
+  if (/mk_expo_leads_owner_id_mobile_key|duplicate key/i.test(message)) return 'This member already has a lead with this mobile number. Find it in the leads below (or merge the two under Same mobile).';
+  if (/mk_expo_leads_closed_check/i.test(message)) return 'This lead is closed (not interested or converted), so it has no next follow-up. Record a follow-up to open it again.';
   return message;
 }

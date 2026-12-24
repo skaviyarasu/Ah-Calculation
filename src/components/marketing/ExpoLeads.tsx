@@ -1,10 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { ExpoLead, ExpoLeadInput, ExpoLeadRow, FollowUpHow, Segment } from '../../lib/marketing/expoLeads.ts';
+import type { Due, ExpoLead, ExpoLeadInput, ExpoLeadRow, FollowUp, FollowUpArgs, FollowUpHow, Segment, Status } from '../../lib/marketing/expoLeads.ts';
 import {
   FOLLOW_UP_HOW,
   SEGMENTS,
+  STATUSES,
   cleanExpoLead,
   dayFromToday,
+  dueByMember,
+  dueOf,
+  duplicateGroups,
   emptyInput,
   expoLeadProblem,
   exportRows,
@@ -17,20 +21,33 @@ import {
 } from '../../lib/marketing/expoLeads.ts';
 import { ConfirmButton, ErrorBox, Field, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
 import VoiceInput from '../VoiceInput.tsx';
+import { DueByMemberCard, DuplicatesCard, FollowUpPanel, History, StatusPill, showDate } from './expoLeadParts.tsx';
 
 /**
  * KAN-226: Expo leads (Marketing). Record each expo visitor: expo name (kept on this phone for the next lead),
  * name, mobile, customer segment, follow-up (date + how) and notes, with voice typing on the text fields.
  * A member sees their own leads; the marketing admin sees everyone's and downloads them.
+ * KAN-227: status, follow-ups with history, due today / overdue; the marketing admin assigns leads to members,
+ * sees follow-ups due per member and merges leads with the same mobile.
  */
 export interface ExpoLeadsApi {
   listLeads(): Promise<ExpoLead[]>;
   addLead(lead: ExpoLeadRow): Promise<ExpoLead>;
   updateLead(id: string, lead: ExpoLeadRow): Promise<ExpoLead>;
   deleteLead(id: string): Promise<void>;
-  /** Marketing admin: member id → name. */
-  listOwnerNames(): Promise<Record<string, string>>;
+  /** Marketing members and lead owners (is_member: leads may be given to them). */
+  listTeam(): Promise<TeamMember[]>;
+  /** A lead's follow-ups, newest first. */
+  listFollowUps(leadId: string): Promise<FollowUp[]>;
+  /** Record a follow-up; returns the lead with its new status and next follow-up. */
+  recordFollowUp(args: FollowUpArgs): Promise<ExpoLead>;
+  /** Marketing admin: give leads to another member; returns how many moved. */
+  assignLeads(ids: string[], ownerId: string): Promise<number>;
+  /** Marketing admin: keep one lead, move the other's notes and follow-ups to it, remove the other. */
+  mergeLeads(keepId: string, dropId: string): Promise<ExpoLead>;
 }
+
+export type TeamMember = { user_id: string; name: string; is_member: boolean };
 
 const EVENT_KEY = 'genie.expoLeads.event';
 const loadEvent = () => {
@@ -131,9 +148,32 @@ function LeadForm({ draft, setDraft, idPrefix }: { draft: ExpoLeadInput; setDraf
   );
 }
 
-/** One lead in the list, with change and remove. */
-function LeadRowView({ lead, ownerName, onSaved, onRemoved, api }: { lead: ExpoLead; ownerName: string | null; onSaved: (l: ExpoLead) => void; onRemoved: (id: string) => void; api: ExpoLeadsApi }) {
+/** One lead in the list: follow-up, history, change, remove (and a tick box for the marketing admin). */
+function LeadRowView({
+  lead,
+  ownerName,
+  nameOf,
+  onSaved,
+  onRemoved,
+  api,
+  today,
+  ticked,
+  onTick,
+}: {
+  lead: ExpoLead;
+  ownerName: string | null;
+  nameOf: (id: string | null) => string;
+  onSaved: (l: ExpoLead) => void;
+  onRemoved: (id: string) => void;
+  api: ExpoLeadsApi;
+  today: string;
+  ticked?: boolean;
+  onTick?: (on: boolean) => void;
+}) {
+  const [mode, setMode] = useState<'view' | 'edit' | 'follow'>('view');
   const [editing, setEditing] = useState<ExpoLeadInput | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const [historyVersion, setHistoryVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const save = async () => {
@@ -144,7 +184,7 @@ function LeadRowView({ lead, ownerName, onSaved, onRemoved, api }: { lead: ExpoL
     setError(null);
     try {
       onSaved(await api.updateLead(lead.id, cleanExpoLead(editing)));
-      setEditing(null);
+      setMode('view');
     } catch (e) {
       setError(saveErrorText(errorText(e)));
     } finally {
@@ -162,7 +202,13 @@ function LeadRowView({ lead, ownerName, onSaved, onRemoved, api }: { lead: ExpoL
       setBusy(false);
     }
   };
-  if (editing)
+  const record = async (args: FollowUpArgs) => {
+    onSaved(await api.recordFollowUp(args));
+    setMode('view');
+    setShowHistory(true);
+    setHistoryVersion((v) => v + 1);
+  };
+  if (mode === 'edit' && editing)
     return (
       <li className="flex flex-col gap-3 border-t border-genie-border py-4">
         <LeadForm draft={editing} setDraft={setEditing} idPrefix={`edit-${lead.id}`} />
@@ -171,58 +217,112 @@ function LeadRowView({ lead, ownerName, onSaved, onRemoved, api }: { lead: ExpoL
           <button type="button" className="genie-btn-secondary" disabled={busy} onClick={save}>
             Save changes
           </button>
-          <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => setEditing(null)}>
+          <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => setMode('view')}>
             Cancel
           </button>
         </div>
       </li>
     );
+  const due = dueOf(lead, today);
+  const dueTone = due === 'overdue' ? 'font-semibold text-genie-danger-fg' : due === 'today' ? 'font-semibold text-genie-warning-fg' : 'text-genie-text-secondary';
   return (
-    <li className="flex flex-col gap-1 border-t border-genie-border py-3 leading-[1.4]">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-base font-semibold text-genie-text">
-          {lead.name} <span className="font-normal text-genie-text-secondary">· {lead.mobile}</span>
+    <li className="flex gap-3 border-t border-genie-border py-3 leading-[1.4]">
+      {onTick && (
+        <label className="flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center" title="Tick to give to another member">
+          <input type="checkbox" className="h-5 w-5" checked={Boolean(ticked)} aria-label={`Tick ${lead.name}`} onChange={(e) => onTick(e.target.checked)} />
+        </label>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p className="text-base font-semibold text-genie-text">
+            {lead.name} <span className="font-normal text-genie-text-secondary">· {lead.mobile}</span>
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <StatusPill status={lead.status} />
+            <span className="genie-pill border-genie-info-border bg-genie-info-bg text-genie-info-fg">{segmentLabel(lead.segment)}</span>
+          </div>
+        </div>
+        <p className="text-sm">
+          <span className={dueTone}>
+            {lead.follow_up_how
+              ? `${due === 'overdue' ? 'Overdue: ' : due === 'today' ? 'Today: ' : 'Next: '}${followUpLabel(lead.follow_up_how)} on ${showDate(lead.follow_up_on)}`
+              : lead.status === 'not_interested'
+                ? `Not interested: ${lead.status_reason ?? ''}`
+                : 'No follow-up'}
+          </span>
+          <span className="text-genie-text-secondary">
+            {' '}
+            · {lead.event_name} · {formatDateTime(lead.created_at)}
+            {ownerName !== null && ` · ${ownerName}`}
+          </span>
         </p>
-        <span className="genie-pill border-genie-info-border bg-genie-info-bg text-genie-info-fg">{segmentLabel(lead.segment)}</span>
-      </div>
-      <p className="text-sm text-genie-text-secondary">
-        {lead.follow_up_how ? `Follow up: ${followUpLabel(lead.follow_up_how)} on ${new Date(`${lead.follow_up_on}T00:00:00`).toLocaleDateString()}` : 'No follow-up'} · {lead.event_name} · {formatDateTime(lead.created_at)}
-        {ownerName !== null && ` · ${ownerName}`}
-      </p>
-      {lead.notes && <p className="whitespace-pre-wrap text-sm text-genie-text">{lead.notes}</p>}
-      <ErrorBox message={error} />
-      <div className="flex flex-wrap items-center">
-        <LinkButton disabled={busy} onClick={() => setEditing(toInput(lead))}>
-          Change
-        </LinkButton>
-        <ConfirmButton link danger disabled={busy} question={`Remove ${lead.name}?`} confirmLabel="Remove" onConfirm={remove}>
-          Remove
-        </ConfirmButton>
+        {lead.notes && <p className="whitespace-pre-wrap text-sm text-genie-text">{lead.notes}</p>}
+        <ErrorBox message={error} />
+        {mode === 'follow' ? (
+          <FollowUpPanel lead={lead} onRecord={record} onCancel={() => setMode('view')} />
+        ) : (
+          <div className="flex flex-wrap items-center gap-y-2">
+            <button type="button" className="genie-btn-secondary mr-3" disabled={busy} onClick={() => setMode('follow')}>
+              Record follow-up
+            </button>
+            <LinkButton onClick={() => setShowHistory((s) => !s)}>{showHistory ? 'Hide follow-ups' : 'Follow-ups'}</LinkButton>
+            <LinkButton
+              disabled={busy}
+              onClick={() => {
+                setEditing(toInput(lead));
+                setMode('edit');
+              }}
+            >
+              Change
+            </LinkButton>
+            <ConfirmButton link danger disabled={busy} question={`Remove ${lead.name} and its follow-ups?`} confirmLabel="Remove" onConfirm={remove}>
+              Remove
+            </ConfirmButton>
+          </div>
+        )}
+        {showHistory && <History leadId={lead.id} load={api.listFollowUps} nameOf={nameOf} version={historyVersion} />}
       </div>
     </li>
   );
 }
 
+const DUE_FILTERS: { id: Due | 'all'; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'overdue', label: 'Overdue' },
+  { id: 'today', label: 'Due today' },
+  { id: 'upcoming', label: 'Upcoming' },
+];
+const DUE_RANK: Record<Due, number> = { overdue: 0, today: 1, upcoming: 2, none: 3 };
+
 export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me: { id: string; name: string }; isAdmin: boolean }) {
   const [leads, setLeads] = useState<ExpoLead[] | null>(null);
-  const [names, setNames] = useState<Record<string, string>>({});
+  const [team, setTeam] = useState<TeamMember[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [draft, setDraft] = useState<ExpoLeadInput>(() => emptyInput(loadEvent()));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  const [who, setWho] = useState<'mine' | 'all'>(isAdmin ? 'all' : 'mine');
+  const [who, setWho] = useState<string>(isAdmin ? 'all' : 'mine');
   const [segment, setSegment] = useState<Segment | ''>('');
+  const [status, setStatus] = useState<Status | 'open' | ''>('');
+  const [due, setDue] = useState<Due | 'all'>('all');
+  const [sort, setSort] = useState<'newest' | 'follow_up'>('newest');
+  const [ticked, setTicked] = useState<Set<string>>(new Set());
+  const [assignTo, setAssignTo] = useState('');
+  const [assigning, setAssigning] = useState(false);
+  const [assignNote, setAssignNote] = useState<string | null>(null);
+  const [assignError, setAssignError] = useState<string | null>(null);
+  const today = dayFromToday(0);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const [list, owners] = await Promise.all([api.listLeads(), isAdmin ? api.listOwnerNames() : Promise.resolve({})]);
+        const [list, people] = await Promise.all([api.listLeads(), api.listTeam().catch(() => [] as TeamMember[])]);
         if (cancelled) return;
         setLeads(list);
-        setNames(owners);
+        setTeam(people);
       } catch (e) {
         if (!cancelled) setLoadError(errorText(e));
       }
@@ -230,7 +330,7 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
     return () => {
       cancelled = true;
     };
-  }, [api, isAdmin]);
+  }, [api]);
 
   const save = async () => {
     const problem = expoLeadProblem(draft);
@@ -251,18 +351,53 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
     }
   };
 
+  const names = useMemo(() => Object.fromEntries(team.map((m) => [m.user_id, m.name])), [team]);
   const ownerName = (id: string) => (id === me.id ? `${me.name || 'You'} (you)` : names[id] ?? 'Team member');
-  const shown = useMemo(
-    () => (leads ?? []).filter((l) => (who === 'all' || l.owner_id === me.id) && (!segment || l.segment === segment) && matchesExpoLead(l, query)),
-    [leads, who, segment, query, me.id]
+  const nameOf = (id: string | null) => (id ? ownerName(id) : 'Someone');
+  const mine = (l: ExpoLead) => who === 'all' || (who === 'mine' ? l.owner_id === me.id : l.owner_id === who);
+  const base = useMemo(
+    () => (leads ?? []).filter((l) => mine(l) && (!segment || l.segment === segment) && (!status || (status === 'open' ? !['not_interested', 'converted'].includes(l.status) : l.status === status)) && matchesExpoLead(l, query)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [leads, who, segment, status, query, me.id]
   );
+  const dueCount = (d: Due) => base.filter((l) => dueOf(l, today) === d).length;
+  const shown = useMemo(() => {
+    const list = base.filter((l) => due === 'all' || dueOf(l, today) === due);
+    if (sort === 'follow_up')
+      return [...list].sort((a, b) => DUE_RANK[dueOf(a, today)] - DUE_RANK[dueOf(b, today)] || (a.follow_up_on ?? '').localeCompare(b.follow_up_on ?? '') || b.created_at.localeCompare(a.created_at));
+    return list;
+  }, [base, due, sort, today]);
   const mineToday = (leads ?? []).filter((l) => l.owner_id === me.id && recordedToday(l)).length;
+  const members = team.filter((m) => m.is_member);
 
   const download = async () => {
     const XLSX = await import('xlsx');
     const book = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(exportRows(shown, ownerName)), 'Expo leads');
     XLSX.writeFile(book, `expo_leads_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
+
+  const assign = async () => {
+    if (!assignTo || !ticked.size) return;
+    setAssigning(true);
+    setAssignError(null);
+    setAssignNote(null);
+    try {
+      const ids = [...ticked];
+      const moved = await api.assignLeads(ids, assignTo);
+      setLeads((all) => (all ?? []).map((l) => (ticked.has(l.id) ? { ...l, owner_id: assignTo, assigned_by: me.id, assigned_at: new Date().toISOString() } : l)));
+      setTicked(new Set());
+      setAssignNote(`${moved} lead${moved === 1 ? '' : 's'} given to ${ownerName(assignTo)}.`);
+    } catch (e) {
+      setAssignError(saveErrorText(errorText(e)));
+    } finally {
+      setAssigning(false);
+    }
+  };
+
+  const merge = async (keep: ExpoLead, drop: ExpoLead) => {
+    const kept = await api.mergeLeads(keep.id, drop.id);
+    setLeads((all) => (all ?? []).filter((l) => l.id !== drop.id).map((l) => (l.id === kept.id ? kept : l)));
   };
 
   return (
@@ -286,20 +421,45 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
         </div>
       </section>
 
+      {isAdmin && leads && <DueByMemberCard rows={dueByMember(leads, today, dayFromToday(7))} nameOf={ownerName} />}
+      {isAdmin && leads && <DuplicatesCard groups={duplicateGroups(leads)} nameOf={ownerName} onMerge={merge} />}
+
       <section className="genie-card">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="genie-card-title">{isAdmin && who === 'all' ? 'All expo leads' : 'My expo leads'}</h3>
+          <h3 className="genie-card-title">{isAdmin && who !== 'mine' ? 'Expo leads' : 'My expo leads'}</h3>
           {isAdmin && shown.length > 0 && (
             <button type="button" className="genie-btn-secondary" onClick={download}>
               Download Excel
             </button>
           )}
         </div>
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Follow-up due">
+          {DUE_FILTERS.map((d) => {
+            const on = due === d.id;
+            const n = d.id === 'all' ? base.length : dueCount(d.id);
+            return (
+              <button key={d.id} type="button" role="radio" aria-checked={on} className={`${on ? 'genie-choice-selected' : 'genie-choice'} min-w-0 px-4 ${d.id === 'overdue' && n ? 'text-genie-danger-fg' : ''}`} onClick={() => setDue(d.id)}>
+                {d.label} ({n})
+              </button>
+            );
+          })}
+        </div>
         <div className="flex flex-wrap items-end gap-3">
           <Field label="Search" className="basis-64 grow">
             <input className={field} value={query} type="search" placeholder="Name, mobile, notes or expo" onChange={(e) => setQuery(e.target.value)} />
           </Field>
-          <Field label="Segment" className="basis-48">
+          <Field label="Status" className="basis-40">
+            <select className={field} value={status} onChange={(e) => setStatus(e.target.value as Status | 'open' | '')}>
+              <option value="">All statuses</option>
+              <option value="open">Still open</option>
+              {STATUSES.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Segment" className="basis-40">
             <select className={field} value={segment} onChange={(e) => setSegment(e.target.value as Segment | '')}>
               <option value="">All segments</option>
               {SEGMENTS.map((s) => (
@@ -309,15 +469,55 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
               ))}
             </select>
           </Field>
+          <Field label="Order" className="basis-40">
+            <select className={field} value={sort} onChange={(e) => setSort(e.target.value as 'newest' | 'follow_up')}>
+              <option value="newest">Newest first</option>
+              <option value="follow_up">Follow-up date</option>
+            </select>
+          </Field>
           {isAdmin && (
-            <Field label="Recorded by" className="basis-48">
-              <select className={field} value={who} onChange={(e) => setWho(e.target.value as 'mine' | 'all')}>
+            <Field label="Recorded by" className="basis-40">
+              <select className={field} value={who} onChange={(e) => setWho(e.target.value)}>
                 <option value="all">Everyone</option>
                 <option value="mine">Me</option>
+                {team
+                  .filter((m) => m.user_id !== me.id)
+                  .map((m) => (
+                    <option key={m.user_id} value={m.user_id}>
+                      {m.name}
+                    </option>
+                  ))}
               </select>
             </Field>
           )}
         </div>
+        {isAdmin && ticked.size > 0 && (
+          <div className="flex flex-wrap items-end gap-3 rounded-genie-md bg-genie-muted p-3">
+            <p className="basis-full text-sm font-semibold text-genie-text">{ticked.size} ticked</p>
+            <Field label="Give to" className="basis-56">
+              <select className={field} value={assignTo} onChange={(e) => setAssignTo(e.target.value)}>
+                <option value="">Pick a member</option>
+                {members.map((m) => (
+                  <option key={m.user_id} value={m.user_id}>
+                    {m.user_id === me.id ? `${m.name} (you)` : m.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <button type="button" className="genie-btn-secondary" disabled={!assignTo || assigning} onClick={assign}>
+              {assigning ? 'Giving…' : 'Give ticked leads'}
+            </button>
+            <button type="button" className="genie-btn-secondary" disabled={assigning} onClick={() => setTicked(new Set())}>
+              Untick all
+            </button>
+          </div>
+        )}
+        <ErrorBox message={assignError} />
+        {assignNote && (
+          <div role="status" className="rounded-genie-md border border-genie-success-border bg-genie-success-bg px-4 py-3 text-sm text-genie-success-fg">
+            {assignNote}
+          </div>
+        )}
         <ErrorBox message={loadError} />
         {leads === null && !loadError ? (
           <p className="text-sm text-genie-text-secondary">Loading leads…</p>
@@ -334,7 +534,21 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
                   key={l.id}
                   lead={l}
                   api={api}
+                  today={today}
+                  nameOf={nameOf}
                   ownerName={isAdmin ? ownerName(l.owner_id) : null}
+                  ticked={ticked.has(l.id)}
+                  onTick={
+                    isAdmin
+                      ? (on) =>
+                          setTicked((s) => {
+                            const n = new Set(s);
+                            if (on) n.add(l.id);
+                            else n.delete(l.id);
+                            return n;
+                          })
+                      : undefined
+                  }
                   onSaved={(n) => setLeads((all) => (all ?? []).map((x) => (x.id === n.id ? n : x)))}
                   onRemoved={(id) => setLeads((all) => (all ?? []).filter((x) => x.id !== id))}
                 />

@@ -67,7 +67,7 @@ SELECT pg_temp.ok('recording for someone else refused',
 UPDATE mk_expo_leads SET notes = 'Wants 60V 40Ah' WHERE id = '20000000-0000-0000-0000-000000000226';
 SELECT pg_temp.ok('own lead changed, updated_at moves, created_at kept',
   (SELECT notes = 'Wants 60V 40Ah' AND updated_at >= created_at FROM mk_expo_leads WHERE id = '20000000-0000-0000-0000-000000000226'));
-SELECT pg_temp.ok('member gets no team names', NOT EXISTS (SELECT 1 FROM mk_team_names()));
+SELECT pg_temp.ok('member gets the team names (KAN-227: members, for the history)', EXISTS (SELECT 1 FROM mk_team_names() WHERE name = 'Anu'));
 
 -- Bala sees none of Anu's leads, may record the same mobile himself
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000226b2', false);
@@ -88,11 +88,11 @@ SELECT pg_temp.ok('sales person insert refused',
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000226c1', false);
 SELECT pg_temp.ok('marketing admin may record (admin right opens the module)', mk_can('record_expo_leads') AND mk_can('admin_marketing'));
 SELECT pg_temp.ok('marketing admin sees all 3 leads', (SELECT count(*) FROM mk_expo_leads) = 3);
-SELECT pg_temp.ok('marketing admin gets the names of Anu and Bala', (SELECT array_agg(name ORDER BY name) FROM mk_team_names()) = ARRAY['Anu', 'Bala']);
+SELECT pg_temp.ok('marketing admin gets the names of Anu and Bala, Dinesh (sales) not a member', (SELECT bool_and(name IN ('Admin', 'Anu', 'Bala', 'Chitra') = is_member) FROM mk_team_names()) AND (SELECT count(*) FROM mk_team_names() WHERE name IN ('Anu', 'Bala')) = 2);
 UPDATE mk_expo_leads SET follow_up_on = '2026-12-28', follow_up_how = 'visit' WHERE id = '20000000-0000-0000-0000-000000000227';
 SELECT pg_temp.ok('marketing admin changed a member''s lead', (SELECT follow_up_how FROM mk_expo_leads WHERE id = '20000000-0000-0000-0000-000000000227') = 'visit');
-SELECT pg_temp.ok('owner cannot be changed',
-  pg_temp.error_of($q$UPDATE mk_expo_leads SET owner_id = '00000000-0000-0000-0000-0000000226b2' WHERE id = '20000000-0000-0000-0000-000000000227'$q$) LIKE '%stays with the member%');
+SELECT pg_temp.ok('lead cannot go to someone outside marketing (KAN-227: admin may assign to members)',
+  pg_temp.error_of($q$UPDATE mk_expo_leads SET owner_id = '00000000-0000-0000-0000-0000000226d1' WHERE id = '20000000-0000-0000-0000-000000000227'$q$) LIKE '%only go to a marketing member%');
 
 -- Anu removes her own lead
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000226b1', false);

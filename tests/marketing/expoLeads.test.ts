@@ -1,7 +1,7 @@
 /** KAN-226: expo lead form rules (Marketing). */
 import { describe, expect, it } from 'vitest';
 import type { ExpoLead } from '../../src/lib/marketing/expoLeads.ts';
-import { cleanExpoLead, dayFromToday, emptyInput, expoLeadProblem, exportRows, matchesExpoLead, recordedToday, saveErrorText, toInput } from '../../src/lib/marketing/expoLeads.ts';
+import { cleanExpoLead, dayFromToday, emptyInput, expoLeadProblem, exportRows, matchesExpoLead, recordedToday, saveErrorText, toInput, STATUSES, dueByMember, dueOf, duplicateGroups, followUpArgs, followUpProblem, isClosed, newFollowUp, statusLabel } from '../../src/lib/marketing/expoLeads.ts';
 
 const good = { ...emptyInput('EV Expo Chennai'), name: ' Ravi Kumar ', mobile: '+91 98765-43210', segment: 'ev_owner' as const };
 
@@ -42,6 +42,7 @@ describe('Expo lead form (KAN-226)', () => {
     id: 'l1', owner_id: 'u1', event_name: 'EV Expo Chennai', name: 'Ravi Kumar', mobile: '9876543210', segment: 'architect',
     follow_up_on: '2026-12-27', follow_up_how: 'visit', notes: 'Villa project', brand: 'Genie', selling_entity: 'Duriyam',
     created_at: new Date(2026, 11, 24, 10).toISOString(), updated_at: new Date(2026, 11, 24, 10).toISOString(),
+    status: 'new', status_reason: null, status_changed_at: new Date(2026, 11, 24, 10).toISOString(), assigned_by: null, assigned_at: null,
   };
 
   it('finds a lead by name, mobile digits, notes, expo or segment', () => {
@@ -61,12 +62,66 @@ describe('Expo lead form (KAN-226)', () => {
 
   it('downloads readable columns for the marketing admin', () => {
     const rows = exportRows([lead], () => 'Anu');
-    expect(rows[0]).toEqual(['Recorded', 'Recorded by', 'Expo', 'Name', 'Mobile', 'Customer segment', 'Follow-up date', 'Follow-up how', 'Notes']);
-    expect(rows[1].slice(1)).toEqual(['Anu', 'EV Expo Chennai', 'Ravi Kumar', '9876543210', 'Architect', '2026-12-27', 'Visit', 'Villa project']);
+    expect(rows[0]).toEqual(['Recorded', 'Recorded by', 'Expo', 'Name', 'Mobile', 'Customer segment', 'Status', 'Reason', 'Follow-up date', 'Follow-up how', 'Notes']);
+    expect(rows[1].slice(1)).toEqual(['Anu', 'EV Expo Chennai', 'Ravi Kumar', '9876543210', 'Architect', 'New', '', '2026-12-27', 'Visit', 'Villa project']);
   });
 
   it('explains a second lead with the same mobile', () => {
-    expect(saveErrorText('duplicate key value violates unique constraint "mk_expo_leads_owner_id_mobile_key"')).toMatch(/already recorded this mobile/);
+    expect(saveErrorText('duplicate key value violates unique constraint "mk_expo_leads_owner_id_mobile_key"')).toMatch(/already has a lead with this mobile/);
     expect(saveErrorText('network down')).toBe('network down');
   });
+
+  // KAN-227
+  it('checks a follow-up: how, what happened, reason for not interested, no next follow-up when closed', () => {
+    const f = newFollowUp(lead);
+    expect(f).toMatchObject({ how: 'visit', status: 'contacted', next_on: '', next_how: '' });
+    expect(followUpProblem({ ...f, how: '' })).toMatch(/how you followed up/);
+    expect(followUpProblem(f)).toMatch(/what happened/);
+    const ok = { ...f, outcome: ' Visited, wants a quote ' };
+    expect(followUpProblem(ok)).toBeNull();
+    expect(followUpProblem({ ...ok, status: 'not_interested' })).toMatch(/why they are not interested/);
+    expect(followUpProblem({ ...ok, status: 'not_interested', reason: 'Price' })).toBeNull();
+    expect(followUpProblem({ ...ok, status: 'converted', next_on: '2026-12-30', next_how: 'call' })).toMatch(/no next follow-up/);
+    expect(followUpProblem({ ...ok, next_how: 'call' })).toMatch(/next follow-up date/);
+    expect(followUpProblem({ ...ok, next_on: '2026-12-30' })).toMatch(/how to follow up next/);
+    expect(followUpArgs('l1', { ...ok, status: 'interested', reason: 'ignored', next_on: '2026-12-30', next_how: 'send_quote' })).toEqual({
+      p_lead: 'l1', p_how: 'visit', p_outcome: 'Visited, wants a quote', p_status: 'interested', p_reason: null, p_next_on: '2026-12-30', p_next_how: 'send_quote',
+    });
+    expect(newFollowUp({ status: 'interested', follow_up_how: null }).status).toBe('interested');
+  });
+
+  it('says when a follow-up is due and counts them per member', () => {
+    const at = (id: string, owner: string, on: string | null, status: ExpoLead['status'] = 'contacted'): ExpoLead => ({ ...lead, id, owner_id: owner, follow_up_on: on, status });
+    expect(dueOf(at('a', 'u1', '2026-12-23'), '2026-12-24')).toBe('overdue');
+    expect(dueOf(at('a', 'u1', '2026-12-24'), '2026-12-24')).toBe('today');
+    expect(dueOf(at('a', 'u1', '2026-12-29'), '2026-12-24')).toBe('upcoming');
+    expect(dueOf(at('a', 'u1', null), '2026-12-24')).toBe('none');
+    const rows = dueByMember(
+      [at('1', 'u1', '2026-12-24'), at('2', 'u2', '2026-12-20'), at('3', 'u2', '2026-12-28', 'interested'), at('4', 'u2', '2027-02-01'), at('5', 'u1', null)],
+      '2026-12-24',
+      '2026-12-31'
+    );
+    expect(rows).toEqual([
+      { ownerId: 'u2', leads: 3, overdue: 1, today: 0, week: 1, interested: 1 },
+      { ownerId: 'u1', leads: 2, overdue: 0, today: 1, week: 0, interested: 0 },
+    ]);
+  });
+
+  it('finds leads with the same mobile, oldest first', () => {
+    const a = { ...lead, id: 'a', created_at: '2026-12-24T10:00:00Z' };
+    const b = { ...lead, id: 'b', owner_id: 'u2', created_at: '2026-12-24T09:00:00Z' };
+    const c = { ...lead, id: 'c', mobile: '9000000000' };
+    expect(duplicateGroups([a, b, c]).map((g) => g.map((l) => l.id))).toEqual([['b', 'a']]);
+  });
+
+  it('has five statuses, two of them closed, and exports status and reason', () => {
+    expect(STATUSES.map((s) => s.id)).toEqual(['new', 'contacted', 'interested', 'not_interested', 'converted']);
+    expect(STATUSES.filter((s) => isClosed(s.id)).map((s) => s.id)).toEqual(['not_interested', 'converted']);
+    const rows = exportRows([{ ...lead, status: 'not_interested', status_reason: 'Price', follow_up_on: null, follow_up_how: null }], () => 'Anu');
+    expect(rows[0]).toContain('Status');
+    expect(rows[1]).toContain('Not interested');
+    expect(rows[1]).toContain('Price');
+    expect(statusLabel('converted')).toBe('Converted');
+  });
 });
+
