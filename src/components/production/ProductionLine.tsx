@@ -175,13 +175,13 @@ function LineTab({ api, data, stats, now, busy, act, calendar }: { api: Producti
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
         <span className="genie-label">Stage</span>
-        <div className="grid grid-cols-2 gap-2 md:grid-cols-6" role="radiogroup" aria-label="Stage">
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6" role="radiogroup" aria-label="Stage">
           {stages.map((s) => {
             const st = stats.find((x) => x.stage.id === s.id);
             const on = s.id === stage.id;
             return (
-              <button key={s.id} type="button" role="radio" aria-checked={on} className={`${on ? 'genie-choice-selected' : 'genie-choice'} flex w-full min-w-0 flex-col items-start px-2 text-left`} onClick={() => setStageId(s.id)}>
-                <span className="break-words">{s.name}</span>
+              <button key={s.id} type="button" role="radio" aria-checked={on} className={`${on ? 'genie-choice-selected' : 'genie-choice'} flex h-auto min-h-12 w-full min-w-0 flex-col items-start justify-center gap-0.5 px-3 py-2 text-left`} onClick={() => setStageId(s.id)}>
+                <span className="break-words leading-snug">{s.name}</span>
                 <span className={`text-xs ${st?.overBudget ? 'text-genie-danger-fg' : ''}`}>
                   {st?.waitingPacks ?? 0} waiting · {st?.workingPacks ?? 0} working
                 </span>
