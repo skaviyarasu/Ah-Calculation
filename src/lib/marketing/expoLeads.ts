@@ -12,6 +12,7 @@ export const SEGMENTS = [
   { id: 'architect', label: 'Architect' },
   { id: 'contractor_engineer', label: 'Contractor / Engineer' },
   { id: 'electrician', label: 'Electrician' },
+  { id: 'solar', label: 'Solar' }, // KAN-242
 ] as const;
 export type Segment = (typeof SEGMENTS)[number]['id'];
 

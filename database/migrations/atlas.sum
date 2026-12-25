@@ -1,4 +1,4 @@
-h1:1nud8KBCYjqrbqk/ohPQgKW3C/ZfpYe9zLcWXzltq1Q=
+h1:SOHbdrESY9l9J78aYL0xhVHtUnARYtiFXhBDEHVxtKw=
 20261207113121_baseline.sql h1:4MPvfJVF34sxPbj3B5957a5EBvwDEpdtRRNfJRJCMS4=
 20261209082929_function_privileges.sql h1:t8c5i3m83bm+o3wn6BkXYhjtXIDoHkA8pLrNyyLjMF8=
 20261209092601_vehicle_service.sql h1:fKc/qzeBJIRWBGAk35bL1tE+qkIu2R8Wr6MXP7Mn3R0=
@@ -55,3 +55,4 @@ h1:1nud8KBCYjqrbqk/ohPQgKW3C/ZfpYe9zLcWXzltq1Q=
 20261225110000_service_role_names.sql h1:oigZUcnDabaStHgjaqEo1Eb4SEFPEYozSXvjF+7LiGU=
 20261225120000_vehicle_models.sql h1:vc4pR6mbcQQo1aEAjgBbojvsdO1Nr8IxLTFSAh9HELs=
 20261225130000_spares_before_quote.sql h1:Wum4hkVR1NDpMMJ4jXkWXKpFf9xiFlQI3CJ8MrKHonU=
+20261225140000_expo_segment_solar.sql h1:tZ7wg8uzEQKtveRKVylmKC7sMSVjnC08Idjgc9VyizQ=

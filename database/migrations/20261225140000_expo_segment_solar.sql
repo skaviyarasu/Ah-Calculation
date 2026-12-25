@@ -1,0 +1,5 @@
+-- KAN-242: expo leads get the customer segment Solar (on-grid solar leads at the expo). Add-only: the check
+-- gains 'solar'; existing leads are unchanged. The hand-over note shows it as 'Solar' (initcap).
+ALTER TABLE "mk_expo_leads" DROP CONSTRAINT "mk_expo_leads_segment_check";
+ALTER TABLE "mk_expo_leads" ADD CONSTRAINT "mk_expo_leads_segment_check" CHECK (segment = ANY (ARRAY['ev_owner'::text, 'ev_buyer'::text, 'architect'::text, 'contractor_engineer'::text, 'electrician'::text, 'solar'::text]));
+COMMENT ON TABLE "mk_expo_leads" IS 'Expo leads recorded by the marketing team: expo name, name, mobile (digits, optional +), customer segment (EV owner, EV buyer, architect, contractor/engineer, electrician, solar), next follow-up date + how (both or none), notes; status (new, contacted, interested, not interested with reason, converted; the last two have no next follow-up); brand and selling entity (Genie, Duriyam). A member sees own leads; the marketing admin sees all and may assign them (assigned_by/at) (KAN-226, KAN-227).';
