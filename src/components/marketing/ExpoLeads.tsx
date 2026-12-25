@@ -58,6 +58,24 @@ export interface ExpoLeadsApi {
 export type TeamMember = { user_id: string; name: string; is_member: boolean };
 
 const EVENT_KEY = 'genie.expoLeads.event';
+/** KAN-229: the open tab, remembered on the phone. */
+type Tab = 'record' | 'leads' | 'team';
+const TAB_KEY = 'genie.expoLeads.tab';
+const loadTab = (isAdmin: boolean): Tab => {
+  try {
+    const v = localStorage.getItem(TAB_KEY);
+    return v === 'leads' || (v === 'team' && isAdmin) ? v : 'record';
+  } catch {
+    return 'record';
+  }
+};
+const saveTab = (v: Tab) => {
+  try {
+    localStorage.setItem(TAB_KEY, v);
+  } catch {
+    /* private mode: not remembered */
+  }
+};
 const loadEvent = () => {
   try {
     return localStorage.getItem(EVENT_KEY) ?? '';
@@ -187,6 +205,7 @@ function LeadRowView({
   const [mode, setMode] = useState<'view' | 'edit' | 'follow' | 'hand'>('view');
   const [editing, setEditing] = useState<ExpoLeadInput | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
   const [historyVersion, setHistoryVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -283,7 +302,11 @@ function LeadRowView({
             {ownerName !== null && ` · ${ownerName}`}
           </span>
         </p>
-        {lead.notes && <p className="whitespace-pre-wrap text-sm text-genie-text">{lead.notes}</p>}
+        {lead.notes && (
+          <button type="button" className={`whitespace-pre-wrap text-left text-sm text-genie-text ${notesOpen ? '' : 'line-clamp-2'}`} aria-expanded={notesOpen} title={notesOpen ? 'Show less' : 'Show all'} onClick={() => setNotesOpen((o) => !o)}>
+            {lead.notes}
+          </button>
+        )}
         <ErrorBox message={error} />
         {mode === 'follow' ? (
           <FollowUpPanel lead={lead} onRecord={record} onCancel={() => setMode('view')} />
@@ -345,7 +368,14 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
   const [segment, setSegment] = useState<Segment | ''>('');
   const [status, setStatus] = useState<Status | 'open' | 'handed' | ''>('');
   const [due, setDue] = useState<Due | 'all'>('all');
-  const [sort, setSort] = useState<'newest' | 'follow_up'>('newest');
+  const [sort, setSort] = useState<'newest' | 'follow_up'>('follow_up');
+  const [tab, setTabState] = useState<Tab>(() => loadTab(isAdmin));
+  const [moreFilters, setMoreFilters] = useState(false);
+  const setTab = (v: Tab) => {
+    setTabState(v);
+    saveTab(v);
+    window.scrollTo?.({ top: 0 });
+  };
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [assignTo, setAssignTo] = useState('');
   const [assigning, setAssigning] = useState(false);
@@ -448,8 +478,34 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
     setLeads((all) => (all ?? []).filter((l) => l.id !== drop.id).map((l) => (l.id === kept.id ? kept : l)));
   };
 
+  const mineOrAll = (leads ?? []).filter((l) => (isAdmin ? true : l.owner_id === me.id));
+  const dueNow = mineOrAll.filter((l) => ['overdue', 'today'].includes(dueOf(l, today))).length;
+  const dupGroups = isAdmin && leads ? duplicateGroups(leads) : [];
+  const filtersOn = [status, segment, sort !== 'follow_up' ? sort : '', isAdmin && who !== 'all' ? who : ''].filter(Boolean).length;
+  const TABS: { id: Tab; label: string }[] = [
+    { id: 'record', label: 'Record' },
+    { id: 'leads', label: dueNow ? `Leads · ${dueNow} due` : `Leads (${mineOrAll.length})` },
+    ...(isAdmin ? [{ id: 'team' as Tab, label: dupGroups.length ? `Team · ${dupGroups.length} same` : 'Team' }] : []),
+  ];
+
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
+      <div role="tablist" aria-label="Expo leads" className={`grid gap-2 ${isAdmin ? 'grid-cols-3' : 'grid-cols-2'} md:max-w-xl`}>
+        {TABS.map((x) => (
+          <button
+            key={x.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === x.id}
+            className={`${tab === x.id ? 'genie-choice-selected' : 'genie-choice'} w-full min-w-0 px-2 ${x.id === 'leads' && dueNow ? 'text-genie-danger-fg' : ''}`}
+            onClick={() => setTab(x.id)}
+          >
+            {x.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'record' && (
       <section className="genie-card">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="genie-card-title">Record a lead</h3>
@@ -468,10 +524,20 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
           </button>
         </div>
       </section>
+      )}
 
-      {isAdmin && leads && <DueByMemberCard rows={dueByMember(leads, today, dayFromToday(7))} nameOf={ownerName} />}
-      {isAdmin && leads && <DuplicatesCard groups={duplicateGroups(leads)} nameOf={ownerName} onMerge={merge} />}
+      {tab === 'team' && isAdmin && leads && (
+        <>
+          <DueByMemberCard rows={dueByMember(leads, today, dayFromToday(7))} nameOf={ownerName} />
+          {dupGroups.length ? (
+            <DuplicatesCard groups={dupGroups} nameOf={ownerName} onMerge={merge} />
+          ) : (
+            <p className="text-sm text-genie-text-secondary">No visitor was recorded twice.</p>
+          )}
+        </>
+      )}
 
+      {tab === 'leads' && (
       <section className="genie-card">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="genie-card-title">{isAdmin && who !== 'mine' ? 'Expo leads' : 'My expo leads'}</h3>
@@ -496,6 +562,12 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
           <Field label="Search" className="basis-64 grow">
             <input className={field} value={query} type="search" placeholder="Name, mobile, notes or expo" onChange={(e) => setQuery(e.target.value)} />
           </Field>
+          <button type="button" className="genie-btn-secondary" aria-expanded={moreFilters} onClick={() => setMoreFilters((o) => !o)}>
+            {moreFilters ? 'Fewer filters' : filtersOn ? `More filters (${filtersOn} on)` : 'More filters'}
+          </button>
+        </div>
+        {moreFilters && (
+        <div className="flex flex-wrap items-end gap-3">
           <Field label="Status" className="basis-40">
             <select className={field} value={status} onChange={(e) => setStatus(e.target.value as Status | 'open' | 'handed' | '')}>
               <option value="">All statuses</option>
@@ -540,6 +612,7 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
             </Field>
           )}
         </div>
+        )}
         {isAdmin && ticked.size > 0 && (
           <div className="flex flex-wrap items-end gap-3 rounded-genie-md bg-genie-muted p-3">
             <p className="basis-full text-sm font-semibold text-genie-text">{ticked.size} ticked</p>
@@ -618,6 +691,7 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
           </>
         )}
       </section>
+      )}
     </div>
   );
 }
