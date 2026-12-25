@@ -25,6 +25,7 @@ import PriceCalculator from "./components/sales/PriceCalculator";
 import PriceRates from "./components/sales/PriceRates";
 import Leads from "./components/sales/Leads";
 import ExpoLeads from "./components/marketing/ExpoLeads";
+import ProductionLine from "./components/production/ProductionLine";
 import Targets from "./components/sales/Targets";
 import GoalPlan from "./components/sales/GoalPlan";
 import Today from "./components/sales/Activities";
@@ -40,9 +41,10 @@ import { useCellGroupingAccess } from "./hooks/useCellGroupingAccess";
 import { useVehicleServiceAccess } from "./hooks/useVehicleServiceAccess";
 import { useSalesAccess } from "./hooks/useSalesAccess";
 import { useMarketingAccess } from "./hooks/useMarketingAccess";
+import { useProductionAccess } from "./hooks/useProductionAccess";
 import { useJobOptimizerAccess } from "./hooks/useJobOptimizerAccess";
 import { landingView } from "./lib/landing";
-import { auth, cellGrouping, expoLeads, priceCalculator, salesActivities, salesDashboard, salesGoals, salesLeads, salesTargets, vehicleService } from "./lib/supabase";
+import { auth, cellGrouping, expoLeads, priceCalculator, production, salesActivities, salesDashboard, salesGoals, salesLeads, salesTargets, vehicleService } from "./lib/supabase";
 import { ROLE_METADATA } from "./constants/rolePermissionMatrix";
 
 // Office-network restriction for Group cells (database/20_cell_grouping_office_network.sql)
@@ -129,6 +131,8 @@ function MainApp() {
   const { canUse: canUsePriceCalculator, canManage: canManagePrices, canAdmin: canAdminSales, loading: salesLoading } = useSalesAccess(isAdmin, loading);
   // KAN-226: Marketing (expo leads): members record their own leads; the marketing admin sees all.
   const { canRecord: canRecordExpoLeads, canAdmin: canAdminMarketing, loading: marketingLoading } = useMarketingAccess(isAdmin, loading);
+  // KAN-231: Production line: the team starts and finishes packs at each stage; the production admin opens work orders.
+  const { canRecord: canRecordProduction, canAdmin: canAdminProduction, loading: productionLoading } = useProductionAccess(isAdmin, loading);
   // A scanned unit sticker opens the app at ?unit=TAG: show that unit under Job cards.
   const [scannedUnitTag] = useState(() => new URLSearchParams(window.location.search).get("unit"));
   useEffect(() => {
@@ -188,6 +192,11 @@ function MainApp() {
     if (!marketingLoading && currentView === "marketing-expo-leads" && !canRecordExpoLeads) setCurrentView("ah-balancer");
   }, [currentView, canRecordExpoLeads, marketingLoading]);
 
+  // Redirect away from the production line without access (KAN-231)
+  useEffect(() => {
+    if (!productionLoading && currentView === "production-line" && !canRecordProduction) setCurrentView("ah-balancer");
+  }, [currentView, canRecordProduction, productionLoading]);
+
   // Redirect away from inventory/accounting views if user doesn't have permission
   useEffect(() => {
     const restrictedViews = ["inventory", "accounting"];
@@ -199,6 +208,12 @@ function MainApp() {
   // Genie sidebar groups (value stream). Each group only appears when it has an item the user may open.
   const navigationGroups = useMemo(() => forDevice(
     [
+      {
+        id: "production",
+        label: "Production",
+        breadcrumb: "Production",
+        items: canRecordProduction ? [{ id: "production-line", label: "Production line", description: "Packs at each stage, work orders against the promised date, the bottleneck (KAN-231)" }] : [],
+      },
       {
         id: "pack",
         label: "Pack manufacturing",
@@ -282,12 +297,12 @@ function MainApp() {
       },
     ].filter((group) => group.items.length > 0),
     touchOnly
-  ), [canViewInventory, isAdmin, canUseJobOptimizer, canAdminGrading, canUseCellGrouping, canViewJobCards, canManageJobCards, canManageServiceSetup, canRecordOwnWork, canSeeCost, canUsePriceCalculator, canManagePrices, canRecordExpoLeads, touchOnly]);
+  ), [canViewInventory, isAdmin, canUseJobOptimizer, canAdminGrading, canUseCellGrouping, canViewJobCards, canManageJobCards, canManageServiceSetup, canRecordOwnWork, canSeeCost, canUsePriceCalculator, canManagePrices, canRecordExpoLeads, canRecordProduction, touchOnly]);
 
   // KAN-112: a page restored after a refresh that is not in the menu (any more) goes to the default page:
   // Job Optimizer when the person may use it (KAN-168), else the first page in their menu (on a phone or
   // tablet, KAN-114, the first page they may use there).
-  const accessLoading = loading || groupingLoading || serviceLoading || salesLoading || marketingLoading || optimizerLoading;
+  const accessLoading = loading || groupingLoading || serviceLoading || salesLoading || marketingLoading || productionLoading || optimizerLoading;
   useEffect(() => {
     if (accessLoading) return;
     if (navigationGroups.some((g) => g.items.some((i) => i.id === currentView))) return;
@@ -490,6 +505,7 @@ function MainApp() {
             {currentView === "marketing-expo-leads" && canRecordExpoLeads && currentUser && (
               <ExpoLeads api={expoLeads} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={canAdminMarketing} />
             )}
+            {currentView === "production-line" && canRecordProduction && <ProductionLine api={production} isAdmin={canAdminProduction} />}
             {currentView === "inventory" && <InventoryManagement />}
             {currentView === "accounting" && <AccountingDashboard />}
             {currentView === "admin" && isAdmin ? (
