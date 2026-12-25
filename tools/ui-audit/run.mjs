@@ -45,7 +45,7 @@ const SCREENS = [
   'service-skills', 'service-skills-cell', 'service-time', 'service-time-open', 'sales-price-calculator', 'sales-price-rates', 'sales-leads', 'sales-lead', 'sales-lead-admin', 'sales-price-lists', 'sales-price-lists-lead', 'sales-targets', 'sales-targets-admin', 'sales-plan', 'sales-plan-team', 'sales-plan-review', 'sales-today', 'sales-today-admin', 'sales-dashboard', 'sales-dashboard-admin', 'marketing-expo-leads', 'marketing-expo-leads-list', 'marketing-expo-leads-admin', 'marketing-expo-leads-team', 'production-line', 'production-orders', 'production-flow', 'production-setup',
 ];
 /** Tabs opened on the job card, by the start of their label. */
-const JOB_CARD_TABS = ['Details', 'Problems', 'Inspection', 'Quotation', 'Stages', 'Quality', 'Plan vs actual', 'Spares'];
+const JOB_CARD_TABS = ['Now', 'Details', 'Problems', 'Inspection', 'Quotation', 'Stages', 'Quality', 'Plan vs actual', 'Spares'];
 /** KAN-164: the NA page, measured after each step (buttons and tick boxes, by the start of their text). */
 const NA_STEPS = ['Load NA cells', '1. Suggest new groups', 'Add each ticked', '3. Check the new groups'];
 

@@ -56,6 +56,8 @@ import {
   showReadiness,
   showSchedule,
   visibleTabs,
+  nowAttention,
+  projectCard,
   previousPhase,
   canEditCharges,
   canEditService,
@@ -112,7 +114,8 @@ export interface JobCardDetailProps {
   onOpenUnit?: (tag: string) => void;
 }
 
-type Tab = 'details' | 'problems' | 'inspection' | 'quotation' | 'stages' | 'quality' | 'time' | 'charges';
+/** KAN-238: 'now' = what needs someone now (andon calls, customer contact, flow, deviations). */
+type Tab = 'now' | 'details' | 'problems' | 'inspection' | 'quotation' | 'stages' | 'quality' | 'time' | 'charges';
 
 const PROBLEM_STATUS: Record<Problem['status'], string> = { open: 'Open', fixed: 'Fixed', not_fixed: 'Not fixed' };
 
@@ -214,7 +217,18 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
   // KAN-219: a chosen tab that the phase no longer shows falls back to the phase's main tab.
   const shownTabs = visibleTabs(bundle, phases);
   const phaseTab: Tab = card.status === 'open' && card.phase === 'inspection' ? 'inspection' : card.status === 'open' && card.phase === 'quotation' && shownTabs.includes('quotation') ? 'quotation' : shownTabs.includes('stages') ? 'stages' : 'details';
-  const tab: Tab = chosenTab && shownTabs.includes(chosenTab) ? chosenTab : phaseTab;
+  const unexplained = unexplainedCount(bundle.deviations);
+  // KAN-238: the Now tab collects what needs someone now; an open andon call opens the job card on it.
+  const openAndon = bundle.andonCalls.filter((c) => !c.resolved_at).length;
+  const latestAt = (rows: string[]) => rows.reduce<string | null>((max, r) => (max === null || r > max ? r : max), null);
+  const contactDue = Boolean(
+    contactPrompt(card, { lastRevisionAt: latestAt(bundle.revisions.map((r) => r.revised_at)), lastAndonAt: latestAt(bundle.andonCalls.map((c) => c.raised_at)) }, bundle.contacts, now, calendar),
+  );
+  const flowShown = card.status === 'open' && card.phase !== 'inspection' && card.phase !== 'quotation';
+  const flow = flowShown ? projectCard(card, bundle.problems, bundle.stageLogs, { now: now.getTime(), calendar, problemTypes, bufferHours: Number(serviceType?.at_risk_buffer_hours ?? 4) }).status : null;
+  const attention = nowAttention({ openAndon, contactDue, unexplained, flow });
+  const allTabs: Tab[] = ['now', ...shownTabs];
+  const tab: Tab = chosenTab && allTabs.includes(chosenTab) ? chosenTab : openAndon > 0 ? 'now' : phaseTab;
   const pendingDecisions = bundle.problems.filter((p) => p.approval === 'pending').length;
   const progress = checkProgress(bundle.checks);
   const editService = canEditService(card.status, access);
@@ -229,7 +243,6 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
   const closeWhy = closeBlocker(bundle, access);
   const closeUndelivered = canCloseWithoutDelivery(bundle, access);
   const lookups = { stageName, techName, problemName };
-  const unexplained = unexplainedCount(bundle.deviations);
 
   return (
     <div className="flex flex-col gap-6">
@@ -304,6 +317,57 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
         {card.status === 'open' && <PhaseBar bundle={bundle} access={access} busy={busy} run={run} api={api} phases={phases} />}
         {card.status === 'open' && access.canManageJobCards && completeWhy && <p className="text-xs text-genie-text-secondary">To complete: {completeWhy}</p>}
         {card.status === 'completed' && access.canRecordCharges && closeWhy && <p className="text-xs text-genie-text-secondary">To close: {closeWhy}</p>}
+        <div className="grid grid-cols-3 gap-2 md:grid-cols-5 xl:grid-cols-9" role="tablist" aria-label="Job card">
+          {allTabs
+            .map((id): [Tab, string] => [
+              id,
+              // KAN-219: only the work of past and current phases (visibleTabs). KAN-238: short labels for the phone.
+              id === 'now'
+                ? attention
+                  ? `Now · ${attention}`
+                  : 'Now'
+                : id === 'details'
+                  ? 'Details'
+                  : id === 'problems'
+                    ? `Problems · ${bundle.problems.length}`
+                    : id === 'inspection'
+                      ? inspectionTabLabel(progress)
+                      : id === 'quotation'
+                        ? pendingDecisions && card.phase !== 'inspection'
+                          ? `Quotation · ${pendingDecisions} waiting`
+                          : 'Quotation'
+                        : id === 'stages'
+                          ? 'Stages & time'
+                          : id === 'quality'
+                            ? bundle.qualityChecks.length
+                              ? `Quality · ${bundle.qualityChecks[bundle.qualityChecks.length - 1].passed ? 'passed' : 'failed'}`
+                              : 'Quality check'
+                            : id === 'time'
+                              ? bundle.deviations.length
+                                ? `Plan vs actual · ${bundle.deviations.length}`
+                                : 'Plan vs actual'
+                              : 'Spares & labour',
+            ])
+            .map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={tab === id}
+                onClick={() => setTab(id)}
+                className={`${tab === id ? 'genie-choice-selected' : 'genie-choice'} w-full min-w-0 px-2 text-sm ${id === 'now' && attention ? 'text-genie-danger-fg' : ''}`}
+              >
+                {label}
+              </button>
+            ))}
+        </div>
+        <ErrorBox message={error} />
+      </section>
+
+      {tab === 'now' && (
+        <section className="genie-card">
+          <h3 className="genie-card-title">Now</h3>
+          {attention === 0 && <p className="text-sm text-genie-text-secondary">Nothing needs anyone right now.</p>}
         {closeUndelivered && <CloseWithoutDelivery busy={busy} onClose={(reason) => run(() => api.closeJobCard(card.id, reason))} />}
         {unexplained > 0 && (
           <div className="flex flex-wrap items-center gap-3 rounded-genie-md border border-genie-warning-border bg-genie-warning-bg px-4 py-3">
@@ -311,11 +375,9 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
               {unexplained === 1 ? 'This job card went past its plan once.' : `This job card went past its plan ${unexplained} times.`} Give a reason for each
               {card.status === 'completed' ? ' before it can be closed.' : '.'}
             </span>
-            {tab !== 'time' && (
-              <button type="button" className="genie-btn-secondary" onClick={() => setTab('time')}>
-                Give reasons
-              </button>
-            )}
+            <button type="button" className="genie-btn-secondary" onClick={() => setTab('time')}>
+              Give reasons
+            </button>
           </div>
         )}
         <AndonPanel bundle={bundle} access={access} reasons={reasons} busy={busy} run={run} api={api} problemName={problemName} now={now} />
@@ -334,47 +396,8 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
             now={now}
           />
         )}
-        <div className="flex flex-wrap gap-2 border-b border-genie-border">
-          {(
-            // KAN-219: only the work of past and current phases (visibleTabs); labels as before.
-            shownTabs.map((id): [Tab, string] => [
-              id,
-              id === 'details'
-                ? 'Details'
-                : id === 'problems'
-                  ? `Problems (${bundle.problems.length})`
-                  : id === 'inspection'
-                    ? inspectionTabLabel(progress)
-                    : id === 'quotation'
-                      ? pendingDecisions && card.phase !== 'inspection'
-                        ? `Quotation (${pendingDecisions} awaiting)`
-                        : 'Quotation'
-                      : id === 'stages'
-                        ? 'Stages & time'
-                        : id === 'quality'
-                          ? bundle.qualityChecks.length
-                            ? `Quality check (${bundle.qualityChecks[bundle.qualityChecks.length - 1].passed ? 'passed' : 'failed'})`
-                            : 'Quality check'
-                          : id === 'time'
-                            ? bundle.deviations.length
-                              ? `Plan vs actual (${bundle.deviations.length} deviation${bundle.deviations.length === 1 ? '' : 's'})`
-                              : 'Plan vs actual'
-                            : 'Spares & labour',
-            ])
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setTab(id)}
-              className={`-mb-px border-b-2 px-3 py-2 text-sm ${tab === id ? 'border-genie-primary font-medium text-genie-text' : 'border-transparent text-genie-text-secondary hover:text-genie-text'}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <ErrorBox message={error} />
-      </section>
-
+        </section>
+      )}
       {tab === 'details' && (
         <>
           <DeliverySection bundle={bundle} access={access} busy={busy} run={run} api={api} now={now} />
