@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import type { ExpoLead, FollowUp, FollowUpArgs, FollowUpHow, FollowUpInput, HandOverArgs, HandOverInput, MemberDue, Status } from '../../lib/marketing/expoLeads.ts';
-import { FOLLOW_UP_HOW, STATUSES, dayFromToday, emptyHandOver, followUpArgs, followUpLabel, followUpProblem, handOverArgs, handOverProblem, isClosed, newFollowUp, statusLabel } from '../../lib/marketing/expoLeads.ts';
-import { ConfirmButton, ErrorBox, Field, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
+import type { Expo, ExpoDraft, ExpoRow, ExpoLead, FollowUp, FollowUpArgs, FollowUpHow, FollowUpInput, HandOverArgs, HandOverInput, MemberDue, Status } from '../../lib/marketing/expoLeads.ts';
+import { FOLLOW_UP_HOW, STATUSES, cleanExpo, emptyExpo, expoProblem, expoText, saveErrorText, sortedExpos, toExpoDraft, dayFromToday, emptyHandOver, followUpArgs, followUpLabel, followUpProblem, handOverArgs, handOverProblem, isClosed, newFollowUp, statusLabel } from '../../lib/marketing/expoLeads.ts';
+import { ConfirmButton, ErrorBox, Field, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
 import VoiceInput from '../VoiceInput.tsx';
 
 /** KAN-227: managing expo leads: record a follow-up, the history, follow-ups due per member, same-mobile leads. */
@@ -308,5 +308,155 @@ export function HandOverPanel({
         </button>
       </div>
     </div>
+  );
+}
+
+/**
+ * KAN-235: the marketing admin keeps the list of expos. Members pick the expo from the open ones when they
+ * record a lead. Close an expo after the event (it is never removed); leads keep the name they were saved with.
+ */
+export function ExposCard({ expos, leadCount, onSave }: { expos: Expo[]; leadCount: (id: string) => number; onSave: (id: string | null, row: ExpoRow | { active: boolean }) => Promise<Expo> }) {
+  const [adding, setAdding] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<ExpoDraft>(emptyExpo());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [showClosed, setShowClosed] = useState(false);
+  const list = sortedExpos(expos);
+  const open = list.filter((e) => e.active);
+  const closed = list.filter((e) => !e.active);
+
+  const start = (e: Expo | null) => {
+    setAdding(!e);
+    setEditId(e?.id ?? null);
+    setDraft(e ? toExpoDraft(e) : emptyExpo());
+    setError(null);
+    setNote(null);
+  };
+  const cancel = () => {
+    setAdding(false);
+    setEditId(null);
+    setError(null);
+  };
+  const save = async () => {
+    const problem = expoProblem(draft, expos, editId);
+    if (problem) return setError(problem);
+    setBusy(true);
+    setError(null);
+    try {
+      const e = await onSave(editId, cleanExpo(draft));
+      setNote(editId ? `${e.name} changed. Leads already saved keep the name they were saved with.` : `${e.name} added. The team can pick it now.`);
+      cancel();
+    } catch (err) {
+      setError(saveErrorText(errorText(err)));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const setActive = async (e: Expo, active: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onSave(e.id, { active });
+      setNote(active ? `${e.name} is open again.` : `${e.name} closed. It no longer shows when recording a lead.`);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const form = (
+    <div className="flex flex-col gap-3 rounded-genie-md bg-genie-muted p-3">
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Expo name" className="basis-64 grow">
+          <VoiceInput voiceLabel="Expo name" english id="expo-name" value={draft.name} maxLength={120} autoComplete="off" placeholder="Build Expo 2026" onValueChange={(v) => setDraft({ ...draft, name: v })} />
+        </Field>
+        <Field label="Place (optional)" className="basis-48 grow">
+          <VoiceInput voiceLabel="Place" english id="expo-place" value={draft.place} maxLength={120} autoComplete="off" placeholder="Chennai Trade Centre" onValueChange={(v) => setDraft({ ...draft, place: v })} />
+        </Field>
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="First day (optional)" className="basis-40 grow">
+          <input className={field} type="date" value={draft.starts_on} onChange={(e) => setDraft({ ...draft, starts_on: e.target.value })} />
+        </Field>
+        <Field label="Last day (optional)" className="basis-40 grow">
+          <input className={field} type="date" value={draft.ends_on} min={draft.starts_on || undefined} onChange={(e) => setDraft({ ...draft, ends_on: e.target.value })} />
+        </Field>
+      </div>
+      <ErrorBox message={error} />
+      <div className="flex flex-wrap gap-3">
+        <button type="button" className="genie-btn-secondary" disabled={busy} onClick={save}>
+          {busy ? 'Saving…' : editId ? 'Save expo' : 'Add expo'}
+        </button>
+        <button type="button" className="genie-btn-secondary" disabled={busy} onClick={cancel}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+
+  const row = (e: Expo) => {
+    const n = leadCount(e.id);
+    return (
+      <li key={e.id} className="flex flex-col gap-2 py-3">
+        {editId === e.id ? (
+          form
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-medium text-genie-text">{expoText(e)}</span>
+              {!e.active && <span className="genie-pill border-genie-border bg-genie-muted text-genie-text-secondary">Closed</span>}
+            </div>
+            <p className="text-sm text-genie-text-secondary">
+              {n} {n === 1 ? 'lead' : 'leads'}
+            </p>
+            <div className="flex flex-wrap gap-x-4">
+              <LinkButton disabled={busy} onClick={() => start(e)}>Change</LinkButton>
+              {e.active ? (
+                <LinkButton disabled={busy} onClick={() => setActive(e, false)}>Close after the expo</LinkButton>
+              ) : (
+                <LinkButton disabled={busy} onClick={() => setActive(e, true)}>Open again</LinkButton>
+              )}
+            </div>
+          </>
+        )}
+      </li>
+    );
+  };
+
+  return (
+    <section className="genie-card">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="genie-card-title">Expos</h3>
+          <p className="text-xs text-genie-text-secondary">The team picks the expo from the open ones when recording a lead. Close an expo after the event.</p>
+        </div>
+        {!adding && (
+          <button type="button" className="genie-btn-secondary" onClick={() => start(null)}>
+            New expo
+          </button>
+        )}
+      </div>
+      {note && (
+        <div role="status" className="rounded-genie-md border border-genie-success-border bg-genie-success-bg px-4 py-3 text-sm text-genie-success-fg">
+          {note}
+        </div>
+      )}
+      {adding && form}
+      {!adding && editId === null && <ErrorBox message={error} />}
+      {open.length === 0 ? (
+        <p className="text-sm text-genie-text-secondary">No open expo. Add the next expo so the team can record leads.</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-genie-border">{open.map(row)}</ul>
+      )}
+      {closed.length > 0 && (
+        <details open={showClosed} onToggle={(ev) => setShowClosed((ev.target as HTMLDetailsElement).open)}>
+          <summary className="flex min-h-12 cursor-pointer items-center text-sm font-medium text-genie-primary">Closed expos ({closed.length})</summary>
+          <ul className="flex flex-col divide-y divide-genie-border">{closed.map(row)}</ul>
+        </details>
+      )}
+    </section>
   );
 }

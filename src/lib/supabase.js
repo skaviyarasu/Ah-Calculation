@@ -4144,7 +4144,8 @@ export const salesDashboard = {
 
 // KAN-226: expo leads (Marketing). A member sees their own leads; the marketing admin (admin_marketing) and the
 // Administrator see everyone's (row-level security on mk_expo_leads, migration 20261224100000).
-const EXPO_LEAD_COLUMNS = 'id, owner_id, event_name, name, mobile, segment, follow_up_on, follow_up_how, notes, brand, selling_entity, created_at, updated_at, status, status_reason, status_changed_at, assigned_by, assigned_at, sales_lead_id, handed_over_to, handed_over_by, handed_over_at'
+const EXPO_LEAD_COLUMNS = 'id, owner_id, event_name, name, mobile, segment, follow_up_on, follow_up_how, notes, brand, selling_entity, created_at, updated_at, status, status_reason, status_changed_at, assigned_by, assigned_at, sales_lead_id, handed_over_to, handed_over_by, handed_over_at, expo_id'
+const EXPO_COLUMNS = 'id, name, place, starts_on, ends_on, active'
 export const expoLeads = {
   /** canRecord: record expo leads (Marketing role, marketing admin, admin); canAdmin: see all leads (admin_marketing, admin). */
   async getAccess() {
@@ -4158,6 +4159,17 @@ export const expoLeads = {
     }
     const [canRecord, canAdmin] = await Promise.all([check('record_expo_leads'), check('admin_marketing')])
     return { canRecord: canRecord || canAdmin, canAdmin }
+  },
+
+  /** KAN-235: the expos kept by the marketing admin (members pick from the open ones). */
+  async listExpos() {
+    return spData(await supabase.from('mk_expos').select(EXPO_COLUMNS).order('created_at', { ascending: false })) || []
+  },
+
+  /** KAN-235 marketing admin: add an expo (id null) or change one (name, place, dates, active). */
+  async saveExpo(id, row) {
+    if (id) return spData(await supabase.from('mk_expos').update(row).eq('id', id).select(EXPO_COLUMNS).single())
+    return spData(await supabase.from('mk_expos').insert(row).select(EXPO_COLUMNS).single())
   },
 
   async listLeads() {

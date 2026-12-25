@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { Due, ExpoLead, ExpoLeadInput, ExpoLeadRow, FollowUp, FollowUpArgs, FollowUpHow, HandOverArgs, SalesProgress, Segment, Status } from '../../lib/marketing/expoLeads.ts';
+import type { Due, Expo, ExpoLead, ExpoLeadInput, ExpoLeadRow, ExpoRow, FollowUp, FollowUpArgs, FollowUpHow, HandOverArgs, SalesProgress, Segment, Status } from '../../lib/marketing/expoLeads.ts';
 import {
   FOLLOW_UP_HOW,
   SEGMENTS,
@@ -12,6 +12,9 @@ import {
   duplicateGroups,
   emptyInput,
   expoLeadProblem,
+  expoText,
+  pickableExpos,
+  rememberedExpo,
   exportRows,
   followUpLabel,
   matchesExpoLead,
@@ -21,9 +24,9 @@ import {
   segmentLabel,
   toInput,
 } from '../../lib/marketing/expoLeads.ts';
-import { ConfirmButton, ErrorBox, Field, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
+import { ConfirmButton, ErrorBox, Field, KindNotice, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
 import VoiceInput from '../VoiceInput.tsx';
-import { DueByMemberCard, DuplicatesCard, FollowUpPanel, HandOverPanel, History, StatusPill, showDate } from './expoLeadParts.tsx';
+import { DueByMemberCard, DuplicatesCard, ExposCard, FollowUpPanel, HandOverPanel, History, StatusPill, showDate } from './expoLeadParts.tsx';
 
 /**
  * KAN-226: Expo leads (Marketing). Record each expo visitor: expo name (kept on this phone for the next lead),
@@ -31,9 +34,14 @@ import { DueByMemberCard, DuplicatesCard, FollowUpPanel, HandOverPanel, History,
  * A member sees their own leads; the marketing admin sees everyone's and downloads them.
  * KAN-227: status, follow-ups with history, due today / overdue; the marketing admin assigns leads to members,
  * sees follow-ups due per member and merges leads with the same mobile.
+ * KAN-235: the expo is picked from the list the marketing admin keeps (Team tab); the choice stays for the next lead.
  */
 export interface ExpoLeadsApi {
   listLeads(): Promise<ExpoLead[]>;
+  /** KAN-235: the expos (open and closed). */
+  listExpos(): Promise<Expo[]>;
+  /** KAN-235 marketing admin: add an expo (id null) or change one. */
+  saveExpo(id: string | null, row: ExpoRow | { active: boolean }): Promise<Expo>;
   addLead(lead: ExpoLeadRow): Promise<ExpoLead>;
   updateLead(id: string, lead: ExpoLeadRow): Promise<ExpoLead>;
   deleteLead(id: string): Promise<void>;
@@ -57,7 +65,9 @@ export interface ExpoLeadsApi {
 
 export type TeamMember = { user_id: string; name: string; is_member: boolean };
 
+/** Before KAN-235 the phone kept the typed expo name; now it keeps the expo picked from the list. */
 const EVENT_KEY = 'genie.expoLeads.event';
+const EXPO_KEY = 'genie.expoLeads.expo';
 /** KAN-229: the open tab, remembered on the phone. */
 type Tab = 'record' | 'leads' | 'team';
 const TAB_KEY = 'genie.expoLeads.tab';
@@ -76,16 +86,17 @@ const saveTab = (v: Tab) => {
     /* private mode: not remembered */
   }
 };
-const loadEvent = () => {
+const loadKept = () => {
   try {
-    return localStorage.getItem(EVENT_KEY) ?? '';
+    return { id: localStorage.getItem(EXPO_KEY) ?? '', name: localStorage.getItem(EVENT_KEY) ?? '' };
   } catch {
-    return '';
+    return { id: '', name: '' };
   }
 };
-const saveEvent = (v: string) => {
+const keepExpo = (id: string, name: string) => {
   try {
-    localStorage.setItem(EVENT_KEY, v);
+    localStorage.setItem(EXPO_KEY, id);
+    localStorage.setItem(EVENT_KEY, name);
   } catch {
     /* private mode: not remembered */
   }
@@ -97,15 +108,36 @@ const QUICK_DAYS = [
   { label: 'Next week', days: 7 },
 ];
 
-function LeadForm({ draft, setDraft, idPrefix }: { draft: ExpoLeadInput; setDraft: (d: ExpoLeadInput) => void; idPrefix: string }) {
+function LeadForm({ draft, setDraft, idPrefix, expos, keepId = '', isAdmin }: { draft: ExpoLeadInput; setDraft: (d: ExpoLeadInput) => void; idPrefix: string; expos: Expo[]; keepId?: string; isAdmin: boolean }) {
   const set = (patch: Partial<ExpoLeadInput>) => setDraft({ ...draft, ...patch });
+  const choices = pickableExpos(expos, keepId);
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <Field label="Expo" className="basis-64 grow">
-          <VoiceInput voiceLabel="Expo" english id={`${idPrefix}-event`} value={draft.event_name} maxLength={120} autoComplete="off" placeholder="Expo name and place" onValueChange={(v) => set({ event_name: v })} />
-        </Field>
-      </div>
+      {choices.length === 0 ? (
+        <KindNotice title="No open expo yet" next={isAdmin ? 'Add the expo in the Team tab, under Expos.' : 'Ask the marketing admin to add the expo.'} />
+      ) : (
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label="Expo" className="basis-64 grow">
+            <select
+              id={`${idPrefix}-expo`}
+              className={field}
+              value={draft.expo_id}
+              onChange={(e) => {
+                const x = choices.find((c) => c.id === e.target.value);
+                set({ expo_id: x?.id ?? '', event_name: x?.name ?? '' });
+              }}
+            >
+              <option value="">Pick the expo</option>
+              {choices.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {expoText(c)}
+                  {c.active ? '' : ' (closed)'}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      )}
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Name" className="basis-64 grow">
           <VoiceInput voiceLabel="Name" english id={`${idPrefix}-name`} value={draft.name} maxLength={120} autoComplete="off" onValueChange={(v) => set({ name: v })} />
@@ -188,7 +220,11 @@ function LeadRowView({
   progress,
   salespeople,
   onHandedOver,
+  expos,
+  isAdmin,
 }: {
+  expos: Expo[];
+  isAdmin: boolean;
   lead: ExpoLead;
   ownerName: string | null;
   nameOf: (id: string | null) => string;
@@ -244,7 +280,7 @@ function LeadRowView({
   if (mode === 'edit' && editing)
     return (
       <li className="flex flex-col gap-3 border-t border-genie-border py-4">
-        <LeadForm draft={editing} setDraft={setEditing} idPrefix={`edit-${lead.id}`} />
+        <LeadForm draft={editing} setDraft={setEditing} idPrefix={`edit-${lead.id}`} expos={expos} keepId={lead.expo_id ?? ''} isAdmin={isAdmin} />
         <ErrorBox message={error} />
         <div className="flex flex-wrap gap-3">
           <button type="button" className="genie-btn-secondary" disabled={busy} onClick={save}>
@@ -359,7 +395,9 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
   const [leads, setLeads] = useState<ExpoLead[] | null>(null);
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [draft, setDraft] = useState<ExpoLeadInput>(() => emptyInput(loadEvent()));
+  const [expos, setExpos] = useState<Expo[]>([]);
+  const [expoFilter, setExpoFilter] = useState('');
+  const [draft, setDraft] = useState<ExpoLeadInput>(() => emptyInput());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
@@ -390,14 +428,20 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
     let cancelled = false;
     (async () => {
       try {
-        const [list, people, sellers, moves] = await Promise.all([
+        const [list, people, sellers, moves, expoList] = await Promise.all([
           api.listLeads(),
           api.listTeam().catch(() => [] as TeamMember[]),
           isAdmin ? api.listSalespeople().catch(() => []) : Promise.resolve([]),
           api.listSalesProgress().catch(() => [] as SalesProgress[]),
+          api.listExpos(),
         ]);
         if (cancelled) return;
         setLeads(list);
+        setExpos(expoList);
+        // KAN-235: the expo kept from the last lead, if it is still open
+        const kept = loadKept();
+        const start = rememberedExpo(expoList, kept.id, kept.name);
+        if (start) setDraft((d) => (d.expo_id ? d : { ...d, expo_id: start.id, event_name: start.name }));
         setTeam(people);
         setSalespeople(sellers);
         setProgress(Object.fromEntries(moves.map((m) => [m.expo_lead_id, m])));
@@ -419,8 +463,8 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
     try {
       const lead = await api.addLead(cleanExpoLead(draft));
       setLeads((l) => [lead, ...(l ?? [])]);
-      saveEvent(lead.event_name);
-      setDraft(emptyInput(lead.event_name));
+      keepExpo(lead.expo_id ?? '', lead.event_name);
+      setDraft(emptyInput(lead.expo_id ?? '', lead.event_name));
       setSaved(`${lead.name} saved.`);
     } catch (e) {
       setError(saveErrorText(errorText(e)));
@@ -432,11 +476,17 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
   const names = useMemo(() => Object.fromEntries(team.map((m) => [m.user_id, m.name])), [team]);
   const ownerName = (id: string) => (id === me.id ? `${me.name || 'You'} (you)` : names[id] ?? 'Team member');
   const nameOf = (id: string | null) => (id ? ownerName(id) : 'Someone');
+  const saveExpo = async (id: string | null, row: ExpoRow | { active: boolean }) => {
+    const e = await api.saveExpo(id, row);
+    setExpos((all) => (id ? all.map((x) => (x.id === e.id ? e : x)) : [e, ...all]));
+    if (!e.active && draft.expo_id === e.id) setDraft((d) => ({ ...d, expo_id: '', event_name: '' }));
+    return e;
+  };
   const mine = (l: ExpoLead) => who === 'all' || (who === 'mine' ? l.owner_id === me.id : l.owner_id === who);
   const base = useMemo(
-    () => (leads ?? []).filter((l) => mine(l) && (!segment || l.segment === segment) && (!status || (status === 'open' ? !['not_interested', 'converted'].includes(l.status) : status === 'handed' ? Boolean(l.handed_over_at) : l.status === status)) && matchesExpoLead(l, query)),
+    () => (leads ?? []).filter((l) => mine(l) && (!expoFilter || l.expo_id === expoFilter) && (!segment || l.segment === segment) && (!status || (status === 'open' ? !['not_interested', 'converted'].includes(l.status) : status === 'handed' ? Boolean(l.handed_over_at) : l.status === status)) && matchesExpoLead(l, query)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [leads, who, segment, status, query, me.id]
+    [leads, who, segment, status, query, me.id, expoFilter]
   );
   const dueCount = (d: Due) => base.filter((l) => dueOf(l, today) === d).length;
   const shown = useMemo(() => {
@@ -481,7 +531,7 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
   const mineOrAll = (leads ?? []).filter((l) => (isAdmin ? true : l.owner_id === me.id));
   const dueNow = mineOrAll.filter((l) => ['overdue', 'today'].includes(dueOf(l, today))).length;
   const dupGroups = isAdmin && leads ? duplicateGroups(leads) : [];
-  const filtersOn = [status, segment, sort !== 'follow_up' ? sort : '', isAdmin && who !== 'all' ? who : ''].filter(Boolean).length;
+  const filtersOn = [expoFilter, status, segment, sort !== 'follow_up' ? sort : '', isAdmin && who !== 'all' ? who : ''].filter(Boolean).length;
   const TABS: { id: Tab; label: string }[] = [
     { id: 'record', label: 'Record' },
     { id: 'leads', label: dueNow ? `Leads · ${dueNow} due` : `Leads (${mineOrAll.length})` },
@@ -511,7 +561,7 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
           <h3 className="genie-card-title">Record a lead</h3>
           <span className="text-sm text-genie-text-secondary">You recorded {mineToday} today</span>
         </div>
-        <LeadForm draft={draft} setDraft={setDraft} idPrefix="new" />
+        <LeadForm draft={draft} setDraft={setDraft} idPrefix="new" expos={expos} isAdmin={isAdmin} />
         <ErrorBox message={error} />
         {saved && (
           <div role="status" className="rounded-genie-md border border-genie-success-border bg-genie-success-bg px-4 py-3 text-sm text-genie-success-fg">
@@ -528,6 +578,7 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
 
       {tab === 'team' && isAdmin && leads && (
         <>
+          <ExposCard expos={expos} leadCount={(id) => leads.filter((l) => l.expo_id === id).length} onSave={saveExpo} />
           <DueByMemberCard rows={dueByMember(leads, today, dayFromToday(7))} nameOf={ownerName} />
           {dupGroups.length ? (
             <DuplicatesCard groups={dupGroups} nameOf={ownerName} onMerge={merge} />
@@ -580,6 +631,18 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
               ))}
             </select>
           </Field>
+          {expos.length > 1 && (
+            <Field label="Expo" className="basis-40">
+              <select className={field} value={expoFilter} onChange={(e) => setExpoFilter(e.target.value)}>
+                <option value="">All expos</option>
+                {pickableExpos(expos.map((x) => ({ ...x, active: true }))).map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <Field label="Segment" className="basis-40">
             <select className={field} value={segment} onChange={(e) => setSegment(e.target.value as Segment | '')}>
               <option value="">All segments</option>
@@ -660,6 +723,8 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
                 <LeadRowView
                   key={l.id}
                   lead={l}
+                  expos={expos}
+                  isAdmin={isAdmin}
                   api={api}
                   today={today}
                   nameOf={nameOf}
