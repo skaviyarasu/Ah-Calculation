@@ -23,7 +23,12 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM vs_technicians WHERE id = p_technician AND active) THEN
     RAISE EXCEPTION 'Pick an active technician';
   END IF;
+  -- KAN-241: hours are required; the slot length, the deviations and the delivery date follow from them.
+  IF prob.estimated_hours IS NULL THEN RAISE EXCEPTION 'Enter the hours for this problem first'; END IF;
   IF p_start IS NULL OR p_end IS NULL OR p_end < p_start THEN RAISE EXCEPTION 'Enter the planned start (the end follows from the estimate)'; END IF;
+  IF prob.spares_state = 'not_available' THEN
+    RAISE EXCEPTION 'The spares are not available; quote a substitute or record the customer''s decline';
+  END IF;
   IF prob.spares_state IN ('not_checked', 'to_order') THEN
     RAISE EXCEPTION 'Check or order the spares first; work is scheduled once they are in hand or have an expected date';
   END IF;

@@ -19,14 +19,16 @@ export const SPARES_STATE_LABEL: Record<SparesState, string> = {
   in_hand: 'Spares in hand / none needed',
   to_order: 'Spares to order',
   ordered: 'Spares ordered',
+  not_available: 'Spares not available',
 };
 
-export type ReadinessState = 'ready' | 'decision' | 'spares_not_checked' | 'spares_to_order' | 'spares_ordered' | 'to_send' | 'at_vendor';
+export type ReadinessState = 'ready' | 'decision' | 'spares_not_checked' | 'spares_not_available' | 'spares_to_order' | 'spares_ordered' | 'to_send' | 'at_vendor';
 
 export const READINESS_LABEL: Record<ReadinessState, string> = {
   ready: 'Ready',
   decision: 'Awaiting customer decision',
   spares_not_checked: 'Check spares',
+  spares_not_available: 'Spares not available',
   spares_to_order: 'Order spares',
   spares_ordered: 'Waiting for spares',
   to_send: 'Send to vendor',
@@ -40,6 +42,7 @@ export function problemReadiness(p: ReadyFields): ReadinessState | null {
   if (p.approval === 'declined') return null;
   if (p.approval === 'pending') return 'decision';
   if (p.spares_state === 'not_checked') return 'spares_not_checked';
+  if (p.spares_state === 'not_available') return 'spares_not_available';
   if (p.spares_state === 'to_order') return 'spares_to_order';
   if (p.outsourced && !p.outsource_sent_at) return 'to_send';
   if (p.spares_state === 'ordered') return 'spares_ordered';
@@ -48,7 +51,7 @@ export function problemReadiness(p: ReadyFields): ReadinessState | null {
 }
 
 /** Someone has to act now (check or order spares, send the work out, get the decision). */
-export const needsAction = (s: ReadinessState | null): boolean => s === 'decision' || s === 'spares_not_checked' || s === 'spares_to_order' || s === 'to_send';
+export const needsAction = (s: ReadinessState | null): boolean => s === 'decision' || s === 'spares_not_checked' || s === 'spares_not_available' || s === 'spares_to_order' || s === 'to_send';
 
 /** Problems (approved or awaiting a decision) that keep the card from going into In service; mirrors vs_job_card_not_ready. */
 export const notReadyCount = (problems: ReadyFields[]): number => problems.filter((p) => {
@@ -90,7 +93,7 @@ export function projectProblem(
   if (readiness === 'spares_ordered' && p.spares_eta) availableAt = Math.max(now, ms(p.spares_eta));
   else if (readiness === 'at_vendor' && p.outsource_due_at) availableAt = Math.max(now, ms(p.outsource_due_at));
   else if (readiness === 'to_send') availableAt = type?.outsource_days ? now + type.outsource_days * DAY : null;
-  else if (readiness === 'spares_not_checked' || readiness === 'spares_to_order' || readiness === 'decision') availableAt = null;
+  else if (readiness === 'spares_not_checked' || readiness === 'spares_not_available' || readiness === 'spares_to_order' || readiness === 'decision') availableAt = null;
   // Spares ordered and work at a vendor: wait for the later of the two.
   if (availableAt !== null && p.spares_state === 'ordered' && p.spares_eta) availableAt = Math.max(availableAt, ms(p.spares_eta));
   if (availableAt !== null && p.outsourced && p.outsource_sent_at && !p.outsource_returned_at && p.outsource_due_at) availableAt = Math.max(availableAt, ms(p.outsource_due_at));
@@ -209,10 +212,11 @@ export function waitingByReason(waits: JobCardWait[], reasons: Pick<WaitingReaso
 
 /** What to do, and where, for a problem that needs someone to act (KAN-104). */
 export const READINESS_ACTION: Partial<Record<ReadinessState, string>> = {
-  decision: 'get the customer’s decision (Quotation tab)',
-  spares_not_checked: 'check the spares: in hand, none needed, or to order (Problems tab)',
-  spares_to_order: 'order the spares and enter the expected date (Problems tab)',
-  to_send: 'send the work to the vendor (Problems tab)',
+  decision: 'get the customer’s decision (Quotation)',
+  spares_not_checked: 'check the spares: in stock, none needed, to order or not available (Quotation, Parts)',
+  spares_not_available: 'quote a substitute part or record the customer’s decline (Quotation)',
+  spares_to_order: 'order the spares and enter the expected date (Planning, step 2)',
+  to_send: 'send the work to the vendor (Planning, step 2)',
 };
 
 export interface ActionItem {
@@ -229,4 +233,44 @@ export function actionItems(problems: (ReadyFields & Pick<Problem, 'id' | 'descr
     const state = problemReadiness(p);
     return state !== null && needsAction(state) ? [{ problemId: p.id, number: i + 1, description: p.description, action: READINESS_ACTION[state] as string }] : [];
   });
+}
+
+/**
+ * KAN-241: delivery date to suggest on the quotation, from the parts and the hours. Work can start
+ * when the last part arrives (spares expected date, outside work back after the vendor's usual
+ * days); the hours of every quoted problem then follow in shop working time. Problems declined
+ * or whose spares are not available are left out. Null while any spares are not checked.
+ */
+export function suggestedDelivery(
+  problems: Problem[],
+  opts: { now: number; calendar: ShopCalendar | null; problemTypes: Pick<ProblemType, 'id' | 'outsource_days' | 'standard_hours'>[]; vendors: { id: string; usual_days: number | null }[] },
+): number | null {
+  const quoted = problems.filter((p) => p.approval !== 'declined' && p.status === 'open' && p.spares_state !== 'not_available');
+  if (quoted.length === 0 || quoted.some((p) => p.spares_state === 'not_checked')) return null;
+  let start = opts.now;
+  let minutes = 0;
+  for (const p of quoted) {
+    const type = opts.problemTypes.find((t) => t.id === p.problem_type_id) ?? null;
+    if ((p.spares_state === 'to_order' || p.spares_state === 'ordered') && p.spares_eta) start = Math.max(start, ms(p.spares_eta));
+    if (p.outsourced && !p.outsource_returned_at) {
+      if (p.outsource_due_at) start = Math.max(start, ms(p.outsource_due_at));
+      else {
+        const days = opts.vendors.find((v) => v.id === p.outsource_vendor_id)?.usual_days ?? type?.outsource_days ?? null;
+        if (days) start = Math.max(start, opts.now + days * DAY);
+      }
+    }
+    minutes += Number(p.estimated_hours ?? type?.standard_hours ?? 0) * 60;
+  }
+  return workingInstantAfter(opts.calendar, start, minutes);
+}
+
+/** KAN-241: what the customer is told about a problem's parts ("Parts arrive 28 Dec 10:00"). */
+export function partsText(p: { spares_state?: SparesState; spares_eta?: string | null; outsourced?: boolean }, fmt: (iso: string) => string): string | null {
+  const parts =
+    p.spares_state === 'in_hand' ? 'Parts in stock / none needed'
+    : p.spares_state === 'not_available' ? 'Parts not available'
+    : p.spares_state === 'to_order' || p.spares_state === 'ordered' ? (p.spares_eta ? `Parts arrive ${fmt(p.spares_eta)}` : 'Parts to order')
+    : null;
+  if (!parts) return null;
+  return p.outsourced ? `${parts} · part of the work is done outside` : parts;
 }

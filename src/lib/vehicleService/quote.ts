@@ -143,6 +143,9 @@ export function issueBlocker(bundle: Pick<JobCardBundle, 'card' | 'quoteLines'> 
   if (untyped > 0) return `Give every problem a problem type first (${untyped} without a type).`;
   const waiting = (bundle.problems ?? []).filter(analysisPending).length;
   if (waiting > 0) return `Finish the analysis of every problem that needs one first (${waiting} waiting).`;
+  // KAN-241: know the parts before the promise (mirrors vs_issue_quotation).
+  const unchecked = (bundle.problems ?? []).filter((p) => p.spares_state === 'not_checked').length;
+  if (unchecked > 0) return `Check the spares of every problem first (${unchecked} not checked).`;
   if (bundle.quoteLines.length === 0) return 'Add at least one line first.';
   if (!expectedAt) return 'Enter the expected delivery date and time.';
   return null;

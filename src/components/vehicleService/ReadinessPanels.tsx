@@ -45,6 +45,8 @@ export function ReadinessPanel({
   api,
   vendors,
   problemType,
+  stage = 'follow',
+  sparesAtRepair = false,
 }: {
   problem: Problem;
   editable: boolean;
@@ -53,6 +55,10 @@ export function ReadinessPanel({
   api: VehicleServiceApi;
   vendors: Vendor[];
   problemType: ProblemType | null;
+  /** KAN-241: quote = check the parts before quoting; plan = order them (Planning step 2); follow = wait for them (Scheduled). */
+  stage?: 'quote' | 'plan' | 'follow';
+  /** KAN-123: the technician picks spares at repair, so only outside work is asked. */
+  sparesAtRepair?: boolean;
 }) {
   const [eta, setEta] = useState(toLocalInput(problem.spares_eta));
   const [vendorId, setVendorId] = useState(problem.outsource_vendor_id ?? '');
@@ -65,14 +71,18 @@ export function ReadinessPanel({
   if (problem.approval === 'declined') return null;
   const vendor = vendors.find((v) => v.id === problem.outsource_vendor_id);
   const sent = problem.outsource_sent_at !== null;
+  const quote = stage === 'quote';
   const setSpares = (state: SparesState) => {
+    const iso = fromLocalInput(eta);
     if (state === 'ordered') {
-      const iso = fromLocalInput(eta);
       if (!iso) return run(async () => Promise.reject(new Error('Enter the date the spares are expected, then choose Ordered.')));
       return run(() => api.updateProblem(problem.id, { spares_state: state, spares_eta: iso }));
     }
-    return run(() => api.updateProblem(problem.id, { spares_state: state, spares_eta: null }));
+    // KAN-241: "to order" keeps the expected date the customer is told in the quotation.
+    return run(() => api.updateProblem(problem.id, { spares_state: state, spares_eta: state === 'to_order' ? iso : null }));
   };
+  const choices = (Object.keys(SPARES_STATE_LABEL) as SparesState[]).filter((s) => !quote || s !== 'ordered' || problem.spares_state === 'ordered');
+  const usualDays = vendors.find((v) => v.id === (vendorId || problem.outsource_vendor_id))?.usual_days ?? problemType?.outsource_days ?? null;
   const suggestDue = (id: string) => {
     const days = vendors.find((v) => v.id === id)?.usual_days ?? problemType?.outsource_days ?? null;
     if (days && !due) setDue(toLocalInput(new Date(Date.now() + days * 86400000).toISOString()));
@@ -80,20 +90,22 @@ export function ReadinessPanel({
   return (
     <div className="mt-3 flex flex-col gap-2 border-t border-genie-border pt-3 text-sm">
       <div className="flex flex-wrap items-end gap-4">
-        <span className="pb-2 font-medium text-genie-text">Ready to start</span>
-        <span className="pb-1">
-          <ReadinessPill problem={problem} />
-        </span>
-        <Field label="Spares" className="basis-60">
+        <span className="pb-2 font-medium text-genie-text">{quote ? 'Parts' : stage === 'plan' ? '2. Parts and outside work' : 'Ready to start'}</span>
+        {!quote && (
+          <span className="pb-1">
+            <ReadinessPill problem={problem} />
+          </span>
+        )}
+        {!sparesAtRepair && <Field label="Spares" className="basis-60">
           <select className={field} value={problem.spares_state} disabled={!editable || busy} onChange={(e) => setSpares(e.target.value as SparesState)}>
-            {(Object.keys(SPARES_STATE_LABEL) as SparesState[]).map((s) => (
+            {choices.map((s) => (
               <option key={s} value={s}>
                 {SPARES_STATE_LABEL[s]}
               </option>
             ))}
           </select>
-        </Field>
-        {(problem.spares_state === 'to_order' || problem.spares_state === 'ordered') && (
+        </Field>}
+        {!sparesAtRepair && (problem.spares_state === 'to_order' || problem.spares_state === 'ordered') && (
           <Field label="Spares expected" className="basis-56">
             <input
               className={field}
@@ -103,17 +115,55 @@ export function ReadinessPanel({
               onChange={(e) => setEta(e.target.value)}
               onBlur={() => {
                 const iso = fromLocalInput(eta);
-                if (problem.spares_state === 'ordered' && iso && iso !== problem.spares_eta) run(() => api.updateProblem(problem.id, { spares_eta: iso }));
+                if (iso && iso !== problem.spares_eta && (problem.spares_state === 'ordered' || problem.spares_state === 'to_order')) run(() => api.updateProblem(problem.id, { spares_eta: iso }));
               }}
             />
           </Field>
+        )}
+        {editable && !quote && problem.spares_state === 'to_order' && (
+          <button type="button" className="genie-btn-secondary" disabled={busy || !fromLocalInput(eta)} title={fromLocalInput(eta) ? 'The spares were ordered; work can be planned from the expected date' : 'Enter the expected date first'} onClick={() => setSpares('ordered')}>
+            Mark ordered
+          </button>
+        )}
+        {editable && stage === 'follow' && problem.spares_state === 'ordered' && (
+          <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => setSpares('in_hand')}>
+            Spares arrived
+          </button>
         )}
         <label className="flex items-center gap-2 pb-2">
           <input type="checkbox" checked={problem.outsourced} disabled={!editable || busy || sent} onChange={(e) => run(() => api.updateProblem(problem.id, { outsourced: e.target.checked }))} />
           Outsourced
         </label>
       </div>
-      {problem.outsourced && (
+      {problem.spares_state === 'not_available' && (
+        <p className="text-xs text-genie-warning-fg">
+          {quote ? 'The quotation tells the customer; they can decline this problem, or quote a substitute part instead.' : 'Not planned or started while the spares are not available: quote a substitute, or record the customer’s decline.'}
+        </p>
+      )}
+      {problem.outsourced && quote && (
+        <div className="flex flex-wrap items-end gap-4">
+          <Field label="Vendor" className="basis-56">
+            <select
+              className={field}
+              value={vendorId}
+              disabled={!editable || busy || sent}
+              onChange={(e) => {
+                setVendorId(e.target.value);
+                run(() => api.updateProblem(problem.id, { outsource_vendor_id: e.target.value || null }));
+              }}
+            >
+              <option value="">— Choose —</option>
+              {vendors.filter((v) => v.active || v.id === vendorId).map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <span className="pb-2 text-xs text-genie-text-secondary">{usualDays ? `Usually back in ${usualDays} day${usualDays === 1 ? '' : 's'}; the suggested delivery date allows for it.` : 'Sent to the vendor in Planning.'}</span>
+        </div>
+      )}
+      {problem.outsourced && !quote && (
         <div className="flex flex-wrap items-end gap-4">
           {!sent ? (
             <>

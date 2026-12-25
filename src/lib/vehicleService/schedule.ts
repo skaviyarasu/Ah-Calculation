@@ -15,8 +15,11 @@ import type { JobCard, Problem, ShopCalendar, StageLog } from './types.ts';
 const ms = (iso: string) => Date.parse(iso);
 
 /** Why a problem cannot be scheduled yet; null when it can. */
-export function scheduleBlocker(p: Pick<Problem, 'approval' | 'status' | 'spares_state' | 'outsourced' | 'outsource_sent_at' | 'outsource_returned_at'>): string | null {
+export function scheduleBlocker(p: Pick<Problem, 'approval' | 'status' | 'spares_state' | 'outsourced' | 'outsource_sent_at' | 'outsource_returned_at' | 'estimated_hours'>): string | null {
   if (p.approval !== 'approved' || p.status !== 'open') return 'Only approved, open problems are scheduled.';
+  // KAN-241: hours first (slot length, deviations, delivery date), mirrors vs_schedule_problem.
+  if (missingEstimate(p)) return 'Enter the hours first.';
+  if (p.spares_state === 'not_available') return 'The spares are not available: quote a substitute or record the customer’s decline.';
   if (p.spares_state === 'not_checked' || p.spares_state === 'to_order') return 'Check or order the spares first.';
   if (p.outsourced && !p.outsource_returned_at && !p.outsource_sent_at) return 'Send the work to the vendor first.';
   return null;

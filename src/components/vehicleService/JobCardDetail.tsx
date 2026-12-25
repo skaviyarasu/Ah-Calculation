@@ -425,6 +425,8 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
                 problemTypes={typeProblemTypes}
                 problemTypeSpares={typeSpares}
                 branchName={branches.find((b) => b.id === card.branch_id)?.name ?? null}
+                vendors={vendors}
+                calendar={calendar}
               />
             )}
             {parts.includes('work') && <StagesTab part="start" bundle={bundle} editable={editService} busy={busy} run={run} api={api} stages={typeStages} technicians={typeTechnicians} now={now} lookups={lookups} />}
@@ -1028,6 +1030,17 @@ function ProblemsTab({ parts, bundle, editable, busy, run, api, technicians, pro
       <h3 className="genie-card-title">{title}</h3>
       <ReadOnlyNote show={!editable}>Read-only: only a service advisor can change problems while the job card is open.</ReadOnlyNote>
       {shown.length === 0 && <p className="text-sm text-genie-text-secondary">No problems recorded yet.</p>}
+      {parts.includes('schedule') && (() => {
+        // KAN-241: how far planning is; the last slot moves the card to Scheduled.
+        const toPlan = shown.filter((p) => p.approval === 'approved' && p.status === 'open');
+        const planned = toPlan.filter((p) => p.planned_start_at).length;
+        return toPlan.length > 0 ? (
+          <p className="text-sm text-genie-text">
+            <span className="font-medium">{planned} of {toPlan.length} planned.</span>{' '}
+            <span className="text-genie-text-secondary">For each problem: 1 hours, 2 parts and outside work, 3 technician and slot. {planned < toPlan.length ? 'The job card moves to Scheduled when the last one is planned.' : ''}</span>
+          </p>
+        ) : null;
+      })()}
       {declined > 0 && <p className="text-xs text-genie-text-secondary">{declined === 1 ? '1 problem was declined by the customer and is not shown.' : `${declined} problems were declined by the customer and are not shown.`}</p>}
       <div className="flex flex-col gap-4">
         {shown.map((p) => (
@@ -1142,7 +1155,7 @@ function ProblemRow({
             onChange={(id) => run(() => api.updateProblem(problem.id, { problem_type_id: id }))}
           />
         </Field>}
-        {plan && <Field label="Estimate (h)" className="basis-28">
+        {plan && <Field label="1. Hours (required)" className="basis-36">
           <input
             className={field}
             type="number"
@@ -1150,14 +1163,11 @@ function ProblemRow({
             step={0.25}
             value={estimate}
             disabled={!editable || busy}
-            placeholder="None"
-            title="Planned hours for this problem; time logged on it beyond this (plus the tolerance) is a deviation"
+            placeholder="Enter"
+            title="Planned hours for this problem (pre-filled from the problem type's standard hours); the slot length, the delivery date and the deviations follow from it"
             onChange={(e) => setEstimate(e.target.value)}
             onBlur={saveEstimate}
           />
-        </Field>}
-        {plan && <Field label="Technician" className="basis-48">
-          <TechnicianSelect technicians={technicians} value={problem.technician_id} disabled={!editable || busy} onChange={(id) => run(() => api.updateProblem(problem.id, { technician_id: id }))} />
         </Field>}
         {work && <Field label="Result" className="basis-36">
           <select className={field} value={problem.status} disabled={!editable || busy} onChange={(e) => run(() => api.updateProblem(problem.id, { status: e.target.value as Problem['status'] }))}>
@@ -1188,9 +1198,19 @@ function ProblemRow({
           <ReworkLinkPanel problem={problem} jobCardId={card.id} editable={editable} busy={busy} run={run} api={api} />
         </>
       )}
-      {ready && problem.approval === 'approved' && problem.status === 'open' && (
-        <ReadinessPanel problem={problem} editable={editable} busy={busy} run={run} api={api} vendors={vendors} problemType={problemTypes.find((t) => t.id === problem.problem_type_id) ?? null} />
+      {(ready || plan) && problem.approval === 'approved' && problem.status === 'open' && (
+        <ReadinessPanel
+          stage={plan ? 'plan' : 'follow'}
+          problem={problem}
+          editable={editable}
+          busy={busy}
+          run={run}
+          api={api}
+          vendors={vendors}
+          problemType={problemTypes.find((t) => t.id === problem.problem_type_id) ?? null}
+        />
       )}
+      {plan && problem.approval === 'approved' && problem.status === 'open' && <p className="mt-3 text-sm font-medium text-genie-text">3. Technician and slot</p>}
       {plan && <SchedulePanel problem={problem} card={card} stageLogs={stageLogs} technicians={technicians} calendar={calendar} editable={editable} busy={busy} run={run} api={api} />}
     </div>
   );
@@ -2019,7 +2039,7 @@ function InspectionTab({
       {bundle.checks.length === 0 && (
         <KindNotice
           title="No inspection checks on this job card yet"
-          next="Next: load the General checklist below, or pick a problem type on the Problems tab. If none are set up, ask the Process Owner to add them in Service set-up."
+          next="Next: load the General checklist below, or pick a problem type for each problem below. If none are set up, ask the Process Owner to add them in Service set-up."
         >
           Checks come from the service type’s General checklist (every job card gets it) and from each problem type’s checklist (a problem gets it when you pick its
           type), both set up in Service set-up.
@@ -2028,7 +2048,7 @@ function InspectionTab({
       <section className="genie-card">
         <h3 className="genie-card-title">Problem checklists</h3>
         <p className="text-xs text-genie-text-secondary">
-          {progress.answered} of {progress.total} checks answered{progress.notOk ? ` · ${progress.notOk} Not OK` : ''}. Pick a problem type on the Problems tab to get its checklist.
+          {progress.answered} of {progress.total} checks answered{progress.notOk ? ` · ${progress.notOk} Not OK` : ''}. Pick a problem type for each problem below to get its checklist.
         </p>
         <ReadOnlyNote show={!editable}>Read-only: only a service advisor can answer checks while the job card is open.</ReadOnlyNote>
         {bundle.problems.length === 0 && <p className="text-sm text-genie-text-secondary">No problems recorded yet.</p>}
@@ -2276,7 +2296,7 @@ function TimeTab({
       />
       <PlanTable
         title="Problems"
-        note={`Time logged on each problem (stage logs that name it) against its estimate (Problems tab). ${tol}`}
+        note={`Time logged on each problem (stage logs that name it) against its hours (set in Planning). ${tol}`}
         head="Problem"
         rows={problemRows.map((r) => (
           <tr key={r.problemId} className="border-t border-genie-border">
