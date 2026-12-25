@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   BranchSummary,
+  JobCardView,
+  WorkSection,
   CheckResult,
   ProblemTypeSpare,
   ShopCalendar,
@@ -35,6 +37,8 @@ import type { Vendor, WaitingReason } from '../../lib/vehicleService/index.ts';
 import {
   PHASE_HINT,
   PHASE_LABEL,
+  PHASES,
+  reached,
   VISIT_KINDS,
   VISIT_KIND_HINT,
   VISIT_KIND_LABEL,
@@ -53,9 +57,9 @@ import {
   nextPhase,
   phaseBlocker,
   phasesOf,
-  showReadiness,
-  showSchedule,
-  visibleTabs,
+  jobCardViews,
+  defaultView,
+  sectionsOf,
   nowAttention,
   projectCard,
   previousPhase,
@@ -114,8 +118,8 @@ export interface JobCardDetailProps {
   onOpenUnit?: (tag: string) => void;
 }
 
-/** KAN-238: 'now' = what needs someone now (andon calls, customer contact, flow, deviations). */
-type Tab = 'now' | 'details' | 'problems' | 'inspection' | 'quotation' | 'stages' | 'quality' | 'time' | 'charges';
+/** KAN-240: Now, the phases, Quality & delivery, Charges, Info (see jobCardViews). */
+type Tab = JobCardView;
 
 const PROBLEM_STATUS: Record<Problem['status'], string> = { open: 'Open', fixed: 'Fixed', not_fixed: 'Not fixed' };
 
@@ -214,9 +218,6 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
   const typeTechnicians = technicians.filter((t) => t.service_type_ids.includes(card.service_type_id) || assigned.has(t.id));
   // KAN-122: only the problem types for this job card's kind of unit (charger, controller, ...) or for every kind.
   const typeProblemTypes = problemTypesFor(problemTypes, card.service_type_id, card.unit?.kind);
-  // KAN-219: a chosen tab that the phase no longer shows falls back to the phase's main tab.
-  const shownTabs = visibleTabs(bundle, phases);
-  const phaseTab: Tab = card.status === 'open' && card.phase === 'inspection' ? 'inspection' : card.status === 'open' && card.phase === 'quotation' && shownTabs.includes('quotation') ? 'quotation' : shownTabs.includes('stages') ? 'stages' : 'details';
   const unexplained = unexplainedCount(bundle.deviations);
   // KAN-238: the Now tab collects what needs someone now; an open andon call opens the job card on it.
   const openAndon = bundle.andonCalls.filter((c) => !c.resolved_at).length;
@@ -227,8 +228,30 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
   const flowShown = card.status === 'open' && card.phase !== 'inspection' && card.phase !== 'quotation';
   const flow = flowShown ? projectCard(card, bundle.problems, bundle.stageLogs, { now: now.getTime(), calendar, problemTypes, bufferHours: Number(serviceType?.at_risk_buffer_hours ?? 4) }).status : null;
   const attention = nowAttention({ openAndon, contactDue, unexplained, flow });
-  const allTabs: Tab[] = ['now', ...shownTabs];
-  const tab: Tab = chosenTab && allTabs.includes(chosenTab) ? chosenTab : openAndon > 0 ? 'now' : phaseTab;
+  // KAN-240: the phases are the tabs; a future phase cannot be opened, so a stale choice falls back to the default.
+  const views = jobCardViews(bundle, phases);
+  const openable = (id: Tab) => views.some((v) => v.id === id && v.state !== 'future');
+  const tab: Tab = chosenTab && openable(chosenTab) ? chosenTab : defaultView(bundle, { openAndon, canDeliver: canRecordDelivery(card.status, access) });
+  const inService = reached(card, 'in_service', phases);
+  const lastPhase = card.phase === phases[phases.length - 1];
+  const viewLabel = (id: Tab): string => {
+    switch (id) {
+      case 'now':
+        return attention ? `Now · ${attention}` : 'Now';
+      case 'inspection':
+        return card.status === 'open' && card.phase === 'inspection' ? inspectionTabLabel(progress) : PHASE_LABEL.inspection;
+      case 'quotation':
+        return pendingDecisions && card.phase === 'quotation' ? `Quotation · ${pendingDecisions} waiting` : PHASE_LABEL.quotation;
+      case 'quality':
+        return bundle.qualityChecks.length ? `Quality · ${bundle.qualityChecks[bundle.qualityChecks.length - 1].passed ? 'passed' : 'failed'}` : 'Quality & delivery';
+      case 'charges':
+        return 'Charges';
+      case 'info':
+        return 'Info';
+      default:
+        return PHASE_LABEL[id as JobCardPhase];
+    }
+  };
   const pendingDecisions = bundle.problems.filter((p) => p.approval === 'pending').length;
   const progress = checkProgress(bundle.checks);
   const editService = canEditService(card.status, access);
@@ -270,7 +293,8 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
               .join(' · ')}
           </span>
           <div className="ml-auto flex flex-wrap gap-3">
-            {card.status === 'open' && access.canManageJobCards && (
+            {/* KAN-240: completing needs a passed quality check, so it shows from the last phase only. */}
+            {lastPhase && card.status === 'open' && access.canManageJobCards && (
               <ConfirmButton
                 className={completeWhy === null ? 'genie-btn-primary' : 'genie-btn-secondary'}
                 disabled={busy || completeWhy !== null}
@@ -314,52 +338,27 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
             <StickerButton unit={card.unit} api={api} primary onPrinted={() => run(async () => undefined)} />
           </div>
         )}
-        {card.status === 'open' && <PhaseBar bundle={bundle} access={access} busy={busy} run={run} api={api} phases={phases} />}
-        {card.status === 'open' && access.canManageJobCards && completeWhy && <p className="text-xs text-genie-text-secondary">To complete: {completeWhy}</p>}
+        {lastPhase && card.status === 'open' && access.canManageJobCards && completeWhy && <p className="text-xs text-genie-text-secondary">To complete: {completeWhy}</p>}
         {card.status === 'completed' && access.canRecordCharges && closeWhy && <p className="text-xs text-genie-text-secondary">To close: {closeWhy}</p>}
         <div className="grid grid-cols-3 gap-2 md:grid-cols-5 xl:grid-cols-9" role="tablist" aria-label="Job card">
-          {allTabs
-            .map((id): [Tab, string] => [
-              id,
-              // KAN-219: only the work of past and current phases (visibleTabs). KAN-238: short labels for the phone.
-              id === 'now'
-                ? attention
-                  ? `Now · ${attention}`
-                  : 'Now'
-                : id === 'details'
-                  ? 'Details'
-                  : id === 'problems'
-                    ? `Problems · ${bundle.problems.length}`
-                    : id === 'inspection'
-                      ? inspectionTabLabel(progress)
-                      : id === 'quotation'
-                        ? pendingDecisions && card.phase !== 'inspection'
-                          ? `Quotation · ${pendingDecisions} waiting`
-                          : 'Quotation'
-                        : id === 'stages'
-                          ? 'Stages & time'
-                          : id === 'quality'
-                            ? bundle.qualityChecks.length
-                              ? `Quality · ${bundle.qualityChecks[bundle.qualityChecks.length - 1].passed ? 'passed' : 'failed'}`
-                              : 'Quality check'
-                            : id === 'time'
-                              ? bundle.deviations.length
-                                ? `Plan vs actual · ${bundle.deviations.length}`
-                                : 'Plan vs actual'
-                              : 'Spares & labour',
-            ])
-            .map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={tab === id}
-                onClick={() => setTab(id)}
-                className={`${tab === id ? 'genie-choice-selected' : 'genie-choice'} w-full min-w-0 px-2 text-sm ${id === 'now' && attention ? 'text-genie-danger-fg' : ''}`}
-              >
-                {label}
-              </button>
-            ))}
+          {views.map(({ id, state }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              disabled={state === 'future'}
+              title={state === 'future' ? 'Opens when the job card gets there' : state === 'current' ? 'The phase the job card is in now' : undefined}
+              onClick={() => setTab(id)}
+              className={`${tab === id ? 'genie-choice-selected' : 'genie-choice'} w-full min-w-0 px-2 text-sm ${id === 'now' && attention ? 'text-genie-danger-fg' : ''} ${
+                state === 'current' && tab !== id ? 'border-genie-info-border bg-genie-info-bg text-genie-info-fg' : ''
+              } ${state === 'future' ? 'opacity-50' : ''}`}
+            >
+              {state === 'done' && <span aria-hidden="true">✓ </span>}
+              {viewLabel(id)}
+              {state === 'current' && <span className="sr-only"> (now)</span>}
+            </button>
+          ))}
         </div>
         <ErrorBox message={error} />
       </section>
@@ -375,7 +374,7 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
               {unexplained === 1 ? 'This job card went past its plan once.' : `This job card went past its plan ${unexplained} times.`} Give a reason for each
               {card.status === 'completed' ? ' before it can be closed.' : '.'}
             </span>
-            <button type="button" className="genie-btn-secondary" onClick={() => setTab('time')}>
+            <button type="button" className="genie-btn-secondary" onClick={() => setTab('info')}>
               Give reasons
             </button>
           </div>
@@ -398,51 +397,73 @@ export default function JobCardDetail({ api, access, jobCardId, onBack, onOpenUn
         )}
         </section>
       )}
-      {tab === 'details' && (
+      {(PHASES as Tab[]).includes(tab) && (() => {
+        const phase = tab as JobCardPhase;
+        const parts = sectionsOf(phase, phases, bundle);
+        const problemParts = parts.filter((x) => x !== 'quote');
+        const current = card.status === 'open' && card.phase === phase;
+        return (
+          <>
+            {current && <PhaseBar part="guide" bundle={bundle} access={access} busy={busy} run={run} api={api} phases={phases} />}
+            {parts.includes('inspect') && (
+              <>
+                {serviceType?.uses_visit_kinds && <VisitKindPanel card={card} serviceType={serviceType} editable={editService} busy={busy} run={run} api={api} />}
+                {card.visit_kind === 'field' && (
+                  <FieldVisitPanel card={card} carryItems={bundle.carryItems ?? []} signatures={bundle.signatures ?? []} canManage={editService} busy={busy} run={run} api={api} />
+                )}
+                <InspectionTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} problemTypes={typeProblemTypes} technicians={typeTechnicians} stage={inspectionStage(stages, card.service_type_id)} calendar={calendar} />
+              </>
+            )}
+            {parts.includes('quote') && (
+              <QuotationTab
+                bundle={bundle}
+                access={access}
+                busy={busy}
+                run={run}
+                api={api}
+                serviceType={serviceType}
+                problemTypes={typeProblemTypes}
+                problemTypeSpares={typeSpares}
+                branchName={branches.find((b) => b.id === card.branch_id)?.name ?? null}
+              />
+            )}
+            {parts.includes('work') && <StagesTab part="start" bundle={bundle} editable={editService} busy={busy} run={run} api={api} stages={typeStages} technicians={typeTechnicians} now={now} lookups={lookups} />}
+            {problemParts.length > 0 && (
+              <ProblemsTab parts={problemParts} bundle={bundle} editable={editService} busy={busy} run={run} api={api} technicians={typeTechnicians} problemTypes={typeProblemTypes} vendors={vendors} calendar={calendar} />
+            )}
+            {current && <PhaseBar part="next" bundle={bundle} access={access} busy={busy} run={run} api={api} phases={phases} />}
+          </>
+        );
+      })()}
+      {tab === 'quality' && (
         <>
-          <DeliverySection bundle={bundle} access={access} busy={busy} run={run} api={api} now={now} />
-          <DetailsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} serviceType={serviceType} canEditRegister={access.canManageJobCards} onOpenUnit={onOpenUnit} />
+          <QualityCheckTab bundle={bundle} access={access} busy={busy} run={run} api={api} technicians={technicians} />
+          {inService && <DeliverySection bundle={bundle} access={access} busy={busy} run={run} api={api} now={now} />}
         </>
       )}
-      {tab === 'problems' && <ProblemsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} technicians={typeTechnicians} problemTypes={typeProblemTypes} vendors={vendors} calendar={calendar} phases={phases} />}
-      {tab === 'quotation' && (
-        <QuotationTab
-          bundle={bundle}
-          access={access}
-          busy={busy}
-          run={run}
-          api={api}
-          serviceType={serviceType}
-          problemTypes={typeProblemTypes}
-          problemTypeSpares={typeSpares}
-          branchName={branches.find((b) => b.id === card.branch_id)?.name ?? null}
-        />
-      )}
-      {tab === 'inspection' && (
-        <InspectionTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} problemTypes={typeProblemTypes} technicians={typeTechnicians} stage={inspectionStage(stages, card.service_type_id)} calendar={calendar} />
-      )}
-      {tab === 'stages' && (
-        <StagesTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} stages={typeStages} technicians={typeTechnicians} now={now} lookups={lookups} />
-      )}
-      {tab === 'time' && (
-        <TimeTab
-          bundle={bundle}
-          busy={busy}
-          run={run}
-          api={api}
-          now={now}
-          stages={typeStages}
-          phases={phases}
-          limits={phaseLimits.filter((l) => l.service_type_id === card.service_type_id)}
-          calendar={calendar}
-          tolerancePct={Number(serviceType?.deviation_tolerance_pct ?? 10)}
-          reasons={reasons}
-          canExplain={canExplainDeviations(card.status, access)}
-          lookups={lookups}
-        />
-      )}
-      {tab === 'quality' && <QualityCheckTab bundle={bundle} access={access} busy={busy} run={run} api={api} technicians={technicians} />}
       {tab === 'charges' && <ChargesTab bundle={bundle} editable={editCharges} busy={busy} run={run} api={api} access={access} serviceType={serviceType} />}
+      {tab === 'info' && (
+        <>
+          {!inService && <DeliverySection bundle={bundle} access={access} busy={busy} run={run} api={api} now={now} />}
+          <DetailsTab bundle={bundle} editable={editService} busy={busy} run={run} api={api} serviceType={serviceType} canEditRegister={access.canManageJobCards} onOpenUnit={onOpenUnit} />
+          <StagesTab part="log" bundle={bundle} editable={editService} busy={busy} run={run} api={api} stages={typeStages} technicians={typeTechnicians} now={now} lookups={lookups} />
+          <TimeTab
+            bundle={bundle}
+            busy={busy}
+            run={run}
+            api={api}
+            now={now}
+            stages={typeStages}
+            phases={phases}
+            limits={phaseLimits.filter((l) => l.service_type_id === card.service_type_id)}
+            calendar={calendar}
+            tolerancePct={Number(serviceType?.deviation_tolerance_pct ?? 10)}
+            reasons={reasons}
+            canExplain={canExplainDeviations(card.status, access)}
+            lookups={lookups}
+          />
+        </>
+      )}
     </div>
   );
 }
@@ -573,10 +594,6 @@ function DetailsTab({
     <>
     {card.unit && <UnitBlock unit={card.unit} api={api} run={run} canEdit={canEditRegister} onOpen={onOpenUnit} jobCardId={card.id} />}
     {card.vehicle && <VehicleBlock vehicle={card.vehicle} api={api} run={run} canEdit={canEditRegister} jobCardId={card.id} />}
-    {serviceType?.uses_visit_kinds && <VisitKindPanel card={card} serviceType={serviceType} editable={editable} busy={busy} run={run} api={api} />}
-    {card.visit_kind === 'field' && (
-      <FieldVisitPanel card={card} carryItems={bundle.carryItems ?? []} signatures={bundle.signatures ?? []} canManage={editable} busy={busy} run={run} api={api} />
-    )}
     <section className="genie-card">
       <h3 className="genie-card-title">Customer and dates</h3>
       <ReadOnlyNote show={!editable}>Read-only: only a service advisor can change details while the job card is open.</ReadOnlyNote>
@@ -971,7 +988,18 @@ function ProblemTypeSelect({ types, value, onChange, disabled }: { types: Proble
   );
 }
 
-function ProblemsTab({ bundle, editable, busy, run, api, technicians, problemTypes, vendors, calendar, phases }: TabProps & { technicians: Technician[]; problemTypes: ProblemType[]; vendors: Vendor[]; calendar: ShopCalendar | null; phases: JobCardPhase[] }) {
+/**
+ * KAN-240: the problems as one phase needs them. inspect = record and type them; schedule = hours, technician and
+ * slot; readiness = spares and outsourced work; work = diagnosis / work done and result. A phase can hold more
+ * than one part when the service type skips a phase.
+ */
+function ProblemsTab({ parts, bundle, editable, busy, run, api, technicians, problemTypes, vendors, calendar }: TabProps & { parts: WorkSection[]; technicians: Technician[]; problemTypes: ProblemType[]; vendors: Vendor[]; calendar: ShopCalendar | null }) {
+  const edit = parts.includes('inspect');
+  const canAdd = edit || parts.includes('work');
+  // Planning and getting ready are only for the work the customer did not decline.
+  const shown = edit || parts.includes('work') ? bundle.problems : bundle.problems.filter((p) => p.approval !== 'declined');
+  const declined = bundle.problems.length - shown.length;
+  const title = edit ? 'Problems' : parts.includes('schedule') ? 'Plan the work' : parts.includes('readiness') ? 'Get every problem ready' : 'Work and result';
   const [description, setDescription] = useState('');
   const [technician, setTechnician] = useState<string | null>(null);
   const [typeId, setTypeId] = useState<string | null>(null);
@@ -996,24 +1024,22 @@ function ProblemsTab({ bundle, editable, busy, run, api, technicians, problemTyp
 
   return (
     <section className="genie-card">
-      <h3 className="genie-card-title">Problems</h3>
+      <h3 className="genie-card-title">{title}</h3>
       <ReadOnlyNote show={!editable}>Read-only: only a service advisor can change problems while the job card is open.</ReadOnlyNote>
-      {bundle.problems.length === 0 && <p className="text-sm text-genie-text-secondary">No problems recorded yet.</p>}
+      {shown.length === 0 && <p className="text-sm text-genie-text-secondary">No problems recorded yet.</p>}
+      {declined > 0 && <p className="text-xs text-genie-text-secondary">{declined === 1 ? '1 problem was declined by the customer and is not shown.' : `${declined} problems were declined by the customer and are not shown.`}</p>}
       <div className="flex flex-col gap-4">
-        {bundle.problems.map((p, i) => (
-          <ProblemRow key={p.id} index={i} problem={p} editable={editable} busy={busy} run={run} api={api} technicians={technicians} problemTypes={problemTypes} vendors={vendors} source={bundle.comebackSources.find((c) => c.problem_id === p.comeback_of_problem_id) ?? null} card={bundle.card} stageLogs={bundle.stageLogs} calendar={calendar} decisionAsked={decisionAsked(bundle)} phases={phases} />
+        {shown.map((p) => (
+          <ProblemRow key={p.id} parts={parts} index={bundle.problems.indexOf(p)} problem={p} editable={editable} busy={busy} run={run} api={api} technicians={technicians} problemTypes={problemTypes} vendors={vendors} source={bundle.comebackSources.find((c) => c.problem_id === p.comeback_of_problem_id) ?? null} card={bundle.card} stageLogs={bundle.stageLogs} calendar={calendar} decisionAsked={decisionAsked(bundle)} />
         ))}
       </div>
-      {editable && (
+      {editable && canAdd && (
         <div className="flex flex-wrap items-end gap-4 border-t border-genie-border pt-4">
-          <Field label="New problem (customer complaint)" className="min-w-[280px] flex-1">
+          <Field label={edit ? 'New problem (customer complaint)' : 'Problem found during the work'} className="min-w-[280px] flex-1">
             <VoiceInput className={field} voiceLabel="New problem" autoComplete="off" value={description} onValueChange={setDescription} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="e.g. Battery drains overnight" />
           </Field>
           <Field label="Problem type">
             <ProblemTypeSelect types={problemTypes} value={typeId} onChange={setTypeId} />
-          </Field>
-          <Field label="Technician">
-            <TechnicianSelect technicians={technicians} value={technician} onChange={setTechnician} />
           </Field>
           <button type="button" className="genie-btn-secondary" disabled={busy || !description.trim()} onClick={add}>
             Add problem
@@ -1039,10 +1065,10 @@ function ProblemRow({
   stageLogs,
   calendar,
   decisionAsked: asked,
-  phases,
+  parts,
 }: Omit<TabProps, 'bundle'> & {
   decisionAsked: boolean;
-  phases: JobCardPhase[];
+  parts: WorkSection[];
   index: number;
   problem: Problem;
   technicians: Technician[];
@@ -1070,6 +1096,11 @@ function ProblemRow({
     if (hours !== (problem.estimated_hours === null ? null : Number(problem.estimated_hours))) run(() => api.updateProblem(problem.id, { estimated_hours: hours }));
   };
   const dirty = description !== problem.description || diagnosis !== (problem.diagnosis ?? '');
+  const edit = parts.includes('inspect');
+  const plan = parts.includes('schedule');
+  const ready = parts.includes('readiness');
+  const work = parts.includes('work');
+  const typeName = problemTypes.find((t) => t.id === problem.problem_type_id)?.name;
 
   return (
     <div className="rounded-genie-md border border-genie-border p-4">
@@ -1087,21 +1118,30 @@ function ProblemRow({
             <span className="ml-2 genie-pill border-genie-warning-border bg-genie-warning-bg text-genie-warning-fg">Needs a problem type</span>
           )}
         </span>
-        <Field label="Problem" className="min-w-[240px] flex-1">
-          <VoiceInput className={field} voiceLabel="Problem" autoComplete="off" value={description} disabled={!editable} onValueChange={setDescription} />
-        </Field>
-        <Field label="Diagnosis / work done" className="min-w-[240px] flex-1">
-          <VoiceInput className={field} voiceLabel="Diagnosis / work done" autoComplete="off" value={diagnosis} disabled={!editable} onValueChange={setDiagnosis} />
-        </Field>
-        <Field label="Problem type" className="basis-52">
+        {edit ? (
+          <Field label="Problem" className="min-w-[240px] flex-1">
+            <VoiceInput className={field} voiceLabel="Problem" autoComplete="off" value={description} disabled={!editable} onValueChange={setDescription} />
+          </Field>
+        ) : (
+          <span className="min-w-[200px] flex-1 pb-2 text-sm text-genie-text">
+            {problem.description}
+            {typeName && <span className="text-genie-text-secondary"> · {typeName}</span>}
+          </span>
+        )}
+        {(edit || work) && (
+          <Field label="Diagnosis / work done" className="min-w-[240px] flex-1">
+            <VoiceInput className={field} voiceLabel="Diagnosis / work done" autoComplete="off" value={diagnosis} disabled={!editable} onValueChange={setDiagnosis} />
+          </Field>
+        )}
+        {edit && <Field label="Problem type" className="basis-52">
           <ProblemTypeSelect
             types={problemTypes}
             value={problem.problem_type_id}
             disabled={!editable || busy}
             onChange={(id) => run(() => api.updateProblem(problem.id, { problem_type_id: id }))}
           />
-        </Field>
-        <Field label="Estimate (h)" className="basis-28">
+        </Field>}
+        {plan && <Field label="Estimate (h)" className="basis-28">
           <input
             className={field}
             type="number"
@@ -1114,11 +1154,11 @@ function ProblemRow({
             onChange={(e) => setEstimate(e.target.value)}
             onBlur={saveEstimate}
           />
-        </Field>
-        <Field label="Technician" className="basis-48">
+        </Field>}
+        {plan && <Field label="Technician" className="basis-48">
           <TechnicianSelect technicians={technicians} value={problem.technician_id} disabled={!editable || busy} onChange={(id) => run(() => api.updateProblem(problem.id, { technician_id: id }))} />
-        </Field>
-        <Field label="Result" className="basis-36">
+        </Field>}
+        {work && <Field label="Result" className="basis-36">
           <select className={field} value={problem.status} disabled={!editable || busy} onChange={(e) => run(() => api.updateProblem(problem.id, { status: e.target.value as Problem['status'] }))}>
             {Object.entries(PROBLEM_STATUS).map(([v, l]) => (
               <option key={v} value={v}>
@@ -1126,25 +1166,31 @@ function ProblemRow({
               </option>
             ))}
           </select>
-        </Field>
+        </Field>}
       </div>
-      {editable && (
+      {editable && (edit || work) && (
         <div className="mt-3 text-sm">
           <LinkButton disabled={busy || !dirty || !description.trim()} onClick={() => run(() => api.updateProblem(problem.id, { description: description.trim(), diagnosis: diagnosis.trim() || null }))}>
             Save
           </LinkButton>
-          <ConfirmButton link danger disabled={busy} question="Delete this problem? Its stage logs stay, without a problem." confirmLabel="Delete" onConfirm={() => run(() => api.deleteProblem(problem.id))}>
-            Delete
-          </ConfirmButton>
+          {edit && (
+            <ConfirmButton link danger disabled={busy} question="Delete this problem? Its stage logs stay, without a problem." confirmLabel="Delete" onConfirm={() => run(() => api.deleteProblem(problem.id))}>
+              Delete
+            </ConfirmButton>
+          )}
         </div>
       )}
-      <AnalysisPanel problem={problem} editable={editable} busy={busy} run={run} api={api} technicians={technicians} />
-      <ComebackPanel problem={problem} source={source} editable={editable} busy={busy} run={run} api={api} />
-      <ReworkLinkPanel problem={problem} jobCardId={card.id} editable={editable} busy={busy} run={run} api={api} />
-      {problem.approval === 'approved' && problem.status === 'open' && showReadiness(card, problem, phases) && (
+      {edit && (
+        <>
+          <AnalysisPanel problem={problem} editable={editable} busy={busy} run={run} api={api} technicians={technicians} />
+          <ComebackPanel problem={problem} source={source} editable={editable} busy={busy} run={run} api={api} />
+          <ReworkLinkPanel problem={problem} jobCardId={card.id} editable={editable} busy={busy} run={run} api={api} />
+        </>
+      )}
+      {ready && problem.approval === 'approved' && problem.status === 'open' && (
         <ReadinessPanel problem={problem} editable={editable} busy={busy} run={run} api={api} vendors={vendors} problemType={problemTypes.find((t) => t.id === problem.problem_type_id) ?? null} />
       )}
-      {showSchedule(card, problem, phases) && <SchedulePanel problem={problem} card={card} stageLogs={stageLogs} technicians={technicians} calendar={calendar} editable={editable} busy={busy} run={run} api={api} />}
+      {plan && <SchedulePanel problem={problem} card={card} stageLogs={stageLogs} technicians={technicians} calendar={calendar} editable={editable} busy={busy} run={run} api={api} />}
     </div>
   );
 }
@@ -1166,7 +1212,8 @@ function StagesTab({
   technicians,
   now,
   lookups,
-}: TabProps & { stages: ServiceStage[]; technicians: Technician[]; now: Date; lookups: Lookups }) {
+  part,
+}: TabProps & { stages: ServiceStage[]; technicians: Technician[]; now: Date; lookups: Lookups; part: 'start' | 'log' }) {
   const activeStages = stages.filter((s) => s.active);
   const nextStage = useMemo(() => {
     const last = bundle.stageLogs[bundle.stageLogs.length - 1];
@@ -1217,9 +1264,10 @@ function StagesTab({
     </div>
   );
 
+  // KAN-240: Start a stage sits in In service; time taken and the stage log are on Info.
   return (
     <>
-      {editable && (
+      {part === 'start' && editable && (
         <section className="genie-card">
           <h3 className="genie-card-title">Start a stage</h3>
           {running.length > 0 && (
@@ -1263,6 +1311,8 @@ function StagesTab({
         </section>
       )}
 
+      {part === 'log' && (
+      <>
       <section className="genie-card">
         <div className="flex flex-wrap items-baseline gap-3">
           <h3 className="genie-card-title">Time taken</h3>
@@ -1341,6 +1391,8 @@ function StagesTab({
           </div>
         )}
       </section>
+      </>
+      )}
     </>
   );
 }
@@ -1858,9 +1910,12 @@ function AnalysisPanel({
 
 // ---------------------------------------------------------------------------------------
 /** The phases of an open job card, with the step to the next one (and back, for admins). */
-function PhaseBar({ bundle, access, busy, run, api, phases }: Omit<TabProps, 'editable'> & { access: VehicleServiceAccess; phases: JobCardPhase[] }) {
+/**
+ * The current phase's guidance and its move on. KAN-240: part 'guide' (what to do, and why Next is greyed) opens the
+ * phase tab; part 'next' (Move back / Next) closes it.
+ */
+function PhaseBar({ part, bundle, access, busy, run, api, phases }: Omit<TabProps, 'editable'> & { part: 'guide' | 'next'; access: VehicleServiceAccess; phases: JobCardPhase[] }) {
   const { card } = bundle;
-  const current = phases.indexOf(card.phase);
   const next = nextPhase(card.phase, phases);
   const back = previousPhase(card.phase, phases);
   const why = phaseBlocker(bundle, access, phases);
@@ -1868,54 +1923,53 @@ function PhaseBar({ bundle, access, busy, run, api, phases }: Omit<TabProps, 'ed
   // The Next button is shown but greyed out (the quotation phase ends on the Quotation tab instead).
   const blockedNext = access.canManageJobCards && card.status === 'open' && next !== null && card.phase !== 'quotation' && why !== null;
   const moveNext =() => next && run(() => api.setPhase(card.id, next)).then(() => setLeaveWarning(null));
+  if (part === 'guide') {
+    return (
+      <section className="genie-card" aria-label="What to do now">
+        <h3 className="genie-card-title">What to do in {PHASE_LABEL[card.phase]}</h3>
+        <p className="text-sm text-genie-text">{PHASE_HINT[card.phase]}</p>
+        {/* KAN-124: the reason the Next button is greyed out, where it can't be missed. */}
+        {blockedNext && next && why && (
+          <KindNotice title={`Not ready for ${PHASE_LABEL[next]} yet`} next={card.phase === 'inspection' ? 'Fix it below; the Next button turns on when nothing is left.' : undefined}>
+            {why}
+          </KindNotice>
+        )}
+        {access.canManageJobCards && next && why && !blockedNext && <p className="text-xs text-genie-text-secondary">To move on: {why}</p>}
+      </section>
+    );
+  }
+  const showBack = canMovePhaseBack(bundle, access, phases) && back;
+  const showNext = access.canManageJobCards && next && card.phase !== 'quotation';
+  if (!showBack && !showNext) return null;
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        {phases.map((ph, i) => (
-          <React.Fragment key={ph}>
-            {i > 0 && <span className="text-genie-text-secondary">→</span>}
-            <span
-              className={`genie-pill ${
-                i === current
-                  ? 'border-genie-info-border bg-genie-info-bg font-medium text-genie-info-fg'
-                  : i < current
-                    ? 'border-genie-success-border bg-genie-success-bg text-genie-success-fg'
-                    : 'border-genie-border text-genie-text-secondary'
-              }`}
-            >
-              {i < current ? '✓ ' : ''}
-              {PHASE_LABEL[ph]}
-            </span>
-          </React.Fragment>
-        ))}
-        <span className="ml-auto flex flex-wrap gap-3">
-          {canMovePhaseBack(bundle, access, phases) && back && (
-            <ConfirmButton disabled={busy} question={`Move back to ${PHASE_LABEL[back]}?`} confirmLabel="Move back" onConfirm={() => run(() => api.setPhase(card.id, back))}>
-              ← {PHASE_LABEL[back]}
-            </ConfirmButton>
-          )}
-          {access.canManageJobCards && next && card.phase !== 'quotation' && (
-            <button
-              type="button"
-              className="genie-btn-primary"
-              disabled={busy || why !== null}
-              title={why ?? `Move to ${PHASE_LABEL[next]}`}
-              onClick={() => {
-                // KAN-104: warn (not block) when the inspection was skipped or left half done.
-                const warning = card.phase === 'inspection' ? leaveInspectionWarning(checkProgress(bundle.checks)) : null;
-                if (warning) setLeaveWarning(warning);
-                else moveNext();
-              }}
-            >
-              Next: {PHASE_LABEL[next]} →
-            </button>
-          )}
-        </span>
+    <section className="genie-card" aria-label="Move on">
+      <div className="flex flex-wrap items-center gap-3">
+        {showBack && (
+          <ConfirmButton disabled={busy} question={`Move back to ${PHASE_LABEL[back]}?`} confirmLabel="Move back" onConfirm={() => run(() => api.setPhase(card.id, back))}>
+            ← {PHASE_LABEL[back]}
+          </ConfirmButton>
+        )}
+        {showNext && (
+          <button
+            type="button"
+            className="genie-btn-primary ml-auto"
+            disabled={busy || why !== null}
+            title={why ?? `Move to ${PHASE_LABEL[next]}`}
+            onClick={() => {
+              // KAN-104: warn (not block) when the inspection was skipped or left half done.
+              const warning = card.phase === 'inspection' ? leaveInspectionWarning(checkProgress(bundle.checks)) : null;
+              if (warning) setLeaveWarning(warning);
+              else moveNext();
+            }}
+          >
+            Next: {PHASE_LABEL[next]} →
+          </button>
+        )}
       </div>
       {leaveWarning && next && (
         <KindNotice
           title="Inspection not finished"
-          next="Next: answer the checks on the Inspection tab, or move on if they are not needed for this vehicle."
+          next="Next: answer the checks above, or move on if they are not needed for this vehicle."
           actions={
             <>
               <KindNoticeButton onClick={moveNext} disabled={busy}>
@@ -1930,17 +1984,7 @@ function PhaseBar({ bundle, access, busy, run, api, phases }: Omit<TabProps, 'ed
           {leaveWarning}
         </KindNotice>
       )}
-      {/* KAN-124: the reason the Next button is greyed out, where it can't be missed. */}
-      {blockedNext && next && why && (
-        <KindNotice title={`Not ready for ${PHASE_LABEL[next]} yet`} next={card.phase === 'inspection' ? 'Fix it on the Problems or Inspection tab; the Next button turns on when nothing is left.' : undefined}>
-          {why}
-        </KindNotice>
-      )}
-      <p className="text-xs text-genie-text-secondary">
-        {PHASE_HINT[card.phase]}
-        {access.canManageJobCards && next && why && !blockedNext ? ` To move on: ${why}` : ''}
-      </p>
-    </div>
+    </section>
   );
 }
 
