@@ -35,6 +35,7 @@ export const MODULE_ADMIN_RIGHTS: { module: string; resource: string; admin: str
   { module: 'Sales', resource: 'sales', admin: 'admin_sales', opens: ['use_price_calculator'] },
   { module: 'Cell grading', resource: 'cell_grouping', admin: 'admin_cell_grading', opens: ['process_grading_reports', 'manage_grouping_rules'] },
   { module: 'Marketing', resource: 'marketing', admin: 'admin_marketing', opens: ['record_expo_leads'] },
+  { module: 'Production', resource: 'production', admin: 'admin_production', opens: ['record_production'] },
 ];
 
 /**

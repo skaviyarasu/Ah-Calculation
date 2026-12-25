@@ -35,6 +35,10 @@ export const ROLE_METADATA = {
     label: 'Marketing',
     description: 'Records expo leads (name, mobile, customer segment, follow-up, notes) with voice typing and sees own leads. Cannot see other members\' leads (KAN-226).'
   },
+  production: {
+    label: 'Production team',
+    description: 'Starts and finishes packs at each stage of the pack line and sees the line, work orders and bottleneck (KAN-231).'
+  },
   operator: {
     label: 'Operator',
     description: 'Processes cell grading reports with the grouping rules published by an administrator.'
@@ -235,6 +239,26 @@ export const PERMISSION_MATRIX = [
         label: 'Marketing admin',
         actions: {
           others: [makeEntry('admin_marketing', 'marketing', 'Marketing admin', 'See, change and download every member\'s expo leads. Also opens Expo leads. Not users or roles.')]
+        }
+      }
+    ]
+  },
+  {
+    module: 'Production',
+    description: 'Pack line tracking: start and finish packs at each stage, work orders with a promised date, bottleneck (KAN-231).',
+    rows: [
+      {
+        key: 'production_line',
+        label: 'Pack line',
+        actions: {
+          create: [makeEntry('record_production', 'production', 'Record production', 'Start and finish packs at the line stages; see work orders and the bottleneck.')]
+        }
+      },
+      {
+        key: 'production_admin',
+        label: 'Production admin',
+        actions: {
+          others: [makeEntry('admin_production', 'production', 'Production admin', 'Work orders and promised dates, stage time budgets, time corrections. Also opens the pack line. Not users or roles.')]
         }
       }
     ]
