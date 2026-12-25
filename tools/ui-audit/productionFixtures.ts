@@ -25,7 +25,7 @@ const lines: LineData['lines'] = [
   { id: 'l1', work_order_id: 'w1', pack_model_id: 'm1', chemistry: 'LFP', voltage_v: 51.2, capacity_ah: 100, quantity: 4 },
   { id: 'l2', work_order_id: 'w2', pack_model_id: 'm2', chemistry: 'NMC', voltage_v: 48, capacity_ah: 30, quantity: 1 },
   { id: 'l3', work_order_id: 'w3', pack_model_id: 'm2', chemistry: 'NMC', voltage_v: 48, capacity_ah: 30, quantity: 3 },
-  { id: 'l0', work_order_id: 'w0', pack_model_id: 'm1', chemistry: 'LFP', voltage_v: 51.2, capacity_ah: 100, quantity: 1 },
+  { id: 'l0', work_order_id: 'w0', pack_model_id: 'm1', chemistry: 'LFP', voltage_v: 51.2, capacity_ah: 100, quantity: 5 },
 ];
 
 const pk = (id: string, number: string, wo: string, line: string, stage: string | null, kwh: number, extra: Partial<Pack> = {}): Pack => ({
@@ -42,6 +42,11 @@ const packs: Pack[] = [
   pk('p8', 'WO-2026-0003-02', 'w3', 'l3', 's2', 1.44, { created_at: at(600) }),
   pk('p9', 'WO-2026-0003-03', 'w3', 'l3', 's1', 1.44, { created_at: at(600) }),
   pk('p0', 'WO-2026-0000-01', 'w0', 'l0', null, 5.12, { created_at: at(6000), done_at: at(2900) }),
+  // KAN-244: packed packs on earlier days and today, for the Output tab.
+  pk('p10', 'WO-2026-0000-02', 'w0', 'l0', null, 5.12, { created_at: at(6000), done_at: at(90) }),
+  pk('p11', 'WO-2026-0000-03', 'w0', 'l0', null, 5.12, { created_at: at(6000), done_at: at(1500) }),
+  pk('p12', 'WO-2026-0000-04', 'w0', 'l0', null, 5.12, { created_at: at(6000), done_at: at(1560) }),
+  pk('p13', 'WO-2026-0000-05', 'w0', 'l0', null, 5.12, { created_at: at(6000), done_at: at(4400) }),
 ];
 
 const lg = (id: string, pack: string, stage: string, startAgo: number, endAgo: number | null, by = 'u1', note: string | null = null): StageLog => ({

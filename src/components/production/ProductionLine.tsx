@@ -16,6 +16,7 @@ import {
   stageStats,
   workOrderView,
 } from '../../lib/production/index.ts';
+import { outputSummary } from '../../lib/production/output.ts';
 import { calendarFor, workingMinutes } from '../../lib/vehicleService/calendar.ts';
 import { ConfirmButton, ErrorBox, Field, KindNotice, errorText, field } from '../vehicleService/ui.tsx';
 import type { LineData, ProductionApi } from './productionParts.tsx';
@@ -27,7 +28,7 @@ import WorkOrders from './WorkOrders.tsx';
  * first; the production admin opens work orders with the date promised to the customer. Tabs:
  * Line (the packs at one stage), Work orders (forecast against the promise), Bottleneck (time per stage), Set-up.
  */
-export type Tab = 'line' | 'orders' | 'flow' | 'setup';
+export type Tab = 'line' | 'output' | 'orders' | 'flow' | 'setup';
 const TAB_KEY = 'genie.production.tab';
 const STAGE_KEY = 'genie.production.stage';
 const DAY = 86400000;
@@ -53,7 +54,7 @@ export default function ProductionLine({ api, isAdmin, nowMs, initialTab }: { ap
   const [busy, setBusy] = useState(false);
   const [tab, setTabState] = useState<Tab>(() => {
     const t = initialTab ?? (stored(TAB_KEY) as Tab | null);
-    return t && ['line', 'orders', 'flow', 'setup'].includes(t) && (t !== 'setup' || isAdmin) ? t : 'line';
+    return t && ['line', 'output', 'orders', 'flow', 'setup'].includes(t) && (t !== 'setup' || isAdmin) ? t : 'line';
   });
   const [ticker, setTicker] = useState(() => nowMs ?? Date.now());
   const now = nowMs ?? ticker;
@@ -111,6 +112,7 @@ export default function ProductionLine({ api, isAdmin, nowMs, initialTab }: { ap
 
   const tabs: { id: Tab; label: string; alert?: boolean }[] = [
     { id: 'line', label: 'Line' },
+    { id: 'output', label: 'Output' },
     { id: 'orders', label: late ? `Work orders · ${late} late` : 'Work orders', alert: late > 0 },
     { id: 'flow', label: 'Bottleneck' },
     ...(isAdmin ? [{ id: 'setup' as Tab, label: 'Set-up' }] : []),
@@ -121,6 +123,7 @@ export default function ProductionLine({ api, isAdmin, nowMs, initialTab }: { ap
       <Tabs label="Production" tabs={tabs} value={tab} onPick={setTab} />
       <ErrorBox message={error} />
       {tab === 'line' && <LineTab api={api} data={data} stats={stats} now={now} busy={busy} act={act} calendar={calendar} />}
+      {tab === 'output' && <OutputTab data={data} now={now} calendar={calendar} />}
       {tab === 'orders' && <WorkOrders api={api} data={data} views={views} isAdmin={isAdmin} busy={busy} act={act} now={now} calendar={calendar} />}
       {tab === 'flow' && <FlowTab data={data} now={now} calendar={calendar} views={views} />}
       {tab === 'setup' && isAdmin && <SetupTab api={api} data={data} stats={stats} busy={busy} act={act} />}
@@ -377,6 +380,64 @@ function FlowTab({ data, now, calendar, views }: { data: LineData; now: number; 
           </dl>
         </section>
       ))}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Output (KAN-244): kWh of packs packed per shop day, the key measure for batteries.
+
+const OUTPUT_DAYS_SHOWN = 14;
+
+function OutputTab({ data, now, calendar }: { data: LineData; now: number; calendar: Calendar }) {
+  const o = useMemo(() => outputSummary(data.packs, data.lines, calendar, now), [data, calendar, now]);
+  const shown = o.days.slice(0, OUTPUT_DAYS_SHOWN);
+  const maxKwh = Math.max(0.01, ...shown.map((d) => d.kwh));
+  const chems = Object.entries(o.month.byChemistry).sort(([a], [b]) => a.localeCompare(b));
+  const packsText = (n: number) => `${n} ${n === 1 ? 'pack' : 'packs'}`;
+  return (
+    <div className="flex flex-col gap-4">
+      <section className="genie-card">
+        <h3 className="genie-card-title">Produced today</h3>
+        <p>
+          <span className="text-3xl font-semibold text-genie-primary">{formatKwh(o.today.kwh)}</span>
+          <span className="ml-2 text-sm text-genie-text-secondary">{packsText(o.today.packs)} packed</span>
+        </p>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm md:grid-cols-4">
+          <Stat label="Yesterday" value={`${formatKwh(o.yesterday.kwh)} · ${packsText(o.yesterday.packs)}`} />
+          <Stat label="This week" value={`${formatKwh(o.week.kwh)} · ${packsText(o.week.packs)}`} />
+          <Stat label="This month" value={`${formatKwh(o.month.kwh)} · ${packsText(o.month.packs)}`} />
+          <Stat label={`Usual per working day (last ${o.usualDays} days)`} value={o.usualPerDay === null ? 'no working day yet' : formatKwh(o.usualPerDay)} />
+        </dl>
+        {chems.length > 0 && (
+          <p className="text-sm">
+            This month by chemistry: {chems.map(([k, v]) => `${k} ${formatKwh(v)}`).join(' · ')}
+          </p>
+        )}
+        <p className="text-xs text-genie-text-secondary">Counted when a pack finishes Packing. A pack that fails ageing does not count; its replacement counts when packed.</p>
+      </section>
+      <section className="genie-card">
+        <h3 className="genie-card-title">Day by day</h3>
+        <ul className="flex flex-col gap-3">
+          {shown.map((d, i) => (
+            <li key={d.date} className="flex flex-col gap-1">
+              <div className="flex items-baseline justify-between gap-2 text-sm">
+                <span className={i === 0 ? 'font-semibold' : ''}>
+                  {i === 0 ? 'Today' : showDate(d.date)}
+                  {d.closed && d.packs === 0 ? <span className="ml-2 text-xs text-genie-text-secondary">closed</span> : null}
+                </span>
+                <span className="text-right">
+                  <span className="font-semibold">{formatKwh(d.kwh)}</span>
+                  <span className="ml-2 text-xs text-genie-text-secondary">{packsText(d.packs)}</span>
+                </span>
+              </div>
+              <div className="h-2 w-full rounded bg-genie-muted" aria-hidden="true">
+                <div className="h-2 rounded bg-genie-primary" style={{ width: `${(d.kwh / maxKwh) * 100}%` }} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
   );
 }
