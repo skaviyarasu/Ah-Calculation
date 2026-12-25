@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { BranchSummary, ChecklistItem, ComponentSpare, DeviationReason, JobCardPhase, Login, PhaseLimit, ProblemType, ProblemTypeSpare, ServiceStage, ServiceType, ShopCalendar, ShopHours, NonProductiveReason, Technician, UnitKind, Vendor, VehicleServiceApi, WaitingReason } from '../../lib/vehicleService/index.ts';
+import type { BranchSummary, ChecklistItem, ComponentSpare, DeviationReason, JobCardPhase, Login, PhaseLimit, ProblemType, ProblemTypeSpare, ServiceStage, ServiceType, ShopCalendar, ShopHours, NonProductiveReason, Technician, UnitKind, Vendor, VehicleModel, VehicleServiceApi, WaitingReason } from '../../lib/vehicleService/index.ts';
+import { modelNameProblem, typedNotInList } from '../../lib/vehicleService/index.ts';
 import { DEFAULT_GST_PCT, PHASES, PHASE_LABEL, UNIT_KINDS, VISIT_KIND_SETS, visitKindSetKey, WEEKDAY_LABEL, componentLabel, fitsUnitKind, formatMinutes, rupees, shortTime, weeklyMinutes } from '../../lib/vehicleService/index.ts';
 import { ConfirmButton, ErrorBox, Field, LinkButton, errorText, field } from './ui.tsx';
 
@@ -701,6 +702,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
       <ShopCalendarSection calendars={calendars} branches={branches} busy={busy} run={run} api={api} onError={setError} />
 
       <VendorsSection api={api} busy={busy} run={run} onError={setError} />
+      <VehicleModelsSection api={api} busy={busy} run={run} onError={setError} />
       <WaitingReasonsSection api={api} busy={busy} run={run} />
       <NonProductiveReasonsSection api={api} busy={busy} run={run} />
 
@@ -1723,6 +1725,115 @@ function VendorsSection({ api, busy, run, onError }: { api: VehicleServiceApi; b
           Add vendor
         </button>
       </div>
+    </section>
+  );
+}
+
+/**
+ * KAN-239: the vehicle makes and models offered on the vehicle form. Retire instead of delete; vehicles keep the
+ * text they were saved with. Makes typed under "Other" that the list lacks are offered to add.
+ */
+function VehicleModelsSection({ api, busy, run, onError }: { api: VehicleServiceApi; busy: boolean; run: Run; onError: (message: string) => void }) {
+  const [models, setModels] = useState<VehicleModel[]>([]);
+  const [typed, setTyped] = useState<(string | null)[]>([]);
+  const [name, setName] = useState('');
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const reload = useCallback(async () => {
+    setModels(await api.listVehicleModels(true).catch(() => []));
+    setTyped(await api.listTypedMakeModels().catch(() => []));
+  }, [api]);
+  useEffect(() => {
+    reload();
+  }, [reload]);
+  const save = async (model: Partial<VehicleModel> & { name: string }) => {
+    const problem = modelNameProblem(model.name, models, model.id);
+    if (problem) {
+      onError(problem);
+      return false;
+    }
+    const ok = await run(() => api.saveVehicleModel(model));
+    if (ok) await reload();
+    return ok;
+  };
+  const missing = typedNotInList(typed, models);
+  return (
+    <section className="genie-card">
+      <h3 className="genie-card-title">Vehicle makes and models</h3>
+      <p className="text-xs text-genie-text-secondary">
+        Offered on the vehicle form, with Other to type one not in the list. Retire a model instead of deleting it; vehicles keep the text they were saved with.
+      </p>
+      {models.length > 0 && (
+        <ul className="flex flex-col">
+          {models.map((m) => (
+            <li key={m.id} className="flex flex-wrap items-center gap-3 border-t border-genie-border py-2">
+              {renaming?.id === m.id ? (
+                <>
+                  <input className={`${field} basis-56`} aria-label="New name" value={renaming.name} onChange={(e) => setRenaming({ id: m.id, name: e.target.value })} />
+                  <button
+                    type="button"
+                    className="genie-btn-secondary"
+                    disabled={busy || !renaming.name.trim()}
+                    onClick={async () => {
+                      if (await save({ id: m.id, name: renaming.name })) setRenaming(null);
+                    }}
+                  >
+                    Save
+                  </button>
+                  <LinkButton onClick={() => setRenaming(null)}>Cancel</LinkButton>
+                </>
+              ) : (
+                <>
+                  <span className={`text-sm ${m.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{m.name}</span>
+                  {!m.active && <span className="text-xs text-genie-text-secondary">retired</span>}
+                  <span className="ml-auto flex gap-1">
+                    <LinkButton disabled={busy} onClick={() => setRenaming({ id: m.id, name: m.name })}>
+                      Rename
+                    </LinkButton>
+                    <LinkButton disabled={busy} danger={m.active} onClick={() => save({ id: m.id, name: m.name, active: !m.active })}>
+                      {m.active ? 'Retire' : 'Activate'}
+                    </LinkButton>
+                  </span>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-wrap items-end gap-4">
+        <Field label="New make / model" className="basis-56">
+          <input className={field} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Ather 450X" />
+        </Field>
+        <button
+          type="button"
+          className="genie-btn-secondary"
+          disabled={busy || !name.trim()}
+          onClick={async () => {
+            if (await save({ name })) setName('');
+          }}
+        >
+          Add make / model
+        </button>
+      </div>
+      {missing.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <h4 className="text-sm font-medium text-genie-text">Typed on vehicles, not in the list</h4>
+          <ul className="flex flex-col">
+            {missing.map((t) => (
+              <li key={t.name} className="flex flex-wrap items-center gap-3 border-t border-genie-border py-2">
+                <span className="text-sm text-genie-text">{t.name}</span>
+                <span className="text-xs text-genie-text-secondary">
+                  {t.vehicles} vehicle{t.vehicles === 1 ? '' : 's'}
+                </span>
+                <span className="ml-auto">
+                  <LinkButton disabled={busy} onClick={() => save({ name: t.name })}>
+                    Add to list
+                  </LinkButton>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }

@@ -306,6 +306,16 @@ const reads: Partial<Record<keyof VehicleServiceApi, (...args: never[]) => unkno
   listBranches: () => [{ id: 'b1', name: 'Anna Nagar' }, { id: 'b2', name: 'Velachery' }],
   listDeviationReasons: () => reasons,
   listVendors: () => vendors,
+  // KAN-239: make / model list (one retired) and makes typed on vehicles.
+  listVehicleModels: (includeRetired?: boolean) =>
+    [
+      { id: 'vm1', name: 'Ather 450X Gen 3', active: true },
+      { id: 'vm2', name: 'Ola S1 Pro', active: true },
+      { id: 'vm3', name: 'TVS iQube', active: true },
+      { id: 'vm4', name: 'Okinawa Praise Pro', active: false },
+    ].filter((m) => includeRetired || m.active),
+  saveVehicleModel: async () => undefined,
+  listTypedMakeModels: () => ['Ather 450X Gen 3', 'Ivoomi', 'Ivoomi', 'ivoomi ', 'Optima CXER', null],
   listWaitingReasons: () => waitingReasons,
   listDeviations: () => deviationRows,
   listBoard: () => board,

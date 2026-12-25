@@ -677,6 +677,7 @@ function VehicleBlock({ vehicle, api, run, canEdit, jobCardId }: { vehicle: Vehi
       </div>
       {edit && (
         <VehicleEditor
+          api={api}
           vehicle={edit}
           onChange={setEdit}
           onCancel={() => setEdit(null)}

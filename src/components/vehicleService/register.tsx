@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import type { JobCard, RegistrationType, ServiceType, Unit, UnitDraft, UnitKind, Vehicle, VehicleDraft, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
+import type { JobCard, RegistrationType, ServiceType, Unit, UnitDraft, UnitKind, Vehicle, VehicleDraft, VehicleModel, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
+import { matchModel, pickableModels } from '../../lib/vehicleService/index.ts';
 import {
   UNIT_KINDS,
   UNIT_KIND_LABEL,
@@ -240,9 +241,7 @@ export function VehiclePicker({
                 <input className={field} value={chassis} onChange={(e) => setChassis(e.target.value.toUpperCase())} />
               </Field>
             )}
-            <Field label="Make / model">
-              <input className={field} value={makeModel} onChange={(e) => setMakeModel(e.target.value)} />
-            </Field>
+            <MakeModelField api={api} value={makeModel} onChange={setMakeModel} />
           </>
         )}
       </div>
@@ -603,7 +602,7 @@ export function UnitEditor({ unit, onChange, onSave, onCancel }: { unit: Unit; o
   );
 }
 
-export function VehicleEditor({ vehicle, onChange, onSave, onCancel }: { vehicle: Vehicle; onChange: (v: Vehicle) => void; onSave: () => void; onCancel: () => void }) {
+export function VehicleEditor({ api, vehicle, onChange, onSave, onCancel }: { api: VehicleServiceApi; vehicle: Vehicle; onChange: (v: Vehicle) => void; onSave: () => void; onCancel: () => void }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end gap-4">
@@ -621,9 +620,7 @@ export function VehicleEditor({ vehicle, onChange, onSave, onCancel }: { vehicle
         <Field label={vehicle.registration_type === 'registered' ? 'Chassis no. (optional)' : 'Chassis no.'}>
           <input className={field} value={vehicle.chassis_no ?? ''} onChange={(e) => onChange({ ...vehicle, chassis_no: e.target.value.toUpperCase() })} />
         </Field>
-        <Field label="Make / model">
-          <input className={field} value={vehicle.make_model ?? ''} onChange={(e) => onChange({ ...vehicle, make_model: e.target.value })} />
-        </Field>
+        <MakeModelField api={api} value={vehicle.make_model ?? ''} onChange={(v) => onChange({ ...vehicle, make_model: v })} />
       </div>
       <div className="flex gap-3">
         <button type="button" className="genie-btn-primary" onClick={onSave}>
@@ -634,5 +631,71 @@ export function VehicleEditor({ vehicle, onChange, onSave, onCancel }: { vehicle
         </button>
       </div>
     </div>
+  );
+}
+
+const OTHER = '__other';
+
+/**
+ * KAN-239: make / model picked from the list kept in Service set-up, or typed under "Other" when it is not in the
+ * list yet. The value stays plain text. With no list (none kept yet, or it cannot load) it is a plain text box.
+ */
+export function MakeModelField({ api, value, onChange }: { api: VehicleServiceApi; value: string; onChange: (v: string) => void }) {
+  const [models, setModels] = useState<VehicleModel[] | null>(null);
+  const [other, setOther] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    api
+      .listVehicleModels(true)
+      .then((m) => live && setModels(m))
+      .catch(() => live && setModels([]));
+    return () => {
+      live = false;
+    };
+  }, [api]);
+  const match = models ? matchModel(value, models) : null;
+  const options = models ? pickableModels(models, value) : [];
+  // A saved text not in the list opens on "Other" with that text.
+  const typing = other ?? Boolean(value.trim() && !match);
+  if (!models || options.length === 0) {
+    return (
+      <Field label="Make / model">
+        <input className={field} value={value} onChange={(e) => onChange(e.target.value)} />
+      </Field>
+    );
+  }
+  return (
+    <>
+      <Field label="Make / model">
+        <select
+          className={field}
+          value={typing ? OTHER : (match?.id ?? '')}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (v === OTHER) {
+              setOther(true);
+              if (match) onChange('');
+              return;
+            }
+            setOther(false);
+            onChange(options.find((m) => m.id === v)?.name ?? '');
+          }}
+        >
+          <option value="">— Choose —</option>
+          {options.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+              {m.active ? '' : ' (retired)'}
+            </option>
+          ))}
+          <option value={OTHER}>Other (type it)</option>
+        </select>
+      </Field>
+      {typing && (
+        <Field label="Other make / model">
+          <input className={field} value={value} onChange={(e) => onChange(e.target.value)} placeholder="Not in the list yet" />
+        </Field>
+      )}
+    </>
   );
 }
