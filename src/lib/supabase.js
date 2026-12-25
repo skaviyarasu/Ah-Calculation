@@ -3243,6 +3243,27 @@ export const vehicleService = {
       : await supabase.from('vs_vendors').insert([vendor]))
   },
 
+  async listVehicleModels(includeRetired = false) {
+    let query = supabase.from('vs_vehicle_models').select('id, name, active').order('name')
+    if (!includeRetired) query = query.eq('active', true)
+    const { data, error } = await query
+    if (error) throw error
+    return data || []
+  },
+
+  async saveVehicleModel({ id, ...model }) {
+    const row = { ...model, ...(model.name !== undefined ? { name: model.name.trim() } : {}) }
+    vsCheck(id
+      ? await supabase.from('vs_vehicle_models').update(row).eq('id', id)
+      : await supabase.from('vs_vehicle_models').insert([row]))
+  },
+
+  async listTypedMakeModels() {
+    const { data, error } = await supabase.from('vs_vehicles').select('make_model').not('make_model', 'is', null).limit(5000)
+    if (error) throw error
+    return (data || []).map((r) => r.make_model)
+  },
+
   async listWaitingReasons(includeInactive = false) {
     let query = supabase.from('vs_waiting_reasons').select('*').order('sort_order').order('name')
     if (!includeInactive) query = query.eq('active', true)

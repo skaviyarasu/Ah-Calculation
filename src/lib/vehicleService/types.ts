@@ -383,6 +383,13 @@ export interface SignatureInput {
   image: string;
 }
 
+/** A vehicle make and model on the list kept in Service set-up (KAN-239); retired = active false, never deleted. */
+export interface VehicleModel {
+  id: string;
+  name: string;
+  active: boolean;
+}
+
 /** An outside vendor for outsourced work (KAN-92). */
 export interface Vendor {
   id: string;
@@ -910,6 +917,11 @@ export interface VehicleServiceApi {
   /** Readiness and waiting (KAN-92). */
   listVendors(includeInactive?: boolean): Promise<Vendor[]>;
   saveVendor(vendor: Partial<Vendor> & { name: string }): Promise<void>;
+  /** KAN-239: the make / model list (retired ones too when asked). */
+  listVehicleModels(includeRetired?: boolean): Promise<VehicleModel[]>;
+  saveVehicleModel(model: Partial<VehicleModel> & { name: string }): Promise<void>;
+  /** KAN-239: the make / model text saved on vehicles (for "typed but not in the list"). */
+  listTypedMakeModels(): Promise<(string | null)[]>;
   listWaitingReasons(includeInactive?: boolean): Promise<WaitingReason[]>;
   // KAN-111: technician time and cost.
   listNonProductiveReasons(includeInactive?: boolean): Promise<NonProductiveReason[]>;

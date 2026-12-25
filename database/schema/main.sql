@@ -155,6 +155,10 @@
 -- atlas:import tables/vs_technicians.sql
 -- atlas:import tables/vs_job_card_quotations.sql
 -- atlas:import tables/vs_vendors.sql
+-- atlas:import tables/vs_vehicle_models.sql
+-- atlas:import policies/vehicle_models_readable.sql
+-- atlas:import policies/vehicle_models_added.sql
+-- atlas:import policies/vehicle_models_changed.sql
 -- atlas:import tables/vs_skill_levels.sql
 -- atlas:import tables/vs_skill_plans.sql
 -- atlas:import tables/vs_problem_types.sql
