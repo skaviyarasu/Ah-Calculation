@@ -3,16 +3,16 @@ import { describe, expect, it } from 'vitest';
 import type { ExpoLead } from '../../src/lib/marketing/expoLeads.ts';
 import { cleanExpoLead, dayFromToday, emptyInput, expoLeadProblem, exportRows, matchesExpoLead, recordedToday, saveErrorText, toInput, STATUSES, dueByMember, dueOf, duplicateGroups, followUpArgs, followUpProblem, isClosed, newFollowUp, statusLabel, canHandOver, emptyHandOver, handOverProblem, handOverArgs, salesStageLabel } from '../../src/lib/marketing/expoLeads.ts';
 
-const good = { ...emptyInput('EV Expo Chennai'), name: ' Ravi Kumar ', mobile: '+91 98765-43210', segment: 'ev_owner' as const };
+const good = { ...emptyInput('x1', 'EV Expo Chennai'), name: ' Ravi Kumar ', mobile: '+91 98765-43210', segment: 'ev_owner' as const };
 
 describe('Expo lead form (KAN-226)', () => {
   it('accepts name, mobile and segment, with no follow-up and no notes', () => {
     expect(expoLeadProblem(good)).toBeNull();
-    expect(cleanExpoLead(good)).toEqual({ event_name: 'EV Expo Chennai', name: 'Ravi Kumar', mobile: '+919876543210', segment: 'ev_owner', follow_up_on: null, follow_up_how: null, notes: null });
+    expect(cleanExpoLead(good)).toEqual({ expo_id: 'x1', event_name: 'EV Expo Chennai', name: 'Ravi Kumar', mobile: '+919876543210', segment: 'ev_owner', follow_up_on: null, follow_up_how: null, notes: null });
   });
 
   it('asks for the expo, name, a real mobile and the segment', () => {
-    expect(expoLeadProblem({ ...good, event_name: ' ' })).toMatch(/expo name/);
+    expect(expoLeadProblem({ ...good, expo_id: '' })).toMatch(/Pick the expo/);
     expect(expoLeadProblem({ ...good, name: '' })).toBe('Type the name.');
     expect(expoLeadProblem({ ...good, mobile: '98765' })).toMatch(/mobile number/);
     expect(expoLeadProblem({ ...good, segment: '' })).toBe('Pick the customer segment.');
@@ -140,3 +140,39 @@ describe('Expo lead form (KAN-226)', () => {
   });
 });
 
+
+describe('KAN-235: the expo list', () => {
+  const x = (id: string, name: string, active = true, starts_on: string | null = null, extra: object = {}) => ({ id, name, place: null, starts_on, ends_on: null, active, ...extra });
+  it('offers the open expos newest first, plus the lead\'s own expo when it was closed', async () => {
+    const { pickableExpos, sortedExpos } = await import('../../src/lib/marketing/expoLeads.ts');
+    const all = [x('a', 'Old Fair', false, '2025-08-10'), x('b', 'Build Expo 2026', true, '2026-12-26'), x('c', 'EV Expo', true, null), x('d', 'Solar Expo', true, '2027-02-01')];
+    expect(pickableExpos(all).map((e) => e.id)).toEqual(['d', 'b', 'c']);
+    expect(pickableExpos(all, 'a').map((e) => e.id)).toEqual(['d', 'b', 'a', 'c']);
+    expect(sortedExpos(all).map((e) => e.id)).toEqual(['d', 'b', 'c', 'a']);
+  });
+  it('keeps the remembered expo while it is open, or finds it by the name an older app kept', async () => {
+    const { rememberedExpo } = await import('../../src/lib/marketing/expoLeads.ts');
+    const all = [x('a', 'Build Expo', true), x('b', 'Old Fair', false)];
+    expect(rememberedExpo(all, 'a', '')?.id).toBe('a');
+    expect(rememberedExpo(all, 'b', 'Old Fair')).toBeNull();
+    expect(rememberedExpo(all, '', ' build expo ')?.id).toBe('a');
+    expect(rememberedExpo(all, '', '')).toBeNull();
+  });
+  it('shows name, place and dates', async () => {
+    const { expoText } = await import('../../src/lib/marketing/expoLeads.ts');
+    expect(expoText({ name: 'Build Expo 2026', place: 'Chennai', starts_on: '2026-12-26', ends_on: '2026-12-28' })).toBe('Build Expo 2026 · Chennai · 26 Dec 2026 - 28 Dec 2026');
+    expect(expoText({ name: 'EV Expo', place: null, starts_on: '2026-12-26', ends_on: null })).toBe('EV Expo · 26 Dec 2026');
+    expect(expoText({ name: 'EV Expo', place: null, starts_on: null, ends_on: null })).toBe('EV Expo');
+  });
+  it('checks the admin\'s expo form', async () => {
+    const { cleanExpo, emptyExpo, expoProblem } = await import('../../src/lib/marketing/expoLeads.ts');
+    const list = [{ id: 'a', name: 'Build Expo 2026' }];
+    expect(expoProblem(emptyExpo(), list)).toMatch(/expo name/);
+    expect(expoProblem({ ...emptyExpo(), name: ' build expo 2026 ' }, list)).toMatch(/already in the list/);
+    expect(expoProblem({ ...emptyExpo(), name: 'Build Expo 2026' }, list, 'a')).toBeNull();
+    expect(expoProblem({ ...emptyExpo(), name: 'பில்ட் எக்ஸ்போ' }, list)).toMatch(/English letters/);
+    expect(expoProblem({ name: 'Solar', place: '', starts_on: '2027-01-10', ends_on: '2027-01-09' }, list)).toMatch(/before the first day/);
+    expect(cleanExpo({ name: ' Solar ', place: ' ', starts_on: '2027-01-10', ends_on: '' })).toEqual({ name: 'Solar', place: null, starts_on: '2027-01-10', ends_on: null });
+    expect(saveErrorText('duplicate key value violates unique constraint "mk_expos_name_idx"')).toMatch(/already in the list/);
+  });
+});

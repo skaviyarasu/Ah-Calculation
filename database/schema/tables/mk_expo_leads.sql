@@ -1,4 +1,5 @@
 -- atlas:import sp_leads.sql
+-- atlas:import mk_expos.sql
 
 -- create "mk_expo_leads" table
 CREATE TABLE "mk_expo_leads" (
@@ -24,12 +25,14 @@ CREATE TABLE "mk_expo_leads" (
   "handed_over_to" uuid NULL,
   "handed_over_by" uuid NULL,
   "handed_over_at" timestamptz NULL,
+  "expo_id" uuid NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "mk_expo_leads_owner_id_mobile_key" UNIQUE ("owner_id", "mobile"),
   CONSTRAINT "mk_expo_leads_owner_id_fkey" FOREIGN KEY ("owner_id") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "mk_expo_leads_sales_lead_id_fkey" FOREIGN KEY ("sales_lead_id") REFERENCES "sp_leads" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "mk_expo_leads_handed_over_to_fkey" FOREIGN KEY ("handed_over_to") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "mk_expo_leads_handed_over_by_fkey" FOREIGN KEY ("handed_over_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
+  CONSTRAINT "mk_expo_leads_expo_id_fkey" FOREIGN KEY ("expo_id") REFERENCES "mk_expos" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "mk_expo_leads_assigned_by_fkey" FOREIGN KEY ("assigned_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "mk_expo_leads_event_name_check" CHECK ((length(btrim(event_name)) >= 1) AND (length(event_name) <= 120)),
   CONSTRAINT "mk_expo_leads_name_check" CHECK ((length(btrim(name)) >= 1) AND (length(name) <= 120)),
@@ -49,6 +52,7 @@ CREATE INDEX "mk_expo_leads_owner_id_idx" ON "mk_expo_leads" ("owner_id");
 CREATE INDEX "mk_expo_leads_follow_up_on_idx" ON "mk_expo_leads" ("follow_up_on");
 CREATE INDEX "mk_expo_leads_mobile_idx" ON "mk_expo_leads" ("mobile");
 CREATE INDEX "mk_expo_leads_sales_lead_id_idx" ON "mk_expo_leads" ("sales_lead_id");
+CREATE INDEX "mk_expo_leads_expo_id_idx" ON "mk_expo_leads" ("expo_id");
 COMMENT ON TABLE "mk_expo_leads" IS 'Expo leads recorded by the marketing team: expo name, name, mobile (digits, optional +), customer segment (EV owner, EV buyer, architect, contractor/engineer, electrician), next follow-up date + how (both or none), notes; status (new, contacted, interested, not interested with reason, converted; the last two have no next follow-up); brand and selling entity (Genie, Duriyam). A member sees own leads; the marketing admin sees all and may assign them (assigned_by/at) (KAN-226, KAN-227).';
 -- enable row-level security for "mk_expo_leads" table
 ALTER TABLE "mk_expo_leads" ENABLE ROW LEVEL SECURITY;

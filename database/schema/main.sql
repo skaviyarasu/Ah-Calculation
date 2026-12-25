@@ -622,6 +622,14 @@
 -- atlas:import functions/mk_hand_over_to_sales.sql
 -- atlas:import functions/mk_sales_progress.sql
 -- atlas:import functions/mk_salespeople.sql
+-- atlas:import tables/mk_expos.sql
+-- atlas:import functions/mk_expos_stamp.sql
+-- atlas:import triggers/mk_expos_mk_expos_stamp.sql
+-- atlas:import policies/expos_readable.sql
+-- atlas:import policies/expos_added.sql
+-- atlas:import policies/expos_changed.sql
+-- atlas:import functions/mk_expo_leads_expo.sql
+-- atlas:import triggers/mk_expo_leads_mk_expo_leads_expo.sql
 -- atlas:import functions/mf_can.sql
 -- atlas:import tables/mf_stages.sql
 -- atlas:import tables/mf_work_orders.sql

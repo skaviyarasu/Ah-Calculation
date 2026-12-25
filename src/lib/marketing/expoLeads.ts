@@ -63,7 +63,69 @@ export interface ExpoLead {
   handed_over_to?: string | null;
   handed_over_by?: string | null;
   handed_over_at?: string | null;
+  /** KAN-235: the expo from the list (null only for leads saved by an older app). */
+  expo_id?: string | null;
 }
+
+/** KAN-235: an expo in the list kept by the marketing admin (table mk_expos). Closed = active false. */
+export interface Expo {
+  id: string;
+  name: string;
+  place: string | null;
+  starts_on: string | null;
+  ends_on: string | null;
+  active: boolean;
+}
+
+const dayText = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+
+/** "Build Expo 2026 · Chennai · 26 Dec 2026 - 28 Dec 2026" (place and dates when set). */
+export function expoText(e: Pick<Expo, 'name' | 'place' | 'starts_on' | 'ends_on'>): string {
+  const dates = e.starts_on && e.ends_on && e.starts_on !== e.ends_on ? `${dayText(e.starts_on)} - ${dayText(e.ends_on)}` : e.starts_on || e.ends_on ? dayText((e.starts_on || e.ends_on) as string) : '';
+  return [e.name, e.place, dates].filter(Boolean).join(' · ');
+}
+
+/** Newest first: by start date (expos without a date last), then name. */
+const byNewest = (a: Expo, b: Expo) => (b.starts_on ?? '').localeCompare(a.starts_on ?? '') || a.name.localeCompare(b.name);
+
+/** The expos a lead can be recorded at: the open ones, plus the lead's own expo if it has been closed since. */
+export function pickableExpos(expos: Expo[], keepId = ''): Expo[] {
+  return expos.filter((e) => e.active || e.id === keepId).sort(byNewest);
+}
+
+/** For the admin's list: open first, then closed, each newest first. */
+export const sortedExpos = (expos: Expo[]) => [...expos].sort((a, b) => Number(b.active) - Number(a.active) || byNewest(a, b));
+
+/** The expo kept for the next lead: the remembered id if still open, else an open expo with the remembered name (older app kept the name). */
+export function rememberedExpo(expos: Expo[], id: string, name: string): Expo | null {
+  const open = expos.filter((e) => e.active);
+  return open.find((e) => e.id === id) ?? (name ? open.find((e) => e.name.trim().toLowerCase() === name.trim().toLowerCase()) ?? null : null);
+}
+
+/** The marketing admin's expo form. */
+export interface ExpoDraft {
+  name: string;
+  place: string;
+  starts_on: string;
+  ends_on: string;
+}
+export const emptyExpo = (): ExpoDraft => ({ name: '', place: '', starts_on: '', ends_on: '' });
+export const toExpoDraft = (e: Expo): ExpoDraft => ({ name: e.name, place: e.place ?? '', starts_on: e.starts_on ?? '', ends_on: e.ends_on ?? '' });
+
+export function expoProblem(d: ExpoDraft, expos: Pick<Expo, 'id' | 'name'>[], id: string | null = null): string | null {
+  const name = d.name.trim();
+  if (!name) return 'Type the expo name.';
+  if (name.length > 120) return 'The expo name is longer than 120 letters.';
+  if (d.place.trim().length > 120) return 'The place is longer than 120 letters.';
+  const english = englishProblem(name, 'the expo name') ?? englishProblem(d.place, 'the place');
+  if (english) return english;
+  if (expos.some((e) => e.id !== id && e.name.trim().toLowerCase() === name.toLowerCase())) return 'This expo is already in the list (open it again if it was closed).';
+  if (d.starts_on && d.ends_on && d.ends_on < d.starts_on) return 'The last day is before the first day.';
+  return null;
+}
+
+export const cleanExpo = (d: ExpoDraft) => ({ name: d.name.trim(), place: d.place.trim() || null, starts_on: d.starts_on || null, ends_on: d.ends_on || null });
+export type ExpoRow = ReturnType<typeof cleanExpo>;
 
 /** One follow-up in a lead's history (how is null for a merge note). */
 export interface FollowUp {
@@ -168,6 +230,8 @@ export function duplicateGroups(leads: ExpoLead[]): ExpoLead[][] {
 
 /** The form as the member fills it in. */
 export interface ExpoLeadInput {
+  /** KAN-235: picked from the list; event_name follows it (the database saves the expo's name). */
+  expo_id: string;
   event_name: string;
   name: string;
   mobile: string;
@@ -177,9 +241,10 @@ export interface ExpoLeadInput {
   notes: string;
 }
 
-export const emptyInput = (event_name = ''): ExpoLeadInput => ({ event_name, name: '', mobile: '', segment: '', follow_up_on: '', follow_up_how: '', notes: '' });
+export const emptyInput = (expo_id = '', event_name = ''): ExpoLeadInput => ({ expo_id, event_name, name: '', mobile: '', segment: '', follow_up_on: '', follow_up_how: '', notes: '' });
 
 export const toInput = (l: ExpoLead): ExpoLeadInput => ({
+  expo_id: l.expo_id ?? '',
   event_name: l.event_name,
   name: l.name,
   mobile: l.mobile,
@@ -193,13 +258,11 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** What is wrong with the form, or null when it can be saved. */
 export function expoLeadProblem(input: ExpoLeadInput): string | null {
-  const event = input.event_name.trim();
-  if (!event) return 'Type the expo name (it is kept for the next leads).';
-  if (event.length > 120) return 'The expo name is longer than 120 letters.';
+  if (!input.expo_id) return 'Pick the expo (it is kept for the next leads).';
   const name = input.name.trim();
   if (!name) return 'Type the name.';
   if (name.length > 120) return 'The name is longer than 120 letters.';
-  const english = englishProblem(event, 'the expo name') ?? englishProblem(name, 'the name');
+  const english = englishProblem(name, 'the name');
   if (english) return english;
   if (!normalizePhone(input.mobile)) return 'Type a mobile number of 7 to 15 digits, for example 9876543210 or +91 98765 43210.';
   if (!SEGMENTS.some((s) => s.id === input.segment)) return 'Pick the customer segment.';
@@ -212,6 +275,7 @@ export function expoLeadProblem(input: ExpoLeadInput): string | null {
 
 /** The row to save: trimmed, mobile normalized, empty follow-up and notes as null. Call after expoLeadProblem. */
 export const cleanExpoLead = (input: ExpoLeadInput) => ({
+  expo_id: input.expo_id,
   event_name: input.event_name.trim(),
   name: input.name.trim(),
   mobile: normalizePhone(input.mobile) as string,
@@ -265,6 +329,7 @@ export function exportRows(leads: ExpoLead[], ownerName: (id: string) => string)
 
 /** Friendly text for a save error (the database refuses a second lead with the same mobile for the same member). */
 export function saveErrorText(message: string): string {
+  if (/mk_expos_name_idx/i.test(message)) return 'This expo is already in the list (open it again if it was closed).';
   if (/mk_expo_leads_owner_id_mobile_key|duplicate key/i.test(message)) return 'This member already has a lead with this mobile number. Find it in the leads below (or merge the two under Same mobile).';
   if (/mk_expo_leads_closed_check/i.test(message)) return 'This lead is closed (not interested or converted), so it has no next follow-up. Record a follow-up to open it again.';
   return message;
