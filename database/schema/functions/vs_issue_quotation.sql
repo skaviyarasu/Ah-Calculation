@@ -34,11 +34,17 @@ BEGIN
   IF waiting > 0 THEN
     RAISE EXCEPTION 'Finish the analysis of every problem that needs one first (% waiting)', waiting;
   END IF;
+  -- KAN-241: know the parts before the promise; the quotation tells the customer when they arrive.
+  SELECT count(*) INTO waiting FROM vs_job_card_problems WHERE job_card_id = card.id AND spares_state = 'not_checked';
+  IF waiting > 0 THEN
+    RAISE EXCEPTION 'Check the spares of every problem first (% not checked)', waiting;
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM vs_job_card_quote_lines WHERE job_card_id = card.id) THEN
     RAISE EXCEPTION 'Add at least one quotation line first';
   END IF;
 
-  SELECT COALESCE(jsonb_agg(jsonb_build_object('id', p.id, 'description', p.description) ORDER BY p.sort_order, p.created_at), '[]'::jsonb)
+  SELECT COALESCE(jsonb_agg(jsonb_build_object('id', p.id, 'description', p.description,
+           'spares_state', p.spares_state, 'spares_eta', p.spares_eta, 'outsourced', p.outsourced) ORDER BY p.sort_order, p.created_at), '[]'::jsonb)
     INTO probs FROM vs_job_card_problems p WHERE p.job_card_id = card.id;
   SELECT COALESCE(jsonb_agg(jsonb_build_object(
            'problem_id', l.problem_id, 'kind', l.kind, 'description', l.description, 'part_no', l.part_no,

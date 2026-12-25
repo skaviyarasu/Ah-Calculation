@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { JobCard, Problem, ServiceStage, ShopCalendar, StageLog, Technician, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
-import { PLAN_WARNING_LABEL, earliestStart, formatMinutes, missingEstimate, nextFreeSlot, plannedEnd, planWarnings, remainingMinutes, scheduleBlocker } from '../../lib/vehicleService/index.ts';
+import { PLAN_WARNING_LABEL, earliestStart, formatMinutes, nextFreeSlot, plannedEnd, planWarnings, remainingMinutes, scheduleBlocker } from '../../lib/vehicleService/index.ts';
 import { ErrorBox, Field, KindNotice, LinkButton, errorText, field, formatDateTime, fromLocalInput, toLocalInput } from './ui.tsx';
 
 type Run = (action: () => Promise<unknown>) => Promise<boolean>;
@@ -111,7 +111,8 @@ export function SchedulePanel({
   }
 
   if (!editable) return scheduled ? null : <p className="text-xs text-genie-text-secondary">Not scheduled yet.</p>;
-  if (blocker) return <p className="text-xs text-genie-text-secondary">Not ready to schedule: {blocker}</p>;
+  // KAN-241: step 3 opens once the hours and the parts are settled.
+  if (blocker) return <p className="text-xs text-genie-text-secondary">Not ready for a slot yet: {blocker}</p>;
   if (!scheduled && !editing)
     return (
       <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -148,14 +149,8 @@ export function SchedulePanel({
           Cancel
         </LinkButton>
       </div>
-      {missingEstimate(problem) && (
-        // KAN-104: without an estimate the slot has no length and the day board can't show the load.
-        <KindNotice title="No estimate on this problem" next="Next: set the estimated hours on the job card’s Problems tab, then schedule.">
-          The slot would be 0 min long, so the technician’s day would look free.
-        </KindNotice>
-      )}
       <p className="text-xs text-genie-text-secondary">
-        {formatMinutes(remaining)} remaining of the estimate{problem.estimated_hours ? '' : ' (no estimate set)'}
+        {formatMinutes(remaining)} remaining of the hours
         {endMs !== null && ` · ends ${formatDateTime(new Date(endMs).toISOString())}`}
         {calendar ? ' in shop working hours' : ''}
         {earliest !== null && ` · not before ${formatDateTime(new Date(earliest).toISOString())} (spares or vendor)`}

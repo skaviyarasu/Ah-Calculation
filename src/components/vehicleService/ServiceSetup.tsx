@@ -398,6 +398,15 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
           (an adjustment, a software update): new problems of the type start as “Spares in hand / none needed” and do not wait for a spares check.
         </p>
         {types.filter(shown).length === 0 && <p className="text-sm text-genie-text-secondary">No problem types yet.</p>}
+        {(() => {
+          // KAN-241: hours are required to plan a problem; standard hours fill them in.
+          const missing = types.filter(shown).filter((t) => t.active && t.standard_hours === null && !t.is_package).length;
+          return missing > 0 ? (
+            <p className="text-xs text-genie-warning-fg">
+              {missing === 1 ? '1 problem type has' : `${missing} problem types have`} no standard hours: the advisor has to type the hours on every such problem before planning it.
+            </p>
+          ) : null;
+        })()}
         <div className="flex flex-col gap-2">
           {types.filter(shown).map((t) => {
             const own = items.filter((i) => i.problem_type_id === t.id);
@@ -406,7 +415,7 @@ export default function ServiceSetup({ api, branchId }: ServiceSetupProps) {
                 <div className="flex flex-wrap items-center gap-3 text-sm">
                   <span className={`font-medium ${t.active ? 'text-genie-text' : 'text-genie-text-secondary line-through'}`}>{t.name}</span>
                   <span className="text-genie-text-secondary">
-                    {t.standard_hours === null ? 'no standard hours' : `${t.standard_hours} h`} · {own.filter((i) => i.active).length} checks ·{' '}
+                    {t.standard_hours === null ? <span className={t.active ? 'text-genie-warning-fg' : ''}>no standard hours</span> : `${t.standard_hours} h`} · {own.filter((i) => i.active).length} checks ·{' '}
                     {allSpares.filter((x) => x.problem_type_id === t.id).length} standard spares
                     {t.needs_analysis && ` · analysis first${t.analysis_hours ? ` (${t.analysis_hours} h)` : ''}`}
                     {t.is_outsourced && ` · outsourced${t.outsource_days ? ` (${t.outsource_days} days)` : ''}`}

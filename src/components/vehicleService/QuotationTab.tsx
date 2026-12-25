@@ -10,6 +10,8 @@ import type {
   QuoteLine,
   QuoteLineKind,
   ServiceType,
+  ShopCalendar,
+  Vendor,
   VehicleServiceAccess,
   VehicleServiceApi,
 } from '../../lib/vehicleService/index.ts';
@@ -30,6 +32,8 @@ import {
   issueBlocker,
   labourPricing,
   latestQuotation,
+  partsText,
+  suggestedDelivery,
   lineMoney,
   quoteChangedSinceIssue,
   quoteTotals,
@@ -39,6 +43,7 @@ import {
 } from '../../lib/vehicleService/index.ts';
 import { ConfirmButton, Field, LinkButton, field, formatDateTime, fromLocalInput, toLocalInput } from './ui.tsx';
 import { SparesLimit } from './SparesLimit.tsx';
+import { ReadinessPanel } from './ReadinessPanels.tsx';
 
 export interface QuotationTabProps {
   bundle: JobCardBundle;
@@ -50,6 +55,8 @@ export interface QuotationTabProps {
   problemTypes: ProblemType[];
   problemTypeSpares: ProblemTypeSpare[];
   branchName: string | null;
+  vendors?: Vendor[];
+  calendar?: ShopCalendar | null;
 }
 
 export const APPROVAL_TONE: Record<ProblemApproval, string> = {
@@ -66,7 +73,7 @@ export function ApprovalPill({ approval }: { approval: ProblemApproval }) {
  * Quotation (KAN-91, TPS): lines per problem with GST, issued versions (QT-), the customer's decision
  * per problem (declined = advised work) and the firm promise that releases the approved work.
  */
-export default function QuotationTab({ bundle, access, busy, run, api, serviceType, problemTypes, problemTypeSpares, branchName }: QuotationTabProps) {
+export default function QuotationTab({ bundle, access, busy, run, api, serviceType, problemTypes, problemTypeSpares, branchName, vendors = [], calendar = null }: QuotationTabProps) {
   const { card, problems, quoteLines, quotations } = bundle;
   const editable = canEditQuote(bundle, access);
   const latest = latestQuotation(quotations);
@@ -107,12 +114,27 @@ export default function QuotationTab({ bundle, access, busy, run, api, serviceTy
             problemType={problemTypes.find((t) => t.id === p.problem_type_id) ?? null}
             spares={problemTypeSpares}
             decisionAsked={decisionAsked(bundle)}
-          />
+          >
+            {/* KAN-241: parts are checked before the quotation, so the promise holds. */}
+            {(editable || p.spares_state !== 'not_checked') && (
+              <ReadinessPanel
+                stage="quote"
+                sparesAtRepair={Boolean(serviceType?.spares_at_repair)}
+                problem={p}
+                editable={editable}
+                busy={busy}
+                run={run}
+                api={api}
+                vendors={vendors}
+                problemType={problemTypes.find((t) => t.id === p.problem_type_id) ?? null}
+              />
+            )}
+          </ProblemLines>
         ))}
         {quoteLines.length > 0 && <TotalsBlock title="All problems" totals={all} />}
       </section>
 
-      {card.status === 'open' && card.phase === 'quotation' && access.canManageJobCards && <IssueSection bundle={bundle} busy={busy} run={run} api={api} access={access} latest={latest} changed={changed} />}
+      {card.status === 'open' && card.phase === 'quotation' && access.canManageJobCards && <IssueSection bundle={bundle} busy={busy} run={run} api={api} access={access} latest={latest} changed={changed} suggestedAt={suggestedDelivery(problems, { now: Date.now(), calendar, problemTypes, vendors })} />}
 
       {quotations.length > 0 && (
         <section className="genie-card">
@@ -220,8 +242,10 @@ function ProblemLines({
   problemType,
   spares,
   decisionAsked: asked,
+  children,
 }: {
   decisionAsked: boolean;
+  children?: React.ReactNode;
   index: number;
   problem: Problem;
   lines: QuoteLine[];
@@ -267,7 +291,7 @@ function ProblemLines({
         <span className="ml-auto text-sm tabular-nums text-genie-text">{rupees(subtotal.total)}</span>
       </div>
       {problem.findings && <p className="text-xs text-genie-text-secondary">Findings: {problem.findings}</p>}
-      {waitingAnalysis && <p className="text-xs text-genie-warning-fg">Finish the analysis on the Problems tab before quoting this problem.</p>}
+      {waitingAnalysis && <p className="text-xs text-genie-warning-fg">Finish the analysis in the Inspection phase before quoting this problem.</p>}
       {sorted.length > 0 && (
         <div className="w-full overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -398,6 +422,7 @@ function ProblemLines({
           )}
         </div>
       )}
+      {children}
     </div>
   );
 }
@@ -410,6 +435,7 @@ function IssueSection({
   access,
   latest,
   changed,
+  suggestedAt,
 }: {
   bundle: JobCardBundle;
   busy: boolean;
@@ -418,6 +444,8 @@ function IssueSection({
   access: VehicleServiceAccess;
   latest: Quotation | null;
   changed: boolean;
+  /** KAN-241: last part's date plus the hours, in shop working time (null = spares not all checked). */
+  suggestedAt: number | null;
 }) {
   const [expected, setExpected] = useState(() => toLocalInput(latest?.expected_delivery_at ?? currentExpected(bundle.card)));
   const [notes, setNotes] = useState(latest?.notes ?? '');
@@ -461,6 +489,15 @@ function IssueSection({
           </button>
         )}
       </div>
+      {suggestedAt !== null && (
+        <p className="text-xs text-genie-text-secondary">
+          From the parts and the hours: ready by <span className="font-medium text-genie-text">{formatDateTime(new Date(suggestedAt).toISOString())}</span>.{' '}
+          {expectedIso && Date.parse(expectedIso) < suggestedAt && <span className="text-genie-warning-fg">The date above is earlier than that. </span>}
+          <LinkButton disabled={busy} onClick={() => setExpected(toLocalInput(new Date(suggestedAt).toISOString()))}>
+            Use this date
+          </LinkButton>
+        </p>
+      )}
       {why && <p className="text-xs text-genie-text-secondary">{why}</p>}
     </section>
   );
@@ -611,7 +648,8 @@ export function printQuotation(q: Quotation, bundle: JobCardBundle, serviceType:
         )
         .join('');
       const sub = quoteTotals(q.lines, new Set([p.id])).total;
-      return `<tr class="prob"><td colspan="7">${i + 1}. ${escapeHtml(p.description)}</td><td class="r">${rupees(sub)}</td></tr>${body || '<tr><td></td><td class="muted" colspan="7">No charge</td></tr>'}`;
+      const avail = partsText(p, formatDateTime);
+      return `<tr class="prob"><td colspan="7">${i + 1}. ${escapeHtml(p.description)}${avail ? `<div class="avail">${escapeHtml(avail)}</div>` : ''}</td><td class="r">${rupees(sub)}</td></tr>${body || '<tr><td></td><td class="muted" colspan="7">No charge</td></tr>'}`;
     })
     .join('');
   const gstRows = totals.byRate.map((r) => `<tr><td>GST ${r.rate}% on ${rupees(r.taxable)}</td><td class="r">${rupees(r.gst)}</td></tr>`).join('');
@@ -626,6 +664,7 @@ export function printQuotation(q: Quotation, bundle: JobCardBundle, serviceType:
     th { font-size: 9pt; color: #444; border-bottom: 0.4mm solid #999; }
     .r { text-align: right; white-space: nowrap; }
     .prob td { font-weight: 700; background: #f4f4f4; }
+    .avail { font-weight: 400; font-size: 9pt; color: #444; }
     .totals { width: 70mm; margin: 5mm 0 0 auto; }
     .totals td { border: 0; }
     .grand td { font-weight: 700; border-top: 0.4mm solid #111; }

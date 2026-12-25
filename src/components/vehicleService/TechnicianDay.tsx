@@ -154,7 +154,7 @@ export default function TechnicianDay({ api, access }: TechnicianDayProps) {
           <div>
             <h3 className="genie-card-title">Technician day</h3>
             <p className="text-xs text-genie-text-secondary">
-              Planned work per technician on the day, against their working hours. Schedule a problem under To schedule (or on its job card’s Problems tab). One running stage per technician at a time.
+              Planned work per technician on the day, against their working hours. Schedule a problem under To schedule (or in its job card’s Planning phase). One running stage per technician at a time.
             </p>
           </div>
           <Field label="Day" className="basis-44">

@@ -65,7 +65,7 @@ CREATE TABLE "vs_job_card_problems" (
   CONSTRAINT "vs_job_card_problems_planned_check" CHECK (((planned_start_at IS NULL) = (planned_end_at IS NULL)) AND ((planned_end_at IS NULL) OR (planned_end_at >= planned_start_at))),
   CONSTRAINT "vs_job_card_problems_source_check" CHECK (source = ANY (ARRAY['customer'::text, 'inspection'::text])),
   CONSTRAINT "vs_job_card_problems_spares_eta_check" CHECK ((spares_state <> 'ordered'::text) OR (spares_eta IS NOT NULL)),
-  CONSTRAINT "vs_job_card_problems_spares_state_check" CHECK (spares_state = ANY (ARRAY['not_checked'::text, 'in_hand'::text, 'to_order'::text, 'ordered'::text])),
+  CONSTRAINT "vs_job_card_problems_spares_state_check" CHECK (spares_state = ANY (ARRAY['not_checked'::text, 'in_hand'::text, 'to_order'::text, 'ordered'::text, 'not_available'::text])),
   CONSTRAINT "vs_job_card_problems_status_check" CHECK (status = ANY (ARRAY['open'::text, 'fixed'::text, 'not_fixed'::text]))
 );
 -- create index "vs_job_card_problems_analysis_technician_idx" to table: "vs_job_card_problems"
@@ -89,7 +89,7 @@ COMMENT ON COLUMN "vs_job_card_problems"."analysis_started_at" IS 'Set only thro
 -- set comment to column: "analysis_done_at" on table: "vs_job_card_problems"
 COMMENT ON COLUMN "vs_job_card_problems"."analysis_done_at" IS 'Set only through vs_finish_problem_analysis, with the findings.';
 -- set comment to column: "spares_state" on table: "vs_job_card_problems"
-COMMENT ON COLUMN "vs_job_card_problems"."spares_state" IS 'Readiness of spares, by hand (KAN-92): not_checked, in_hand (or none needed), to_order, ordered (with spares_eta).';
+COMMENT ON COLUMN "vs_job_card_problems"."spares_state" IS 'Readiness of spares, by hand (KAN-92): not_checked, in_hand (or none needed), to_order (spares_eta = expected date, optional), ordered (with spares_eta), not_available (KAN-241: told to the customer in the quotation; the problem is not planned or started).';
 -- set comment to column: "outsourced" on table: "vs_job_card_problems"
 COMMENT ON COLUMN "vs_job_card_problems"."outsourced" IS 'Done by an outside vendor; ready when outsource_returned_at is set. Defaults from the problem type.';
 -- set comment to column: "comeback_state" on table: "vs_job_card_problems"

@@ -158,7 +158,8 @@ export interface Quotation {
   quote_no: string;
   expected_delivery_at: string;
   notes: string | null;
-  problems: Array<{ id: string; description: string }>;
+  /** KAN-241: availability told to the customer (missing on quotations issued before it). */
+  problems: Array<{ id: string; description: string; spares_state?: SparesState; spares_eta?: string | null; outsourced?: boolean }>;
   lines: IssuedQuoteLine[];
   subtotal: number;
   gst_total: number;
@@ -419,7 +420,7 @@ export interface JobCardWait {
 }
 
 /** Spares readiness of a problem, by hand (inventory is not connected). */
-export type SparesState = 'not_checked' | 'in_hand' | 'to_order' | 'ordered';
+export type SparesState = 'not_checked' | 'in_hand' | 'to_order' | 'ordered' | 'not_available';
 
 export type ContactChannel = 'phone' | 'whatsapp' | 'sms' | 'email' | 'in_person';
 

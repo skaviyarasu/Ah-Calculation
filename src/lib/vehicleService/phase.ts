@@ -20,9 +20,9 @@ export const PHASE_LABEL: Record<JobCardPhase, string> = {
 /** What each phase is for, shown under the phase bar. */
 export const PHASE_HINT: Record<JobCardPhase, string> = {
   inspection: 'Pick a problem type for each problem and answer its checklist and the general checklist.',
-  quotation: 'Quote spares and labour per problem, record what the customer approves and agree a firm delivery promise.',
-  planning: 'Plan the approved problems: risks, hours, technician and time slot.',
-  scheduled: 'The work is scheduled; get every problem ready (spares in hand, outsourced work back) before moving into service.',
+  quotation: 'Check each problem’s parts, quote spares and labour, record what the customer approves and agree a firm delivery promise.',
+  planning: 'Plan each approved problem: 1 hours, 2 order the parts, 3 technician and time slot.',
+  scheduled: 'Wait for what is missing (spares arrived, work back from the vendor), then start the first stage.',
   in_service: 'Work is in progress; log stages until the job card can be completed.',
 };
 
@@ -63,6 +63,11 @@ export function phaseBlocker(
   }
   // KAN-91: the quotation phase ends only by confirming the customer's approval with a firm promise.
   if (card.phase === 'quotation') return 'Confirm the customer’s approval and the firm promise on the Quotation tab.';
+  // KAN-241: Planning ends when every approved problem has a slot (the last slot moves the card itself).
+  if (card.phase === 'planning' && next === 'scheduled') {
+    const unplanned = bundle.problems.filter((p) => p.approval === 'approved' && p.status === 'open' && !p.planned_start_at).length;
+    if (unplanned > 0) return `Plan every approved problem first (${unplanned} without a technician and slot).`;
+  }
   // KAN-92: ready to start — every approved problem has its spares and outsourced work in hand.
   if (next === 'in_service') return startBlocker(bundle.problems);
   return null;
