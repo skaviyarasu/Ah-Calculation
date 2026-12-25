@@ -148,7 +148,7 @@ function LeadForm({ draft, setDraft, idPrefix, expos, keepId = '', isAdmin }: { 
 
       <div className="flex flex-col gap-2" role="radiogroup" aria-label="Customer segment">
         <span className="genie-label">Customer segment</span>
-        <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-6">
           {SEGMENTS.map((s) => {
             const on = draft.segment === s.id;
             return (

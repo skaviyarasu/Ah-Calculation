@@ -1,7 +1,7 @@
 /** KAN-226: expo lead form rules (Marketing). */
 import { describe, expect, it } from 'vitest';
 import type { ExpoLead } from '../../src/lib/marketing/expoLeads.ts';
-import { cleanExpoLead, dayFromToday, emptyInput, expoLeadProblem, exportRows, matchesExpoLead, recordedToday, saveErrorText, toInput, STATUSES, dueByMember, dueOf, duplicateGroups, followUpArgs, followUpProblem, isClosed, newFollowUp, statusLabel, canHandOver, emptyHandOver, handOverProblem, handOverArgs, salesStageLabel } from '../../src/lib/marketing/expoLeads.ts';
+import { cleanExpoLead, dayFromToday, emptyInput, expoLeadProblem, exportRows, matchesExpoLead, recordedToday, saveErrorText, toInput, STATUSES, dueByMember, dueOf, duplicateGroups, followUpArgs, followUpProblem, isClosed, newFollowUp, statusLabel, canHandOver, emptyHandOver, handOverProblem, handOverArgs, salesStageLabel, segmentLabel } from '../../src/lib/marketing/expoLeads.ts';
 
 const good = { ...emptyInput('x1', 'EV Expo Chennai'), name: ' Ravi Kumar ', mobile: '+91 98765-43210', segment: 'ev_owner' as const };
 
@@ -174,5 +174,12 @@ describe('KAN-235: the expo list', () => {
     expect(expoProblem({ name: 'Solar', place: '', starts_on: '2027-01-10', ends_on: '2027-01-09' }, list)).toMatch(/before the first day/);
     expect(cleanExpo({ name: ' Solar ', place: ' ', starts_on: '2027-01-10', ends_on: '' })).toEqual({ name: 'Solar', place: null, starts_on: '2027-01-10', ends_on: null });
     expect(saveErrorText('duplicate key value violates unique constraint "mk_expos_name_idx"')).toMatch(/already in the list/);
+  });
+});
+
+describe('KAN-242 Solar segment', () => {
+  it('offers Solar as a customer segment', () => {
+    expect(segmentLabel('solar')).toBe('Solar');
+    expect(cleanExpoLead({ ...good, segment: 'solar' }).segment).toBe('solar');
   });
 });

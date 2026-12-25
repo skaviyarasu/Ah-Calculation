@@ -37,7 +37,7 @@ CREATE TABLE "mk_expo_leads" (
   CONSTRAINT "mk_expo_leads_event_name_check" CHECK ((length(btrim(event_name)) >= 1) AND (length(event_name) <= 120)),
   CONSTRAINT "mk_expo_leads_name_check" CHECK ((length(btrim(name)) >= 1) AND (length(name) <= 120)),
   CONSTRAINT "mk_expo_leads_mobile_check" CHECK (mobile ~ '^\+?[0-9]{7,15}$'::text),
-  CONSTRAINT "mk_expo_leads_segment_check" CHECK (segment = ANY (ARRAY['ev_owner'::text, 'ev_buyer'::text, 'architect'::text, 'contractor_engineer'::text, 'electrician'::text])),
+  CONSTRAINT "mk_expo_leads_segment_check" CHECK (segment = ANY (ARRAY['ev_owner'::text, 'ev_buyer'::text, 'architect'::text, 'contractor_engineer'::text, 'electrician'::text, 'solar'::text])),
   CONSTRAINT "mk_expo_leads_follow_up_how_check" CHECK (follow_up_how = ANY (ARRAY['call'::text, 'whatsapp'::text, 'visit'::text, 'send_quote'::text])),
   CONSTRAINT "mk_expo_leads_follow_up_check" CHECK ((follow_up_on IS NULL) = (follow_up_how IS NULL)),
   CONSTRAINT "mk_expo_leads_notes_check" CHECK (length(notes) <= 1000),
@@ -53,6 +53,6 @@ CREATE INDEX "mk_expo_leads_follow_up_on_idx" ON "mk_expo_leads" ("follow_up_on"
 CREATE INDEX "mk_expo_leads_mobile_idx" ON "mk_expo_leads" ("mobile");
 CREATE INDEX "mk_expo_leads_sales_lead_id_idx" ON "mk_expo_leads" ("sales_lead_id");
 CREATE INDEX "mk_expo_leads_expo_id_idx" ON "mk_expo_leads" ("expo_id");
-COMMENT ON TABLE "mk_expo_leads" IS 'Expo leads recorded by the marketing team: expo name, name, mobile (digits, optional +), customer segment (EV owner, EV buyer, architect, contractor/engineer, electrician), next follow-up date + how (both or none), notes; status (new, contacted, interested, not interested with reason, converted; the last two have no next follow-up); brand and selling entity (Genie, Duriyam). A member sees own leads; the marketing admin sees all and may assign them (assigned_by/at) (KAN-226, KAN-227).';
+COMMENT ON TABLE "mk_expo_leads" IS 'Expo leads recorded by the marketing team: expo name, name, mobile (digits, optional +), customer segment (EV owner, EV buyer, architect, contractor/engineer, electrician, solar), next follow-up date + how (both or none), notes; status (new, contacted, interested, not interested with reason, converted; the last two have no next follow-up); brand and selling entity (Genie, Duriyam). A member sees own leads; the marketing admin sees all and may assign them (assigned_by/at) (KAN-226, KAN-227).';
 -- enable row-level security for "mk_expo_leads" table
 ALTER TABLE "mk_expo_leads" ENABLE ROW LEVEL SECURITY;
