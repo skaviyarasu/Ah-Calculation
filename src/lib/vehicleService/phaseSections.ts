@@ -96,3 +96,12 @@ export function showReadiness(
 ): boolean {
   return reached(card, PANEL_STARTS.readiness, phases) || problem.spares_state !== 'not_checked' || problem.outsourced;
 }
+
+/**
+ * KAN-238: how many things on a job card need someone now (shown on the Now tab): each open andon call, a customer
+ * to tell, deviations without a reason (one item), and a flow that is blocked, late or will be late.
+ */
+export function nowAttention(a: { openAndon: number; contactDue: boolean; unexplained: number; flow: string | null }): number {
+  const flowNeedsAction = a.flow === 'action' || a.flow === 'blocked' || a.flow === 'late' || a.flow === 'will_be_late';
+  return a.openAndon + (a.contactDue ? 1 : 0) + (a.unexplained > 0 ? 1 : 0) + (flowNeedsAction ? 1 : 0);
+}

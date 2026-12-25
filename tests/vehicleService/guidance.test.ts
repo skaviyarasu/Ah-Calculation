@@ -62,3 +62,14 @@ describe('missing estimate', () => {
     expect(missingEstimate({ estimated_hours: 0.5 })).toBe(false);
   });
 });
+
+describe('KAN-238: the Now tab count', () => {
+  it('counts each open andon call, a customer to tell, unexplained deviations once, and a flow that needs action', async () => {
+    const { nowAttention } = await import('../../src/lib/vehicleService/index.ts');
+    expect(nowAttention({ openAndon: 0, contactDue: false, unexplained: 0, flow: 'on_track' })).toBe(0);
+    expect(nowAttention({ openAndon: 2, contactDue: true, unexplained: 3, flow: 'blocked' })).toBe(5);
+    expect(nowAttention({ openAndon: 0, contactDue: false, unexplained: 0, flow: 'at_risk' })).toBe(0);
+    expect(nowAttention({ openAndon: 0, contactDue: false, unexplained: 0, flow: 'will_be_late' })).toBe(1);
+    expect(nowAttention({ openAndon: 0, contactDue: false, unexplained: 0, flow: null })).toBe(0);
+  });
+});
