@@ -17,6 +17,8 @@ import {
   workOrderView,
 } from '../../lib/production/index.ts';
 import { outputSummary } from '../../lib/production/output.ts';
+import { gapText, specTimes } from '../../lib/production/specTimes.ts';
+import type { TimePair } from '../../lib/production/specTimes.ts';
 import { calendarFor, workingMinutes } from '../../lib/vehicleService/calendar.ts';
 import { ConfirmButton, ErrorBox, Field, KindNotice, errorText, field } from '../vehicleService/ui.tsx';
 import type { LineData, ProductionApi } from './productionParts.tsx';
@@ -28,7 +30,7 @@ import WorkOrders from './WorkOrders.tsx';
  * first; the production admin opens work orders with the date promised to the customer. Tabs:
  * Line (the packs at one stage), Work orders (forecast against the promise), Bottleneck (time per stage), Set-up.
  */
-export type Tab = 'line' | 'output' | 'orders' | 'flow' | 'setup';
+export type Tab = 'line' | 'output' | 'orders' | 'flow' | 'times' | 'setup';
 const TAB_KEY = 'genie.production.tab';
 const STAGE_KEY = 'genie.production.stage';
 const DAY = 86400000;
@@ -54,7 +56,7 @@ export default function ProductionLine({ api, isAdmin, nowMs, initialTab }: { ap
   const [busy, setBusy] = useState(false);
   const [tab, setTabState] = useState<Tab>(() => {
     const t = initialTab ?? (stored(TAB_KEY) as Tab | null);
-    return t && ['line', 'output', 'orders', 'flow', 'setup'].includes(t) && (t !== 'setup' || isAdmin) ? t : 'line';
+    return t && ['line', 'output', 'orders', 'flow', 'times', 'setup'].includes(t) && (t !== 'setup' || isAdmin) ? t : 'line';
   });
   const [ticker, setTicker] = useState(() => nowMs ?? Date.now());
   const now = nowMs ?? ticker;
@@ -115,6 +117,7 @@ export default function ProductionLine({ api, isAdmin, nowMs, initialTab }: { ap
     { id: 'output', label: 'Output' },
     { id: 'orders', label: late ? `Work orders · ${late} late` : 'Work orders', alert: late > 0 },
     { id: 'flow', label: 'Bottleneck' },
+    { id: 'times', label: 'Times' },
     ...(isAdmin ? [{ id: 'setup' as Tab, label: 'Set-up' }] : []),
   ];
 
@@ -126,6 +129,7 @@ export default function ProductionLine({ api, isAdmin, nowMs, initialTab }: { ap
       {tab === 'output' && <OutputTab data={data} now={now} calendar={calendar} />}
       {tab === 'orders' && <WorkOrders api={api} data={data} views={views} isAdmin={isAdmin} busy={busy} act={act} now={now} calendar={calendar} />}
       {tab === 'flow' && <FlowTab data={data} now={now} calendar={calendar} views={views} />}
+      {tab === 'times' && <TimesTab data={data} now={now} calendar={calendar} />}
       {tab === 'setup' && isAdmin && <SetupTab api={api} data={data} stats={stats} busy={busy} act={act} />}
     </div>
   );
@@ -438,6 +442,113 @@ function OutputTab({ data, now, calendar }: { data: LineData; now: number; calen
           ))}
         </ul>
       </section>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Times (KAN-245): value and non-value time per stage for each battery specification, now against before.
+
+function GapValue({ p }: { p: TimePair }) {
+  const text = gapText(p, formatMinutes);
+  if (!text) return <span className="text-genie-text-secondary">—</span>;
+  const tone = p.gap! >= 0.5 ? 'text-genie-danger-fg' : p.gap! <= -0.5 ? 'text-genie-success-fg' : '';
+  return <span className={`font-semibold ${tone}`}>{text}</span>;
+}
+
+function PairRow({ label, p }: { label: string; p: TimePair }) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1.2fr)_repeat(3,minmax(0,1fr))] items-baseline gap-2 text-sm">
+      <span className="text-genie-text-secondary">{label}</span>
+      <span>{formatMinutes(p.current)}</span>
+      <span>{formatMinutes(p.history)}</span>
+      <GapValue p={p} />
+    </div>
+  );
+}
+
+function PairHead() {
+  return (
+    <div className="grid grid-cols-[minmax(0,1.2fr)_repeat(3,minmax(0,1fr))] gap-2 text-xs text-genie-text-secondary">
+      <span />
+      <span>Now</span>
+      <span>Before</span>
+      <span>Gap</span>
+    </div>
+  );
+}
+
+const pct = (x: number | null) => (x === null ? '—' : `${Math.round(x * 100)}%`);
+
+function TimesTab({ data, now, calendar }: { data: LineData; now: number; calendar: Calendar }) {
+  const [days, setDays] = useState(7);
+  const since = now - days * DAY;
+  const specs = useMemo(() => specTimes(data.stages, data.packs, data.lines, data.logs, calendar, since), [data, calendar, since]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const spec = specs.find((s) => s.key === picked) ?? specs[0];
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-2 gap-2 md:max-w-md" role="radiogroup" aria-label="Now means">
+        {[7, 30].map((d) => (
+          <button key={d} type="button" role="radio" aria-checked={days === d} className={`${days === d ? 'genie-choice-selected' : 'genie-choice'} w-full`} onClick={() => setDays(d)}>
+            Now = last {d} days
+          </button>
+        ))}
+      </div>
+      <p className="text-sm text-genie-text-secondary">
+        Value time = working at the stage. Non-value time = waiting before it (before Packing: the pack supermarket). Usual time per pack, in working hours; “before” is the history
+        before these {days} days.
+      </p>
+      {!spec ? (
+        <section className="genie-card">
+          <p className="text-sm text-genie-text-secondary">No stage finished yet. Times show here per battery specification once packs go through the stages.</p>
+        </section>
+      ) : (
+        <>
+          <div className="flex flex-col gap-2">
+            <span className="genie-label">Battery specification</span>
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3" role="radiogroup" aria-label="Battery specification">
+              {specs.map((s) => {
+                const on = s.key === spec.key;
+                return (
+                  <button key={s.key} type="button" role="radio" aria-checked={on} className={`${on ? 'genie-choice-selected' : 'genie-choice'} flex h-auto min-h-12 w-full min-w-0 flex-col items-start justify-center gap-0.5 px-3 py-2 text-left`} onClick={() => setPicked(s.key)}>
+                    <span className="leading-snug">{s.label}</span>
+                    <span className="text-xs font-normal">
+                      {s.currentPacks} packs now · {s.historyPacks} before · value {formatMinutes(s.value.current ?? s.value.history)}, non-value {formatMinutes(s.nonValue.current ?? s.nonValue.history)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <section className="genie-card">
+            <h3 className="genie-card-title">{spec.label}</h3>
+            <PairHead />
+            <PairRow label="Value time" p={spec.value} />
+            <PairRow label="Non-value time" p={spec.nonValue} />
+            <div className="grid grid-cols-[minmax(0,1.2fr)_repeat(3,minmax(0,1fr))] items-baseline gap-2 text-sm">
+              <span className="text-genie-text-secondary">Value share</span>
+              <span>{pct(spec.valueShare.current)}</span>
+              <span>{pct(spec.valueShare.history)}</span>
+              <span />
+            </div>
+            <p className="text-xs text-genie-text-secondary">
+              {spec.currentPacks} packs in the last {days} days, {spec.historyPacks} before. Gap = now − before: red is slower, green is faster.
+            </p>
+          </section>
+          {spec.stages.map((s) => (
+            <section key={s.stage.id} className="genie-card">
+              <h3 className="genie-card-title">{s.stage.name}</h3>
+              <PairHead />
+              <PairRow label="Value time" p={s.value} />
+              <PairRow label={s.stage.code === 'packing' ? 'Pack supermarket' : 'Wait before'} p={s.nonValue} />
+              <p className="text-xs text-genie-text-secondary">
+                {s.value.currentCount} finished now · {s.value.historyCount} before
+              </p>
+            </section>
+          ))}
+        </>
+      )}
     </div>
   );
 }
