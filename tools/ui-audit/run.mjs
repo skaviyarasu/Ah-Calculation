@@ -40,12 +40,13 @@ const SIZES = [
   { name: '1440x900', w: 1440, h: 900 },
 ];
 const SCREENS = [
-  'login', 'na-cells', 'service-my-work', 'service-my-work-hidden-running', 'job-cards', 'job-card', 'job-card-field', 'job-card-picked-up', 'service-andon', 'service-priority', 'service-technician-day',
+  'login', 'na-cells', 'service-my-work', 'service-my-work-hidden-running', 'job-cards', 'job-card', 'job-card-inspection', 'job-card-quotation', 'job-card-planning', 'job-card-scheduled', 'job-card-field', 'job-card-picked-up', 'service-andon', 'service-priority', 'service-technician-day',
   'service-follow-ups', 'service-deviations', 'service-measures', 'service-problem-solving', 'service-setup',
   'service-skills', 'service-skills-cell', 'service-time', 'service-time-open', 'sales-price-calculator', 'sales-price-rates', 'sales-leads', 'sales-lead', 'sales-lead-admin', 'sales-price-lists', 'sales-price-lists-lead', 'sales-targets', 'sales-targets-admin', 'sales-plan', 'sales-plan-team', 'sales-plan-review', 'sales-today', 'sales-today-admin', 'sales-dashboard', 'sales-dashboard-admin', 'marketing-expo-leads', 'marketing-expo-leads-list', 'marketing-expo-leads-admin', 'marketing-expo-leads-team', 'production-line', 'production-orders', 'production-flow', 'production-setup',
 ];
 /** Tabs opened on the job card, by the start of their label. */
-const JOB_CARD_TABS = ['Now', 'Details', 'Problems', 'Inspection', 'Quotation', 'Stages', 'Quality', 'Plan vs actual', 'Spares'];
+// KAN-240: the earlier phases are checked as their own screens (job-card-inspection, ...).
+const JOB_CARD_TABS = ['Now', 'In service', 'Quality', 'Charges', 'Info'];
 /** KAN-164: the NA page, measured after each step (buttons and tick boxes, by the start of their text). */
 const NA_STEPS = ['Load NA cells', '1. Suggest new groups', 'Add each ticked', '3. Check the new groups'];
 
@@ -178,7 +179,7 @@ let shotNo = 0;
 for (const screen of screens) {
   for (const size of sizes) {
     await open(screen, size);
-    const tabs = screen === 'job-card' ? JOB_CARD_TABS : screen === 'na-cells' ? [null, ...NA_STEPS] : screen.startsWith('job-card-') ? ['Details'] : [null];
+    const tabs = screen === 'job-card' ? JOB_CARD_TABS : screen === 'na-cells' ? [null, ...NA_STEPS] : screen.startsWith('job-card-') ? [null] : [null];
     for (const tab of tabs) {
       if (tab) {
         const found = await evaluate((label, sel) => {

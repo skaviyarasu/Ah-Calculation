@@ -51,6 +51,11 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'job-cards': { label: 'Job cards', render: () => <JobCards api={api} access={a} branchId="b1" /> },
   'job-card': { label: 'Job card', render: () => <JobCardDetail api={api} access={a} jobCardId="jc1" onBack={() => undefined} /> },
   // KAN-127: a field service card on its Details tab, before and after the pick-up.
+  // KAN-240: the same job card in each earlier phase (opens on that phase's tab).
+  'job-card-inspection': { label: 'Job card in Inspection', render: () => <JobCardDetail api={api} access={a} jobCardId="jc1@inspection" onBack={() => undefined} /> },
+  'job-card-quotation': { label: 'Job card in Quotation', render: () => <JobCardDetail api={api} access={a} jobCardId="jc2@quotation" onBack={() => undefined} /> },
+  'job-card-planning': { label: 'Job card in Planning', render: () => <JobCardDetail api={api} access={a} jobCardId="jc1@planning" onBack={() => undefined} /> },
+  'job-card-scheduled': { label: 'Job card in Scheduled', render: () => <JobCardDetail api={api} access={a} jobCardId="jc1@scheduled" onBack={() => undefined} /> },
   'job-card-field': { label: 'Field service job card', render: () => <JobCardDetail api={api} access={a} jobCardId="jc3" onBack={() => undefined} /> },
   'job-card-picked-up': { label: 'Picked-up field job card', render: () => <JobCardDetail api={api} access={a} jobCardId="jc6" onBack={() => undefined} /> },
   'service-andon': { label: 'Andon board', render: () => <AndonBoard api={api} access={a} /> },

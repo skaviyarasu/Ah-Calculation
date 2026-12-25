@@ -168,7 +168,7 @@ export default function QuotationTab({ bundle, access, busy, run, api, serviceTy
       )}
 
       {card.status === 'open' && card.phase === 'quotation' && access.canManageJobCards && latest && (
-        <ConfirmSection bundle={bundle} busy={busy} run={run} api={api} access={access} latest={latest} approvedTotals={approvedTotals} />
+        <ConfirmSection bundle={bundle} busy={busy} run={run} api={api} access={access} latest={latest} approvedTotals={approvedTotals} changed={changed} />
       )}
 
       {card.firm_delivery_at && (
@@ -549,6 +549,7 @@ function ConfirmSection({
   access,
   latest,
   approvedTotals,
+  changed,
 }: {
   bundle: JobCardBundle;
   busy: boolean;
@@ -557,6 +558,7 @@ function ConfirmSection({
   access: VehicleServiceAccess;
   latest: Quotation;
   approvedTotals: ReturnType<typeof quoteTotals>;
+  changed: boolean;
 }) {
   const [firm, setFirm] = useState(() => toLocalInput(latest.expected_delivery_at));
   const firmIso = fromLocalInput(firm);
@@ -578,7 +580,8 @@ function ConfirmSection({
         </Field>
         <button
           type="button"
-          className="genie-btn-primary"
+          // KAN-240: a quotation changed since it was issued needs a new version first (that button is the main one then).
+          className={changed ? 'genie-btn-secondary' : 'genie-btn-primary'}
           disabled={busy || why !== null}
           title={why ?? 'Set the firm promise and move on to planning'}
           onClick={() => run(() => api.confirmQuotation(bundle.card.id, firmIso as string))}

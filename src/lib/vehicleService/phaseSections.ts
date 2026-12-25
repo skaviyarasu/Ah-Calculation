@@ -1,33 +1,23 @@
 /**
- * KAN-219: a job card shows the work of its past and current phases only.
- *
- * Each tab and problem panel starts at the phase where its work begins and stays visible after it (past work can
- * still be read and corrected under the existing rules). Future work is hidden, so each phase shows only what has
- * to be done now. Anything that already holds records stays visible, for example after an admin moved the card
- * back a phase. Completed and closed cards show everything.
- *
- * Phases follow PHASE_HINT: Planning sets technician and time slot (Schedule panel); Scheduled gets every problem
- * ready (Readiness panel: spares, outsourced work) before In service.
+ * KAN-240: the job card has one workflow. Its phases are the tabs: each phase tab holds only that phase's work, past
+ * phases stay open (changes follow the existing rules), future phases are shown but cannot be opened yet.
+ * Beside the phases: Now (alerts), Quality & delivery and Charges (from In service), and Info (customer, vehicle,
+ * history, time and deviations). Replaces the KAN-219 tabs (Details, Problems, Inspection, ...).
  */
 import { PHASES } from './phase.ts';
-import type { JobCardBundle, JobCardPhase, Problem } from './types.ts';
+import type { JobCardBundle, JobCardPhase } from './types.ts';
 
-export type JobCardTab = 'details' | 'problems' | 'inspection' | 'quotation' | 'stages' | 'quality' | 'time' | 'charges';
+export type JobCardView = 'now' | JobCardPhase | 'quality' | 'charges' | 'info';
 
-/** The phase where each tab's work starts. */
-export const TAB_STARTS: Record<JobCardTab, JobCardPhase> = {
-  details: 'inspection',
-  problems: 'inspection',
-  inspection: 'inspection',
-  quotation: 'quotation',
-  stages: 'planning',
-  charges: 'in_service',
-  time: 'in_service',
-  quality: 'in_service',
+/** A part of the job card's work and the phase where it is done. */
+export type WorkSection = 'inspect' | 'quote' | 'schedule' | 'readiness' | 'work';
+export const SECTION_STARTS: Record<WorkSection, JobCardPhase> = {
+  inspect: 'inspection',
+  quote: 'quotation',
+  schedule: 'planning',
+  readiness: 'scheduled',
+  work: 'in_service',
 };
-
-/** The phase where each problem panel's work starts. */
-export const PANEL_STARTS = { schedule: 'planning', readiness: 'scheduled' } as const satisfies Record<string, JobCardPhase>;
 
 /**
  * Where a section starts for a service type. When the type skips that phase, the section starts at the type's
@@ -39,62 +29,48 @@ export function startFor(phase: JobCardPhase, phases: JobCardPhase[] = PHASES): 
   return before[before.length - 1] ?? phases[0] ?? phase;
 }
 
-/** Whether the card has reached a section's start phase (completed and closed cards have reached all). */
+/** Whether the card has reached a phase (completed and closed cards have reached all). */
 export function reached(card: Pick<JobCardBundle['card'], 'status' | 'phase'>, phase: JobCardPhase, phases: JobCardPhase[] = PHASES): boolean {
   if (card.status !== 'open') return true;
   return PHASES.indexOf(card.phase) >= PHASES.indexOf(startFor(phase, phases));
 }
 
-// Stage logs start in inspection (the inspection stage), so they do not open Stages & time early.
-type TabBundle = Pick<JobCardBundle, 'card' | 'quotations' | 'spares' | 'labour' | 'deviations' | 'qualityChecks'>;
-
-/** Records that keep a tab visible even before its phase. */
-function hasRecords(tab: JobCardTab, b: TabBundle): boolean {
-  switch (tab) {
-    case 'quotation':
-      return b.quotations.length > 0;
-    case 'charges':
-      return b.spares.length > 0 || b.labour.length > 0;
-    case 'time':
-      return b.deviations.length > 0;
-    case 'quality':
-      return b.qualityChecks.length > 0;
-    default:
-      return false;
-  }
-}
-
-/**
- * The tabs to show, in order. phases: the service type's phases (phasesOf).
- * Quality check opens only in In service (when the work is being finished), as before.
- */
-export function visibleTabs(b: TabBundle, phases: JobCardPhase[] = PHASES): JobCardTab[] {
-  const usesQuotation = phases.includes('quotation');
-  const order: JobCardTab[] = ['details', 'problems', 'inspection', 'quotation', 'stages', 'quality', 'time', 'charges'];
-  return order.filter((tab) => {
-    if (hasRecords(tab, b)) return true;
-    if (tab === 'quotation' && !usesQuotation) return false;
-    if (tab === 'quality') return b.card.status === 'open' && b.card.phase === 'in_service';
-    return reached(b.card, TAB_STARTS[tab], phases);
+/** The sections a phase tab holds, in the order shown (a skipped phase's sections move to the phase before it). */
+export function sectionsOf(tab: JobCardPhase, phases: JobCardPhase[] = PHASES, b?: Pick<JobCardBundle, 'quotations'>): WorkSection[] {
+  return (Object.keys(SECTION_STARTS) as WorkSection[]).filter((s) => {
+    // A type without a quotation phase has no quotation, unless one was already made.
+    if (s === 'quote' && !phases.includes('quotation') && !(b && b.quotations.length > 0)) return false;
+    return startFor(SECTION_STARTS[s], phases) === tab;
   });
 }
 
-/** Whether a problem's Schedule panel shows: from Planning, or when the problem already has a planned slot. */
-export function showSchedule(
-  card: Pick<JobCardBundle['card'], 'status' | 'phase'>,
-  problem: Pick<Problem, 'planned_start_at'>,
-  phases: JobCardPhase[] = PHASES,
-): boolean {
-  return reached(card, PANEL_STARTS.schedule, phases) || Boolean(problem.planned_start_at);
+export type ViewState = 'done' | 'current' | 'future' | 'open';
+
+type ViewBundle = Pick<JobCardBundle, 'card' | 'spares' | 'labour' | 'qualityChecks'>;
+
+/** The tabs in order with their state: phases done / current / future; the others are open or future. */
+export function jobCardViews(b: ViewBundle, phases: JobCardPhase[] = PHASES): { id: JobCardView; state: ViewState }[] {
+  const open = b.card.status === 'open';
+  const at = phases.indexOf(b.card.phase);
+  const inService = reached(b.card, 'in_service', phases);
+  return [
+    { id: 'now', state: 'open' },
+    ...phases.map((p, i): { id: JobCardView; state: ViewState } => ({ id: p, state: !open || i < at ? 'done' : i === at ? 'current' : 'future' })),
+    { id: 'quality', state: inService || b.qualityChecks.length > 0 ? 'open' : 'future' },
+    { id: 'charges', state: inService || b.spares.length > 0 || b.labour.length > 0 ? 'open' : 'future' },
+    { id: 'info', state: 'open' },
+  ];
 }
 
-/** Whether a problem's Readiness panel shows: from Scheduled, or when readiness was already recorded. */
-export function showReadiness(
-  card: Pick<JobCardBundle['card'], 'status' | 'phase'>,
-  problem: Pick<Problem, 'spares_state' | 'outsourced'>,
-  phases: JobCardPhase[] = PHASES,
-): boolean {
-  return reached(card, PANEL_STARTS.readiness, phases) || problem.spares_state !== 'not_checked' || problem.outsourced;
+/**
+ * The tab a job card opens on: Now when an andon call is open; the current phase while open; once completed,
+ * Quality & delivery for whoever hands it over (not yet delivered), else Charges.
+ */
+export function defaultView(b: ViewBundle, o: { openAndon: number; canDeliver: boolean }): JobCardView {
+  if (o.openAndon > 0) return 'now';
+  if (b.card.status === 'open') return b.card.phase;
+  if (b.card.status === 'completed' && o.canDeliver && !b.card.delivered_at) return 'quality';
+  return 'charges';
 }
 
 /**

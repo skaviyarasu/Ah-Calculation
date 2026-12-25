@@ -246,12 +246,14 @@ function carryItems(jobCardId: string) {
 }
 const SIGNATURE_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
-function bundle(id: string): JobCardBundle {
+function bundle(ref: string): JobCardBundle {
+  // KAN-240: 'jc1@planning' = job card jc1 in that phase (default In service).
+  const [id, phase = 'in_service'] = ref.split('@');
   const card = cards.find((c) => c.id === id) ?? cards[0];
   const i = cards.indexOf(card);
   const problems = problemsByCard[card.id];
   return {
-    card: { ...card, phase: 'in_service' },
+    card: { ...card, phase: phase as JobCardBundle['card']['phase'] },
     revisions: [{ id: 'rv1', job_card_id: card.id, previous_delivery_at: at(1, 18), revised_delivery_at: at(2, 12), reason: 'Charger port part arrives tomorrow from Bengaluru', revised_at: at(0, 9) }],
     problems,
     checks: checklist.slice(0, 6).map((c, k) => ({ id: `ck${k}`, job_card_id: card.id, problem_id: null, checklist_item_id: c.id, label: c.label, sort_order: c.sort_order, result: k === 1 ? 'not_ok' : k < 5 ? 'ok' : null, notes: k === 1 ? 'Front left indicator dead' : null, raised_problem_id: k === 1 ? problems[2].id : null, checked_at: k < 5 ? at(-1, 10) : null })),
@@ -266,7 +268,8 @@ function bundle(id: string): JobCardBundle {
     labour: [{ id: 'lb1', job_card_id: card.id, problem_id: problems[0].id, description: 'Replace rear pads and bed in', hours: 1.5, amount: 975, gst_pct: 18 }],
     phaseLog: (['inspection', 'quotation', 'planning', 'scheduled', 'in_service'] as const).map((phase, k) => ({ id: `ph${k}`, job_card_id: card.id, phase, entered_at: at(-1, 9 + k * 2), left_at: k < 4 ? at(-1, 11 + k * 2) : null })),
     deviations: [deviation('dd1', card.id, 'stage', { problem_id: problems[0].id }), deviation('dd2', card.id, 'phase', { reason_id: 'r2', note: 'Customer took a day to approve', explained_at: at(0, 9) })],
-    andonCalls: andonCalls.map((a) => ({ ...a, job_card_id: card.id })),
+    // Phase screens (ref with @) leave out the andon calls, so they open on their phase, not on Now.
+    andonCalls: ref.includes('@') ? [] : andonCalls.map((a) => ({ ...a, job_card_id: card.id })),
     contacts: contacts(card.id),
     quoteLines: quoteLines.map((l) => ({ ...l, job_card_id: card.id })),
     waits: [{ id: 'wt0', job_card_id: card.id, reason_id: 'w1', note: null, started_at: at(-1, 11), ended_at: at(-1, 15) }],
