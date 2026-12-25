@@ -81,6 +81,7 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'production-line': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin={false} nowMs={PRODUCTION_NOW} initialTab="line" /> },
   'production-orders': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin nowMs={PRODUCTION_NOW} initialTab="orders" /> },
   'production-output': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin nowMs={PRODUCTION_NOW} initialTab="output" /> },
+  'production-times': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin nowMs={PRODUCTION_NOW} initialTab="times" /> },
   'production-flow': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin nowMs={PRODUCTION_NOW} initialTab="flow" /> },
   'production-setup': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin nowMs={PRODUCTION_NOW} initialTab="setup" /> },
   'sales-leads': { label: 'Leads', render: () => <Leads api={leadsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin /> },

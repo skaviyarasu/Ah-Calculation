@@ -46,13 +46,15 @@ const packs: Pack[] = [
   pk('p10', 'WO-2026-0000-02', 'w0', 'l0', null, 5.12, { created_at: at(6000), done_at: at(90) }),
   pk('p11', 'WO-2026-0000-03', 'w0', 'l0', null, 5.12, { created_at: at(6000), done_at: at(1500) }),
   pk('p12', 'WO-2026-0000-04', 'w0', 'l0', null, 5.12, { created_at: at(6000), done_at: at(1560) }),
-  pk('p13', 'WO-2026-0000-05', 'w0', 'l0', null, 5.12, { created_at: at(6000), done_at: at(4400) }),
+  pk('p13', 'WO-2026-0000-05', 'w0', 'l0', null, 5.12, { created_at: at(14500), done_at: at(14000) }),
 ];
 
 const lg = (id: string, pack: string, stage: string, startAgo: number, endAgo: number | null, by = 'u1', note: string | null = null): StageLog => ({
   id, pack_id: pack, stage_id: stage, started_at: at(startAgo), started_by: by, ended_at: endAgo === null ? null : at(endAgo), ended_by: endAgo === null ? null : by, note,
 });
 const logs: StageLog[] = [
+  // KAN-245: an older pack (about 10 days ago) as history for the Times tab.
+  lg('h1', 'p13', 's1', 14400, 14350), lg('h2', 'p13', 's2', 14340, 14320), lg('h3', 'p13', 's3', 14300, 14270), lg('h4', 'p13', 's4', 14260, 14040, 'u2'), lg('h5', 'p13', 's5', 14030, 14000),
   lg('a1', 'p0', 's1', 5900, 5845), lg('a2', 'p0', 's2', 5840, 5815), lg('a3', 'p0', 's3', 5810, 5770), lg('a4', 'p0', 's4', 5760, 5470, 'u2'), lg('a5', 'p0', 's5', 2930, 2900),
   lg('b1', 'p1', 's1', 2950, 2890), lg('b2', 'p1', 's2', 2880, 2850), lg('b3', 'p1', 's3', 2840, 2800), lg('b4', 'p1', 's4', 2790, 2480, 'u2'),
   lg('c1', 'p2', 's1', 2880, 2815), lg('c2', 'p2', 's2', 2810, 2785), lg('c3', 'p2', 's3', 2780, 2735), lg('c4', 'p2', 's4', 380, null, 'u2'),
