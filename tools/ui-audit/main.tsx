@@ -68,8 +68,10 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'sales-price-calculator': { label: 'Price calculator', render: () => <PriceCalculator api={salesApi} initial={{ lines: [{ packId: 'sp2', quantity: 2 }, { packId: 'sp5', quantity: 1 }], forWhom: 'Sri Balaji EV Motors' }} /> },
   'sales-price-rates': { label: 'Price per Wh', render: () => <PriceRates api={salesApi} /> },
   // KAN-141: leads (admin view: all salespeople) and one lead with models and its price list.
-  'marketing-expo-leads': { label: 'Expo leads', render: () => <ExpoLeads api={expoLeadsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} /> },
-  'marketing-expo-leads-admin': { label: 'Expo leads', render: () => <ExpoLeads api={expoLeadsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin /> },
+  'marketing-expo-leads': { label: 'Expo leads', render: () => (localStorage.setItem('genie.expoLeads.tab', 'record'), <ExpoLeads api={expoLeadsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} />) },
+  'marketing-expo-leads-list': { label: 'Expo leads', render: () => (localStorage.setItem('genie.expoLeads.tab', 'leads'), <ExpoLeads api={expoLeadsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} />) },
+  'marketing-expo-leads-admin': { label: 'Expo leads', render: () => (localStorage.setItem('genie.expoLeads.tab', 'leads'), <ExpoLeads api={expoLeadsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin />) },
+  'marketing-expo-leads-team': { label: 'Expo leads', render: () => (localStorage.setItem('genie.expoLeads.tab', 'team'), <ExpoLeads api={expoLeadsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin />) },
   // KAN-231: Production line, its four tabs (team on Line, production admin elsewhere).
   'production-line': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin={false} nowMs={PRODUCTION_NOW} initialTab="line" /> },
   'production-orders': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin nowMs={PRODUCTION_NOW} initialTab="orders" /> },
