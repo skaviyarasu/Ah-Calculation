@@ -2,14 +2,14 @@ import React, { useEffect, useState } from 'react';
 import type { Pack, Rate } from '../../lib/priceCalculator/index.ts';
 import { inr } from '../../lib/priceCalculator/index.ts';
 import { kwhText, sumKwh } from '../../lib/energy/index.ts';
-import type { Lead } from '../../lib/salesLeads/index.ts';
+import type { Lead, SentPriceList } from '../../lib/salesLeads/index.ts';
 import type { StageChance } from '../../lib/salesLeads/needs.ts';
 import { DEFAULT_CHANCES, chanceMap } from '../../lib/salesLeads/needs.ts';
 import type { Order, Target } from '../../lib/salesTargets/index.ts';
 import { addMonths, monthEnd, monthName, thisMonth } from '../../lib/salesTargets/index.ts';
 import type { Goal, GoalPlan } from '../../lib/salesGoals/index.ts';
 import type { Activity, Challenge } from '../../lib/salesActivities/index.ts';
-import type { GoalStatus, MonthData, PersonMonth, TopLead } from '../../lib/salesDashboard/index.ts';
+import type { GoalStatus, MonthData, PersonMonth, Quoted, TopLead } from '../../lib/salesDashboard/index.ts';
 import { personMonth, teamMonth, topOpen, topWon } from '../../lib/salesDashboard/index.ts';
 import { PlanStatusPill } from './GoalPlan.tsx';
 import { StagePill } from './LeadNeeds.tsx';
@@ -30,6 +30,8 @@ export interface DashboardApi {
   listGoals(month: string): Promise<Goal[]>;
   listPlannedActivities(): Promise<Activity[]>;
   listChallenges(leadId?: string): Promise<Challenge[]>;
+  /** KAN-233: price lists dated from `from` up to (not including) `to`. */
+  listPriceLists(from: string, to: string): Promise<SentPriceList[]>;
 }
 
 function Kpi({ label, value, caption, warn }: { label: string; value: React.ReactNode; caption?: React.ReactNode; warn?: boolean }) {
@@ -69,7 +71,7 @@ export default function Dashboard({ api, me, isAdmin, initial }: { api: Dashboar
     setData(null);
     (async () => {
       try {
-        const [packs, rates, leads, ch, targets, orders, plans, goals, acts, challenges, people] = await Promise.all([
+        const [packs, rates, leads, ch, targets, orders, plans, goals, acts, challenges, people, priceLists] = await Promise.all([
           api.listPacks(),
           api.listRates(),
           api.listLeads(),
@@ -81,8 +83,9 @@ export default function Dashboard({ api, me, isAdmin, initial }: { api: Dashboar
           api.listPlannedActivities(),
           api.listChallenges(),
           isAdmin ? api.listSalespeople() : Promise.resolve([] as Salesperson[]),
+          api.listPriceLists(month, monthEnd(month)),
         ]);
-        if (!cancelled) setData({ month, today, packs, rates, leads, chances: ch.length ? chanceMap(ch) : DEFAULT_CHANCES, targets, orders, plans, goals, acts, challenges, people });
+        if (!cancelled) setData({ month, today, packs, rates, leads, chances: ch.length ? chanceMap(ch) : DEFAULT_CHANCES, targets, orders, plans, goals, acts, challenges, people, priceLists });
       } catch (e) {
         if (!cancelled) setError(errorText(e));
       }
@@ -125,6 +128,16 @@ function TargetCards({ p }: { p: PersonMonth }) {
         <Kpi label={p.target ? `Revenue of ${inr(p.target.revenue_target)}` : 'Revenue (before GST)'} value={inr(a.revenue)} caption={p.target ? `${pctText(p.revenuePct)} · ${inr(p.revenueLeft ?? 0)} to go` : 'no target set'} />
         <Bar pct={p.revenuePct} label="Revenue against target" />
       </div>
+    </div>
+  );
+}
+
+/** KAN-233: the value quoted on price lists this month against the value won from them. */
+function QuotedKpis({ q }: { q: Quoted }) {
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <Kpi label="Value quoted (before GST)" value={inr(q.value)} caption={q.leads ? `${q.leads} ${q.leads === 1 ? 'lead' : 'leads'} · ${kwhText(q.kwh)} · ${q.lists} ${q.lists === 1 ? 'price list' : 'price lists'}` : 'no price list with quantities yet'} />
+      <Kpi label="Won from these price lists" value={inr(q.won)} caption={q.value > 0 ? `${Math.round((q.won / q.value) * 100)} % of the value quoted` : 'orders placed from a price list'} />
     </div>
   );
 }
@@ -207,6 +220,7 @@ function MyView({ d, me }: { d: MonthData; me: string }) {
         </div>
         {!p.target && <KindNotice title={`No target for ${monthName(d.month)} yet`} next="The admin sets the month's kWh and revenue target." />}
         <TargetCards p={p} />
+        <QuotedKpis q={p.quoted} />
       </section>
 
       <section className="genie-card">
@@ -279,6 +293,7 @@ function TeamView({ d }: { d: MonthData & { people: Salesperson[] } }) {
             <Bar pct={t.revenuePct} label="Team revenue against target" />
           </div>
         </div>
+        <QuotedKpis q={t.quoted} />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Kpi label="Orders to validate" value={toValidate} warn={toValidate > 0} caption="in Targets" />
           <Kpi label="Plans to approve" value={t.plansWaiting} warn={t.plansWaiting > 0} caption="in Plan my month" />
@@ -319,6 +334,9 @@ function TeamView({ d }: { d: MonthData & { people: Salesperson[] } }) {
                   {p.goals.length} {p.goals.length === 1 ? 'goal' : 'goals'}
                   {p.goalsCounted ? '' : ' (not approved)'} · <span className={p.atRisk ? 'font-semibold text-genie-warning-fg' : ''}>{p.atRisk} at risk</span> ·{' '}
                   <span className={p.overdue ? 'font-semibold text-genie-warning-fg' : ''}>{p.overdue} overdue</span> · pipeline {kwhText(p.pipeline.weightedKwh)}
+                </p>
+                <p className="text-sm text-genie-text-secondary">
+                  Quoted <span className="font-semibold text-genie-text">{inr(p.quoted.value)}</span> to {p.quoted.leads} {p.quoted.leads === 1 ? 'lead' : 'leads'} · won from price lists {inr(p.quoted.won)}
                 </p>
               </li>
             ))}

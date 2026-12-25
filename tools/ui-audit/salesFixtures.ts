@@ -1,5 +1,5 @@
 /** KAN-139: sample packs and prices per Wh for the Price calculator and Price per Wh screens. */
-import type { Pack, Rate, RateChange } from '../../src/lib/priceCalculator/index.ts';
+import type { Pack, Rate, RateChange, Warranty } from '../../src/lib/priceCalculator/index.ts';
 import type { PriceRatesApi } from '../../src/components/sales/PriceRates.tsx';
 
 const packs: Pack[] = [
@@ -14,8 +14,19 @@ const rates: Rate[] = [
   { chemistry: 'LFP', rate_per_wh: 11.9, gst_pct: 18, updated_at: '2026-12-14T06:10:00Z' },
   { chemistry: 'NMC', rate_per_wh: 12.9, gst_pct: 18, updated_at: '2026-12-12T05:30:00Z' },
 ];
+// KAN-232: warranty options with their prices
+const warranties: Warranty[] = [
+  { id: 'w1', name: 'Standard warranty', months: 12, terms: null, is_default: true, active: true, seq: 10, rates },
+  { id: 'w3', name: '3 years', months: 36, terms: 'Free replacement of a failed cell within 3 years of the invoice date. Physical damage and water entry are not covered.', is_default: false, active: true, seq: 20, rates: [
+    { chemistry: 'LFP', rate_per_wh: 12.6, gst_pct: 18, updated_at: '2026-12-25T03:00:00Z' },
+    { chemistry: 'NMC', rate_per_wh: 13.5, gst_pct: 18, updated_at: '2026-12-25T03:00:00Z' },
+  ] },
+  { id: 'w5', name: '5 years', months: 60, terms: null, is_default: false, active: true, seq: 30, rates: [{ chemistry: 'LFP', rate_per_wh: 13.4, gst_pct: 18, updated_at: '2026-12-25T03:00:00Z' }] },
+  { id: 'w0', name: '6 months', months: 6, terms: null, is_default: false, active: false, seq: 5, rates: [] },
+];
 const history: RateChange[] = [
-  { id: 'h3', chemistry: 'LFP', old_rate: 12.4, new_rate: 11.9, old_gst_pct: 18, new_gst_pct: 18, changed_by: 'u1', changed_at: '2026-12-14T06:10:00Z' },
+  { id: 'h4', chemistry: 'LFP', warranty_id: 'w3', old_rate: 12.5, new_rate: 12.6, old_gst_pct: null, new_gst_pct: null, changed_by: 'u1', changed_at: '2026-12-25T03:00:00Z' },
+  { id: 'h3', chemistry: 'LFP', warranty_id: 'w1', old_rate: 12.4, new_rate: 11.9, old_gst_pct: 18, new_gst_pct: 18, changed_by: 'u1', changed_at: '2026-12-14T06:10:00Z' },
   { id: 'h2', chemistry: 'NMC', old_rate: null, new_rate: 12.9, old_gst_pct: null, new_gst_pct: 18, changed_by: 'u1', changed_at: '2026-12-12T05:30:00Z' },
   { id: 'h1', chemistry: 'LFP', old_rate: null, new_rate: 12.4, old_gst_pct: null, new_gst_pct: 18, changed_by: 'u1', changed_at: '2026-12-01T06:10:00Z' },
 ];
@@ -25,7 +36,12 @@ export const salesApi: PriceRatesApi = {
   listRates: async () => structuredClone(rates),
   listRateHistory: async () => structuredClone(history),
   savePack: async (p) => ({ id: 'new', ...p }) as Pack,
-  setRate: async () => null,
+  listGst: async () => rates.map((r) => ({ chemistry: r.chemistry, gst_pct: r.gst_pct, updated_at: r.updated_at })),
+  setGst: async () => null,
+  listWarranties: async () => structuredClone(warranties),
+  setWarrantyRate: async () => null,
+  saveWarranty: async () => null,
+  setDefaultWarranty: async () => undefined,
 };
 
 // KAN-141: sample leads for the Leads screens (u-me = the signed-in salesperson).
@@ -53,7 +69,18 @@ const line = (label: string, chemistry: 'LFP' | 'NMC', v: number, ah: number, ra
   const gst = Math.round(price * 18) / 100;
   return { label, chemistry, voltage_v: v, capacity_ah: ah, wh: v * ah, rate_per_wh: rate, price, gst_pct: 18, gst, with_gst: Math.round((price + gst) * 100) / 100 };
 };
+// KAN-233: a price list with quantities and the 3 years warranty, sent today (so it can become an order)
+const isoToday = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+const qline = (pack_id: string, label: string, chemistry: 'LFP' | 'NMC', v: number, ah: number, rate: number, quantity: number) => {
+  const l = line(label, chemistry, v, ah, rate);
+  const amount = Math.round(l.price * quantity * 100) / 100;
+  const amount_gst = Math.round(amount * 18) / 100;
+  return { ...l, pack_id, quantity, amount, amount_gst, amount_with_gst: Math.round((amount + amount_gst) * 100) / 100 };
+};
 const sentLists: SentPriceList[] = [
+  { id: 'pl3', lead_id: 'ld1', made_by: 'u-me', made_by_name: 'Anu', made_at: `${isoToday}T05:30:00Z`, list_date: isoToday, valid_until: isoToday, sent_how: 'shared', resent_from: null, lead_name: 'Ravi Kumar', lead_company: 'Sri Balaji EV Motors', lead_phone: '+919876543210', lead_location: 'Madurai',
+    lines: [qline('sp2', 'LFP 48 V 30 Ah', 'LFP', 48, 30, 12.6, 10), qline('sp3', 'LFP 51.2 V 100 Ah', 'LFP', 51.2, 100, 12.6, 2)],
+    warranty_id: 'w3', warranty_name: '3 years', warranty_months: 36, warranty_terms: 'Free replacement of a failed cell within 3 years of the invoice date.', value_excl_gst: 310464, value_with_gst: 366347.52, kwh: 24.64 },
   { id: 'pl2', lead_id: 'ld1', made_by: 'u-me', made_by_name: 'Anu', made_at: '2026-12-15T07:30:00Z', list_date: '2026-12-15', valid_until: '2026-12-22', sent_how: 'shared', resent_from: null, lead_name: 'Ravi Kumar', lead_company: 'Sri Balaji EV Motors', lead_phone: '+919876543210', lead_location: 'Madurai', lines: [line('LFP 48 V 30 Ah', 'LFP', 48, 30, 11.9), line('LFP 51.2 V 100 Ah', 'LFP', 51.2, 100, 11.9), line('NMC 48 V 26 Ah', 'NMC', 48, 26, 12.9)] },
   { id: 'pl1', lead_id: 'ld1', made_by: 'u-me', made_by_name: 'Anu', made_at: '2026-12-01T05:00:00Z', list_date: '2026-12-01', valid_until: '2026-12-08', sent_how: 'downloaded', resent_from: null, lead_name: 'Ravi Kumar', lead_company: 'Sri Balaji EV Motors', lead_phone: '+919876543210', lead_location: 'Madurai', lines: [line('LFP 48 V 30 Ah', 'LFP', 48, 30, 12.4)] },
 ];
@@ -72,6 +99,9 @@ export const leadsApi: LeadsApi = {
   assignLeads: async (ids) => ids.length,
   listPriceLists: async () => structuredClone(sentLists),
   addPriceList: async (row) => ({ ...row, id: 'new', made_by: 'u-me', made_at: new Date().toISOString() }),
+  // KAN-232 / KAN-233
+  listWarranties: async () => structuredClone(warranties),
+  listOrderedPriceListIds: async () => [],
   // KAN-144
   setLeadStatus: async (id, status) => ({ ...(leads.find((x) => x.id === id) as Lead), ...status }),
   addNeed: async (leadId, need) => ({ ...need, id: 'new-need', lead_id: leadId, pack_id: null, created_at: new Date().toISOString() }),
@@ -96,7 +126,7 @@ export const leadsApi: LeadsApi = {
 // KAN-145: sample targets and orders for the Targets screen (December 2026).
 const oline = (id: string, pack_id: string, chemistry: 'LFP' | 'NMC', voltage_v: number, capacity_ah: number, quantity: number, rate: number) => ({ id, pack_id, chemistry, voltage_v, capacity_ah, quantity, list_unit_price: Math.round(voltage_v * capacity_ah * rate * 100) / 100 });
 const orders: Order[] = [
-  { id: 'o1', lead_id: 'ld1', owner_id: 'u-me', order_date: '2026-12-10', value_excl_gst: 320000, list_value: 359856, kwh: 30.24, is_repeat: false, note: 'Dealer price agreed', delivered_on: '2026-12-12', paid_on: null, validation: 'pending', validation_note: null, validated_at: null, created_at: '2026-12-10T06:00:00Z', lead_name: 'Ravi Kumar', lines: [oline('l1', 'sp2', 'LFP', 48, 30, 21, 11.9)] },
+  { id: 'o1', lead_id: 'ld1', owner_id: 'u-me', order_date: '2026-12-10', value_excl_gst: 320000, list_value: 359856, kwh: 30.24, is_repeat: false, note: 'Dealer price agreed', delivered_on: '2026-12-12', paid_on: null, validation: 'pending', validation_note: null, validated_at: null, created_at: '2026-12-10T06:00:00Z', lead_name: 'Ravi Kumar', warranty_name: 'Standard warranty', lines: [oline('l1', 'sp2', 'LFP', 48, 30, 21, 11.9)] },
   { id: 'o2', lead_id: 'ld1', owner_id: 'u-me', order_date: '2026-12-14', value_excl_gst: 64396.8, list_value: 64396.8, kwh: 4.992, is_repeat: true, note: null, delivered_on: null, paid_on: null, validation: 'validated', validation_note: null, validated_at: '2026-12-15T06:00:00Z', created_at: '2026-12-14T06:00:00Z', lead_name: 'Ravi Kumar', lines: [oline('l2', 'sp5', 'NMC', 48, 26, 4, 12.9)] },
   { id: 'o3', lead_id: 'ld3', owner_id: 'u-other', order_date: '2026-12-03', value_excl_gst: 140000, list_value: 121856, kwh: 10.24, is_repeat: false, note: null, delivered_on: '2026-12-05', paid_on: '2026-12-06', validation: 'discuss', validation_note: 'Above the price list: check the quote', validated_at: '2026-12-04T06:00:00Z', created_at: '2026-12-03T06:00:00Z', lead_name: 'Lakshmi Traders', lines: [oline('l3', 'sp3', 'LFP', 51.2, 100, 2, 11.9)] },
 ];
@@ -115,6 +145,7 @@ export const targetsApi: TargetsApi = {
   updateOrder: leadsApi.updateOrder,
   validateOrder: leadsApi.validateOrder,
   deleteOrder: leadsApi.deleteOrder,
+  listWarranties: leadsApi.listWarranties,
 };
 
 // KAN-146: sample goal plans (December 2026): Anu draft with 2 goals, Bala submitted with 1 goal on a lost lead.
@@ -204,4 +235,5 @@ export const dashboardApi: DashboardApi = {
   listGoals: goalsApi.listGoals,
   listPlannedActivities: todayApi.listPlannedActivities,
   listChallenges: todayApi.listChallenges,
+  listPriceLists: async (from, to) => structuredClone(sentLists.filter((p) => p.list_date >= from && p.list_date < to)),
 };

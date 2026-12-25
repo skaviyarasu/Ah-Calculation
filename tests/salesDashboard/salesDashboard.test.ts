@@ -74,3 +74,27 @@ describe('month figures', () => {
     expect(topOpen(d.leads, packs, rates, DEFAULT_CHANCES).map((x) => [x.lead.name, x.kwh])).toEqual([['Lakshmi', 10.08], ['Ravi', 5.76]]);
   });
 });
+
+describe('KAN-233: value quoted', () => {
+  it('latest price list per lead in the month, re-sends and lists without quantities left out, credited to the lead owner', async () => {
+    const { quoted } = await import('../../src/lib/salesDashboard/index.ts');
+    const pl = (id: string, lead: string, date: string, at: string, value: number | null, extra: object = {}) =>
+      ({ id, lead_id: lead, made_by: 'admin', made_by_name: 'A', made_at: at, list_date: date, valid_until: date, sent_how: 'shared', resent_from: null, lead_name: 'x', lead_company: null, lead_phone: '1', lead_location: null, lines: [], value_excl_gst: value, value_with_gst: value, kwh: value ? 2 : null, ...extra }) as never;
+    const lists = [
+      pl('a1', 'l1', '2027-01-05', '2027-01-05T05:00:00Z', 100000),
+      pl('a2', 'l1', '2027-01-09', '2027-01-09T05:00:00Z', 90000),
+      pl('a3', 'l1', '2027-01-10', '2027-01-10T05:00:00Z', 90000, { resent_from: 'a2' }),
+      pl('b1', 'l2', '2027-01-07', '2027-01-07T05:00:00Z', 50000),
+      pl('c1', 'l3', '2027-01-07', '2027-01-07T05:00:00Z', null),
+      pl('d1', 'l2', '2026-12-30', '2026-12-30T05:00:00Z', 70000),
+    ];
+    const leads = [
+      { id: 'l1', owner_id: 'anu' },
+      { id: 'l2', owner_id: 'bala' },
+      { id: 'l3', owner_id: 'anu' },
+    ];
+    const orders = [{ price_list_id: 'a2', value_excl_gst: 85000 }, { price_list_id: null, value_excl_gst: 1 }] as never;
+    expect(quoted(lists, leads, orders, 'anu', '2027-01-01')).toEqual({ value: 90000, kwh: 2, leads: 1, lists: 2, won: 85000 });
+    expect(quoted(lists, leads, orders, null, '2027-01-01')).toMatchObject({ value: 140000, leads: 2, lists: 3, won: 85000 });
+  });
+});

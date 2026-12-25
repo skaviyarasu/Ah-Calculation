@@ -3,7 +3,7 @@ import type { Pack, Rate } from '../../lib/priceCalculator/index.ts';
 import type { Lead, LeadInput, LeadRow, SentPriceList, UploadPlan } from '../../lib/salesLeads/index.ts';
 import { assignPlan, cleanLead, leadProblem, mapText, mapUrl, matchesLead, parseMap, planUpload } from '../../lib/salesLeads/index.ts';
 import type { PriceListsApi } from './priceListParts.tsx';
-import { BatteryPicker, PriceListHistory, PriceListMaker } from './priceListParts.tsx';
+import { PriceListBuilder, PriceListHistory } from './priceListParts.tsx';
 import type { LeadNeedsApi } from './LeadNeeds.tsx';
 import type { OrdersApi } from './Orders.tsx';
 import { LeadOrdersCard } from './Orders.tsx';
@@ -598,6 +598,9 @@ function LeadPage({
   };
 
   const save = () => run(async () => onChanged(await api.updateLead(lead.id, cleanLead(draft))));
+  // KAN-233: an order placed here or from a price list makes the lead a customer and reloads the orders
+  const [ordersKey, setOrdersKey] = useState(0);
+  const markCustomer = () => onChanged({ ...lead, stage: 'customer', lost_reason: null, stage_changed_at: lead.stage === 'customer' ? lead.stage_changed_at : new Date().toISOString(), updated_at: new Date().toISOString() });
   return (
     <>
       <div>
@@ -652,18 +655,29 @@ function LeadPage({
       <LeadChallengesCard api={api} lead={lead} isAdmin={isAdmin} me={meId} onError={onError} />
       <NeedsCard api={api} lead={lead} packs={packs} rates={rates} chances={chances} onChanged={onChanged} onError={onError} />
       <LeadOrdersCard
+        key={`orders-${ordersKey}`}
         api={api}
         lead={lead}
         packs={packs}
         rates={rates}
         isAdmin={isAdmin}
         onOrdersChanged={setOrderCount}
-        onPlaced={() => onChanged({ ...lead, stage: 'customer', lost_reason: null, stage_changed_at: lead.stage === 'customer' ? lead.stage_changed_at : new Date().toISOString(), updated_at: new Date().toISOString() })}
+        onPlaced={markCustomer}
         onError={onError}
       />
-      <BatteryPicker api={api} lead={lead} packs={packs} rates={rates} onChanged={onChanged} onError={onError} />
-      <PriceListMaker api={api} lead={lead} packs={packs} rates={rates} preparedBy={preparedBy} onSent={onSent} onError={onError} />
-      <PriceListHistory api={api} lists={history} preparedBy={preparedBy} title={`Price lists sent to ${lead.name}`} onSent={onSent} onError={onError} />
+      <PriceListBuilder api={api} lead={lead} packs={packs} preparedBy={preparedBy} onChanged={onChanged} onSent={onSent} onError={onError} />
+      <PriceListHistory
+        api={api}
+        lists={history}
+        preparedBy={preparedBy}
+        title={`Price lists sent to ${lead.name}`}
+        onSent={onSent}
+        onOrderPlaced={() => {
+          setOrdersKey((k) => k + 1);
+          markCustomer();
+        }}
+        onError={onError}
+      />
     </>
   );
 }

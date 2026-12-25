@@ -155,7 +155,16 @@ describe('price lists sent (KAN-143)', () => {
       lead_company: null,
       lead_phone: '9000000101',
       lead_location: 'Madurai',
-      lines: [{ label: 'LFP 48 V 30 Ah', chemistry: 'LFP', voltage_v: 48, capacity_ah: 30, wh: 1440, rate_per_wh: 11.9, price: 17136, gst_pct: 18, gst: 3084.48, with_gst: 20220.48 }],
+      lines: [
+        { label: 'LFP 48 V 30 Ah', chemistry: 'LFP', voltage_v: 48, capacity_ah: 30, wh: 1440, rate_per_wh: 11.9, price: 17136, gst_pct: 18, gst: 3084.48, with_gst: 20220.48, pack_id: 'p1', quantity: 1, amount: 17136, amount_gst: 3084.48, amount_with_gst: 20220.48 },
+      ],
+      warranty_id: null,
+      warranty_name: null,
+      warranty_months: null,
+      warranty_terms: null,
+      value_excl_gst: 17136,
+      value_with_gst: 20220.48,
+      kwh: 1.44,
     });
   });
   it('sends an old one again as it was, and knows when it has expired', async () => {
@@ -193,5 +202,54 @@ describe('assign (admin)', () => {
     ];
     expect(assignPlan(['a', 'b', 'c', 'x'], 'bala', leads)).toEqual({ move: ['a'], clash: ['B'], already: 1 });
     expect(assignPlan(['d', 'e'], 'anu', leads)).toEqual({ move: ['d'], clash: ['E'], already: 0 });
+  });
+});
+
+describe('KAN-232 / KAN-233: warranty, quantities and orders from a price list', () => {
+  const w3 = { id: 'w3', name: '3 years', months: 36, terms: 'Cells replaced within 3 years.' };
+  it('prices the quantities and adds them up', () => {
+    const list = priceList(['p1', 'p2'], packs, rateMap(rates), { p1: 3, p2: 0 });
+    expect(list.lines.map((l) => [l.pack.id, l.quantity, l.amount, l.amountGst, l.amountWithGst])).toEqual([
+      ['p1', 3, 51408, 9253.44, 60661.44],
+      ['p2', 1, 18576, 3343.68, 21919.68],
+    ]);
+    expect([list.amount, list.gst, list.withGst, list.kwh]).toEqual([69984, 12597.12, 82581.12, 5.76]);
+  });
+  it('says which warranty has no price', () => {
+    expect(priceList(['p2'], packs, rateMap([rates[0]]), {}, '3 years').left.map((x) => x.why)).toEqual(['no NMC price for 3 years yet']);
+  });
+  it('starts the quantities from the lead needs, else 1', async () => {
+    const { startQuantities } = await import('../../src/lib/salesLeads/index.ts');
+    expect(startQuantities({ pack_ids: ['p1', 'p2'], needs: [{ pack_id: 'p1', quantity: 20 }, { pack_id: 'p1', quantity: 5 }, { pack_id: null, quantity: 9 }] })).toEqual({ p1: 25, p2: 1 });
+  });
+  it('keeps the warranty and value with the price list, also when sent again, and prints them', async () => {
+    const { newPriceList, pdfInput, resend } = await import('../../src/lib/salesLeads/index.ts');
+    const list = priceList(['p1'], packs, rateMap(rates), { p1: 2 });
+    const row = newPriceList({ id: 'l1', name: 'Ravi', phone: '9000000101', location: 'Madurai' }, list.lines, 'Anu', new Date(2026, 11, 15), 'shared', w3);
+    expect(row).toMatchObject({ warranty_id: 'w3', warranty_name: '3 years', warranty_months: 36, value_excl_gst: 34272, value_with_gst: 40440.96, kwh: 2.88 });
+    const again = resend({ ...row, id: 'pl1', made_by: 'u1', made_at: '2026-12-15T06:00:00Z' }, 'Bala', 'downloaded');
+    expect(again).toMatchObject({ warranty_name: '3 years', value_excl_gst: 34272, resent_from: 'pl1' });
+    const input = pdfInput(row);
+    expect(input.warranty).toEqual({ name: '3 years', months: 36, terms: 'Cells replaced within 3 years.' });
+    expect(input.totals).toEqual({ amount: 34272, gst: 6168.96, withGst: 40440.96, kwh: 2.88 });
+    const blob = await priceListPdf(input);
+    expect(blob.size).toBeGreaterThan(2000);
+  });
+  it('a price list without quantities (before KAN-233) has no totals', async () => {
+    const { sentTotals } = await import('../../src/lib/salesLeads/index.ts');
+    expect(sentTotals([{ label: 'x', chemistry: 'LFP', voltage_v: 48, capacity_ah: 30, wh: 1440, rate_per_wh: 11.9, price: 17136, gst_pct: 18, gst: 1, with_gst: 2 }])).toBeNull();
+  });
+  it('becomes an order only once, while valid, with quantities; a re-send counts as the first', async () => {
+    const { newPriceList, orderBlock, orderLinesOf, quoteIdOf, resend } = await import('../../src/lib/salesLeads/index.ts');
+    const list = priceList(['p1'], packs, rateMap(rates), { p1: 2 });
+    const first = { ...newPriceList({ id: 'l1', name: 'Ravi', phone: '9', location: 'M' }, list.lines, 'Anu', new Date(2026, 11, 15), 'shared', w3), id: 'pl1', made_by: 'u1', made_at: 'x' };
+    const again = { ...resend(first, 'Anu', 'shared'), id: 'pl2', made_by: 'u1', made_at: 'y' };
+    expect(orderBlock(first, new Date(2026, 11, 20), new Set())).toBeNull();
+    expect(orderBlock(first, new Date(2026, 11, 23), new Set())).toMatch(/Expired/);
+    expect(orderBlock(again, new Date(2026, 11, 20), new Set(['pl1']))).toBe('Order placed');
+    expect(quoteIdOf(again)).toBe('pl1');
+    expect(orderLinesOf(first)).toEqual([{ pack_id: 'p1', quantity: 2 }]);
+    const old = { ...first, lines: first.lines.map(({ quantity, amount, amount_gst, amount_with_gst, pack_id, ...l }) => l) };
+    expect(orderBlock(old, new Date(2026, 11, 20), new Set())).toMatch(/No quantities/);
   });
 });

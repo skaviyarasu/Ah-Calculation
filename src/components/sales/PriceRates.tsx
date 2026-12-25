@@ -1,36 +1,50 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import type { Chemistry, Pack, Rate, RateChange } from '../../lib/priceCalculator/index.ts';
-import { CHEMISTRIES, gstOn, inr, inrRate, packPrice, packWh, parseRate, rateMap, sortPacks, whText } from '../../lib/priceCalculator/index.ts';
+import type { Chemistry, Pack, RateChange, Warranty, WarrantyDraft } from '../../lib/priceCalculator/index.ts';
+import { CHEMISTRIES, cleanWarranty, defaultWarranty, gstOn, inr, inrRate, monthsText, packPrice, packWh, parseRate, rateMap, sortPacks, warrantyProblem, whText } from '../../lib/priceCalculator/index.ts';
 import { ConfirmButton, ErrorBox, Field, KindNotice, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
 import type { PriceCalculatorApi } from './PriceCalculator.tsx';
 
 export interface PriceRatesApi extends PriceCalculatorApi {
   savePack(pack: Partial<Pack> & Pick<Pack, 'chemistry' | 'voltage_v' | 'capacity_ah' | 'active'>): Promise<Pack>;
-  setRate(chemistry: Chemistry, ratePerWh: number, gstPct: number): Promise<unknown>;
+  listGst(): Promise<{ chemistry: Chemistry; gst_pct: number; updated_at: string }[]>;
+  setGst(chemistry: Chemistry, gstPct: number): Promise<unknown>;
+  listWarranties(): Promise<Warranty[]>;
+  setWarrantyRate(warrantyId: string, chemistry: Chemistry, ratePerWh: number | null): Promise<unknown>;
+  saveWarranty(w: { id?: string; name: string; months: number | null; terms: string | null; seq?: number; active?: boolean }): Promise<unknown>;
+  setDefaultWarranty(id: string): Promise<void>;
   listRateHistory(): Promise<RateChange[]>;
 }
 
-type RateDraft = { rate: string; gst: string };
+const key = (warrantyId: string, c: Chemistry) => `${warrantyId}:${c}`;
+const emptyDraft: WarrantyDraft = { name: '', months: '', terms: '' };
 
 /**
- * KAN-139 / KAN-140: the admin sets the price per Wh (before GST) and GST % for LFP and for NMC, the same for
- * every dealer, and keeps a separate list of packs (voltage, Ah) for each chemistry. The sales team's
- * Price calculator reads these, so a change here is the price everyone uses from their next load.
+ * KAN-139 / KAN-140: the admin keeps a separate list of packs (voltage, Ah) for each chemistry and the GST % per
+ * chemistry. KAN-232: warranty options (name, months, terms printed on the price list) each with its own price
+ * per Wh for LFP and NMC; the salesperson picks the warranty and the price follows. One option is the default:
+ * the Price calculator and pipeline estimates use it. An option is retired, never deleted.
  */
 export default function PriceRates({ api }: { api: PriceRatesApi }) {
   const [packs, setPacks] = useState<Pack[]>([]);
-  const [rates, setRates] = useState<Rate[]>([]);
+  const [warranties, setWarranties] = useState<Warranty[]>([]);
+  const [gst, setGst] = useState<{ chemistry: Chemistry; gst_pct: number; updated_at: string }[]>([]);
   const [history, setHistory] = useState<RateChange[]>([]);
-  const [drafts, setDrafts] = useState<Partial<Record<Chemistry, RateDraft>>>({});
+  const [rateDrafts, setRateDrafts] = useState<Record<string, string>>({});
+  const [gstDrafts, setGstDrafts] = useState<Partial<Record<Chemistry, string>>>({});
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState<WarrantyDraft>(emptyDraft);
+  const [tried, setTried] = useState(false);
+  const [showRetired, setShowRetired] = useState(false);
   const [newPack, setNewPack] = useState<Record<Chemistry, { voltage: string; capacity: string }>>({ LFP: { voltage: '', capacity: '' }, NMC: { voltage: '', capacity: '' } });
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const [p, r, h] = await Promise.all([api.listPacks(), api.listRates(), api.listRateHistory()]);
+    const [p, w, g, h] = await Promise.all([api.listPacks(), api.listWarranties(), api.listGst(), api.listRateHistory()]);
     setPacks(sortPacks(p));
-    setRates(r);
+    setWarranties(w);
+    setGst(g.map((x) => ({ ...x, gst_pct: Number(x.gst_pct) })));
     setHistory(h);
   }, [api]);
   useEffect(() => {
@@ -53,40 +67,80 @@ export default function PriceRates({ api }: { api: PriceRatesApi }) {
     }
   };
 
-  const current = useMemo(() => rateMap(rates), [rates]);
-  const draftOf = (c: Chemistry): RateDraft => {
-    const r = current.get(c);
-    return drafts[c] ?? { rate: r ? String(r.rate_per_wh) : '', gst: r ? String(r.gst_pct) : '18' };
-  };
-  const parsedOf = (c: Chemistry) => {
-    const d = draftOf(c);
-    const rate = parseRate(d.rate);
-    const gst = d.gst.trim() === '' ? null : Number(d.gst);
-    return { rate, gst: gst !== null && gst >= 0 && gst <= 100 ? gst : null };
-  };
-  const touched = CHEMISTRIES.filter((c) => drafts[c] !== undefined);
-  const invalid = touched.filter((c) => {
-    const { rate, gst } = parsedOf(c);
-    return rate === null || gst === null;
+  const active = warranties.filter((w) => w.active);
+  const retired = warranties.filter((w) => !w.active);
+  const def = defaultWarranty(warranties);
+  const defRates = useMemo(() => rateMap(def?.rates ?? []), [def]);
+  const names = new Map(warranties.map((w) => [w.id, w.name]));
+  const nowRate = (w: Warranty, c: Chemistry) => w.rates.find((r) => r.chemistry === c)?.rate_per_wh ?? null;
+  const rateText = (w: Warranty, c: Chemistry) => rateDrafts[key(w.id, c)] ?? (nowRate(w, c) === null ? '' : String(nowRate(w, c)));
+
+  const rateChanges = Object.entries(rateDrafts).filter(([k, text]) => {
+    const [id, c] = k.split(':') as [string, Chemistry];
+    const w = warranties.find((x) => x.id === id);
+    if (!w) return false;
+    const now = nowRate(w, c);
+    return text.trim() === '' ? now !== null : parseRate(text) !== now;
   });
-  const changes = touched.filter((c) => {
-    if (invalid.includes(c)) return false;
-    const { rate, gst } = parsedOf(c);
-    const r = current.get(c);
-    return !r || r.rate_per_wh !== rate || r.gst_pct !== gst;
-  });
+  const badRates = rateChanges.filter(([, text]) => text.trim() !== '' && parseRate(text) === null);
 
   const saveRates = () =>
     run(async () => {
-      for (const c of changes) {
-        const { rate, gst } = parsedOf(c);
-        await api.setRate(c, rate as number, gst as number);
+      for (const [k, text] of rateChanges) {
+        const [id, c] = k.split(':') as [string, Chemistry];
+        await api.setWarrantyRate(id, c, text.trim() === '' ? null : (parseRate(text) as number));
       }
-      const names = changes.join(' and ');
       await load();
-      setDrafts({});
-      setSaved(`${names} price saved. The sales team sees it from their next load.`);
+      setRateDrafts({});
+      setSaved('Prices saved. The sales team sees them from their next load.');
     });
+
+  const gstOf = (c: Chemistry) => gst.find((g) => g.chemistry === c)?.gst_pct ?? null;
+  const gstText = (c: Chemistry) => gstDrafts[c] ?? String(gstOf(c) ?? 18);
+  const gstParsed = (c: Chemistry) => {
+    const t = gstText(c).trim();
+    const n = Number(t);
+    return t !== '' && n >= 0 && n <= 100 ? n : null;
+  };
+  const gstChanges = CHEMISTRIES.filter((c) => gstDrafts[c] !== undefined && gstParsed(c) !== null && gstParsed(c) !== gstOf(c));
+  const gstBad = CHEMISTRIES.some((c) => gstDrafts[c] !== undefined && gstParsed(c) === null);
+  const saveGst = () =>
+    run(async () => {
+      for (const c of gstChanges) await api.setGst(c, gstParsed(c) as number);
+      await load();
+      setGstDrafts({});
+      setSaved('GST saved.');
+    });
+
+  const problem = editing !== null ? warrantyProblem(draft, warranties, editing === 'new' ? undefined : editing) : null;
+  const saveWarranty = () => {
+    setTried(true);
+    if (problem || editing === null) return;
+    const base = warranties.find((w) => w.id === editing);
+    return run(async () => {
+      await api.saveWarranty({ ...(base ? { id: base.id } : { seq: (Math.max(0, ...warranties.map((w) => w.seq)) || 0) + 10 }), ...cleanWarranty(draft) });
+      await load();
+      setEditing(null);
+      setTried(false);
+      setSaved(base ? 'Warranty option saved.' : 'Warranty option added: set its prices below.');
+    }, `"${draft.name.trim()}"`);
+  };
+  const startEdit = (w: Warranty | null) => {
+    setTried(false);
+    setEditing(w ? w.id : 'new');
+    setDraft(w ? { name: w.name, months: w.months ? String(w.months) : '', terms: w.terms ?? '' } : emptyDraft);
+  };
+  const move = (w: Warranty, dir: -1 | 1) => {
+    const i = active.findIndex((x) => x.id === w.id);
+    const other = active[i + dir];
+    if (!other) return;
+    return run(async () => {
+      const a = w.seq === other.seq ? w.seq + dir : other.seq;
+      await api.saveWarranty({ id: w.id, name: w.name, months: w.months, terms: w.terms, seq: a });
+      await api.saveWarranty({ id: other.id, name: other.name, months: other.months, terms: other.terms, seq: w.seq });
+      await load();
+    });
+  };
 
   const addPack = async (c: Chemistry) => {
     const v = Number(newPack[c].voltage);
@@ -98,74 +152,175 @@ export default function PriceRates({ api }: { api: PriceRatesApi }) {
     }, `${c} ${v} V ${a} Ah`);
     if (ok) setNewPack({ ...newPack, [c]: { voltage: '', capacity: '' } });
   };
-  const setActive = (p: Pack, active: boolean) =>
+  const setActive = (p: Pack, on: boolean) =>
     run(async () => {
-      await api.savePack({ ...p, active });
+      await api.savePack({ ...p, active: on });
       await load();
     });
+
+  const warrantyForm = (
+    <div className="flex flex-col gap-3 rounded-genie-md border border-genie-border p-3">
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Warranty name" className="basis-56 grow">
+          <input className={field} maxLength={60} autoComplete="off" placeholder="3 years" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+        </Field>
+        <Field label="Months (optional)" className="basis-32">
+          <input className={field} inputMode="numeric" autoComplete="off" placeholder="36" value={draft.months} onChange={(e) => setDraft({ ...draft, months: e.target.value })} />
+        </Field>
+      </div>
+      <Field label="Terms printed on the price list (optional)" className="w-full">
+        <textarea className={`${field} min-h-24`} maxLength={600} value={draft.terms} onChange={(e) => setDraft({ ...draft, terms: e.target.value })} />
+      </Field>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className="genie-btn-secondary" disabled={busy} onClick={saveWarranty}>
+          {editing === 'new' ? 'Add warranty option' : 'Save warranty option'}
+        </button>
+        <LinkButton onClick={() => setEditing(null)}>Cancel</LinkButton>
+      </div>
+      {tried && problem && <KindNotice title="Not saved yet" next={problem} />}
+    </div>
+  );
+
+  const warrantyRow = (w: Warranty, i: number) => (
+    <li key={w.id} className="flex flex-col gap-3 py-3">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+        <div className="min-w-0">
+          <span className="flex flex-wrap items-center gap-2 font-medium text-genie-text">
+            {w.name}
+            {w.is_default && <span className="genie-pill border-genie-info-border bg-genie-info-bg text-genie-info-fg">Default</span>}
+            {!w.active && <span className="genie-pill border-genie-border bg-genie-muted text-genie-text-secondary">Retired</span>}
+          </span>
+          <span className="block text-xs text-genie-text-secondary">
+            {monthsText(w.months) ?? 'No length set'}
+            {w.terms ? ` · ${w.terms.length > 90 ? `${w.terms.slice(0, 90)}…` : w.terms}` : ' · no terms'}
+          </span>
+        </div>
+        <div className="flex flex-wrap gap-x-3">
+          {w.active && i > 0 && (
+            <LinkButton disabled={busy} onClick={() => move(w, -1)}>
+              Up
+            </LinkButton>
+          )}
+          {w.active && i < active.length - 1 && (
+            <LinkButton disabled={busy} onClick={() => move(w, 1)}>
+              Down
+            </LinkButton>
+          )}
+          <LinkButton disabled={busy} onClick={() => startEdit(w)}>
+            Change
+          </LinkButton>
+          {w.active && !w.is_default && (
+            <LinkButton disabled={busy} onClick={() => run(async () => { await api.setDefaultWarranty(w.id); await load(); setSaved(`${w.name} is now the default.`); })}>
+              Make default
+            </LinkButton>
+          )}
+          {w.active && !w.is_default && (
+            <ConfirmButton link danger disabled={busy} question={`Retire ${w.name}? It is no longer offered; price lists and orders already made keep it.`} confirmLabel="Retire" onConfirm={() => run(async () => { await api.saveWarranty({ id: w.id, name: w.name, months: w.months, terms: w.terms, active: false }); await load(); })}>
+              Retire
+            </ConfirmButton>
+          )}
+          {!w.active && (
+            <LinkButton disabled={busy} onClick={() => run(async () => { await api.saveWarranty({ id: w.id, name: w.name, months: w.months, terms: w.terms, active: true }); await load(); })}>
+              Use again
+            </LinkButton>
+          )}
+        </div>
+      </div>
+      {editing === w.id && warrantyForm}
+      {w.active && (
+        <div className="flex flex-wrap items-end gap-3">
+          {CHEMISTRIES.map((c) => {
+            const t = rateText(w, c);
+            const bad = t.trim() !== '' && parseRate(t) === null;
+            const changed = rateChanges.some(([k]) => k === key(w.id, c));
+            return (
+              <Field key={c} label={`${c} price per Wh ₹`} className="basis-40 grow sm:grow-0">
+                <input
+                  className={`${field} ${bad ? 'border-genie-danger-fg' : changed ? 'border-genie-primary' : ''}`}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="Not set"
+                  value={t}
+                  onChange={(e) => setRateDrafts({ ...rateDrafts, [key(w.id, c)]: e.target.value })}
+                />
+              </Field>
+            );
+          })}
+        </div>
+      )}
+    </li>
+  );
 
   return (
     <div className="flex flex-col gap-6">
       <ErrorBox message={error} />
 
       <section className="genie-card">
-        <div>
-          <h3 className="genie-card-title">Price per Wh</h3>
-          <p className="text-xs text-genie-text-secondary">
-            Before GST, the same for every dealer. Pack price = V × Ah × price per Wh (for example 48 V × 30 Ah × 11.9). The sales team's Price calculator uses these prices; they cannot change them.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h3 className="genie-card-title">Warranty options and price per Wh</h3>
+            <p className="text-xs text-genie-text-secondary">
+              Before GST, the same for every dealer. Pack price = V × Ah × price per Wh of the warranty chosen. The sales team picks the warranty on the price list; they cannot change prices. The default is used by the Price calculator.
+            </p>
+          </div>
+          {editing !== 'new' && (
+            <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => startEdit(null)}>
+              New warranty option
+            </button>
+          )}
         </div>
-        <div className="flex flex-col gap-4">
-          {CHEMISTRIES.map((c) => {
-            const d = draftOf(c);
-            const r = current.get(c);
-            const bad = invalid.includes(c);
-            return (
-              <div key={c} className="flex flex-wrap items-end gap-3">
-                <span className="w-12 pb-3 text-base font-semibold">{c}</span>
-                <Field label={`${c} price per Wh ₹`} className="basis-44 grow sm:grow-0">
-                  <input
-                    className={`${field} ${bad ? 'border-genie-danger-fg' : changes.includes(c) ? 'border-genie-primary' : ''}`}
-                    inputMode="decimal"
-                    placeholder="Not set"
-                    value={d.rate}
-                    onChange={(e) => setDrafts({ ...drafts, [c]: { ...d, rate: e.target.value } })}
-                  />
-                </Field>
-                <Field label="GST %" className="basis-24 grow sm:grow-0">
-                  <input className={field} type="number" inputMode="decimal" min={0} max={100} step="0.01" value={d.gst} onChange={(e) => setDrafts({ ...drafts, [c]: { ...d, gst: e.target.value } })} />
-                </Field>
-                <span className="pb-3 text-xs text-genie-text-secondary">
-                  {r ? `now ${inrRate(r.rate_per_wh)} · GST ${r.gst_pct}% · since ${formatDateTime(r.updated_at)}` : 'not set yet: the calculator cannot price ' + c}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-        {invalid.length > 0 && <KindNotice title="Check the price" next="Next: type a number such as 11.9 or 11.95 (up to 4 decimals), and GST from 0 to 100." />}
+        {editing === 'new' && warrantyForm}
+        {active.length === 0 ? <p className="text-sm text-genie-text-secondary">No warranty option in use.</p> : <ul className="flex flex-col divide-y divide-genie-border">{active.map(warrantyRow)}</ul>}
+        {badRates.length > 0 && <KindNotice title="Check the price" next="Next: type a number such as 11.9 or 11.95 (up to 4 decimals), or leave it empty for no price." />}
         {saved && <p className="text-sm text-genie-success-fg">{saved}</p>}
         <div className="flex flex-wrap gap-3">
-          <button type="button" className="genie-btn-primary" disabled={busy || changes.length === 0 || invalid.length > 0} onClick={saveRates}>
+          <button type="button" className="genie-btn-primary" disabled={busy || rateChanges.length === 0 || badRates.length > 0} onClick={saveRates}>
             Save prices
           </button>
-          {touched.length > 0 && (
-            <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => setDrafts({})}>
+          {Object.keys(rateDrafts).length > 0 && (
+            <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => setRateDrafts({})}>
               Undo changes
             </button>
           )}
         </div>
+        {retired.length > 0 && (
+          <div>
+            <LinkButton onClick={() => setShowRetired(!showRetired)}>{showRetired ? 'Hide retired options' : `Retired options (${retired.length})`}</LinkButton>
+            {showRetired && <ul className="flex flex-col divide-y divide-genie-border">{retired.map(warrantyRow)}</ul>}
+          </div>
+        )}
+      </section>
+
+      <section className="genie-card">
+        <div>
+          <h3 className="genie-card-title">GST %</h3>
+          <p className="text-xs text-genie-text-secondary">For each chemistry, whatever the warranty. A chemistry without GST has no price on the price list.</p>
+        </div>
+        <div className="flex flex-wrap items-end gap-3">
+          {CHEMISTRIES.map((c) => (
+            <Field key={c} label={`${c} GST %`} className="basis-28 grow sm:grow-0">
+              <input className={field} type="number" inputMode="decimal" min={0} max={100} step="0.01" value={gstText(c)} onChange={(e) => setGstDrafts({ ...gstDrafts, [c]: e.target.value })} />
+            </Field>
+          ))}
+          <button type="button" className="genie-btn-secondary" disabled={busy || gstChanges.length === 0 || gstBad} onClick={saveGst}>
+            Save GST
+          </button>
+        </div>
+        {gstBad && <KindNotice title="Check the GST" next="Next: GST from 0 to 100." />}
       </section>
 
       {CHEMISTRIES.map((c) => {
         const list = packs.filter((p) => p.chemistry === c);
-        const r = current.get(c);
+        const r = defRates.get(c);
         const np = newPack[c];
         const valid = Number(np.voltage) > 0 && Number(np.capacity) > 0;
         return (
           <section key={c} className="genie-card">
             <div>
               <h3 className="genie-card-title">{c} packs</h3>
-              <p className="text-xs text-genie-text-secondary">The {c} voltages and capacities the sales team can pick. A hidden pack is not offered in the calculator.</p>
+              <p className="text-xs text-genie-text-secondary">
+                The {c} voltages and capacities the sales team can pick. A hidden pack is not offered. Prices shown{def ? ` with ${def.name}` : ''}.
+              </p>
             </div>
             {list.length === 0 ? (
               <p className="text-sm text-genie-text-secondary">No {c} packs yet.</p>
@@ -237,24 +392,26 @@ export default function PriceRates({ api }: { api: PriceRatesApi }) {
               <thead className="text-xs text-genie-text-secondary">
                 <tr>
                   <th className="py-2 pr-3 font-medium">When</th>
-                  <th className="py-2 pr-3 font-medium">Chemistry</th>
-                  <th className="py-2 pr-3 text-right font-medium">Old per Wh</th>
-                  <th className="py-2 pr-3 text-right font-medium">New per Wh</th>
-                  <th className="hidden py-2 pr-3 text-right font-medium sm:table-cell">GST</th>
+                  <th className="py-2 pr-3 font-medium">What</th>
+                  <th className="py-2 pr-3 text-right font-medium">Old</th>
+                  <th className="py-2 pr-3 text-right font-medium">New</th>
                 </tr>
               </thead>
               <tbody>
-                {history.map((h) => (
-                  <tr key={h.id} className="border-t border-genie-border">
-                    <td className="py-2 pr-3">{formatDateTime(h.changed_at)}</td>
-                    <td className="py-2 pr-3">{h.chemistry}</td>
-                    <td className="py-2 pr-3 text-right">{h.old_rate === null ? '—' : inrRate(h.old_rate)}</td>
-                    <td className="py-2 pr-3 text-right">{h.new_rate === null ? 'removed' : inrRate(h.new_rate)}</td>
-                    <td className="hidden py-2 pr-3 text-right sm:table-cell">
-                      {h.old_gst_pct !== null && h.new_gst_pct !== null && Number(h.old_gst_pct) !== Number(h.new_gst_pct) ? `${h.old_gst_pct}% → ${h.new_gst_pct}%` : `${h.new_gst_pct ?? h.old_gst_pct}%`}
-                    </td>
-                  </tr>
-                ))}
+                {history.map((h) => {
+                  // warranty_id null = a GST change (rate changes before KAN-232 were given the default warranty)
+                  const isGst = !h.warranty_id;
+                  return (
+                    <tr key={h.id} className="border-t border-genie-border">
+                      <td className="py-2 pr-3">{formatDateTime(h.changed_at)}</td>
+                      <td className="py-2 pr-3">
+                        {h.chemistry} {isGst ? 'GST' : `per Wh${h.warranty_id ? ` · ${names.get(h.warranty_id) ?? 'warranty'}` : ''}`}
+                      </td>
+                      <td className="py-2 pr-3 text-right">{isGst ? (h.old_gst_pct === null ? '—' : `${h.old_gst_pct}%`) : h.old_rate === null ? '—' : inrRate(h.old_rate)}</td>
+                      <td className="py-2 pr-3 text-right">{isGst ? (h.new_gst_pct === null ? 'removed' : `${h.new_gst_pct}%`) : h.new_rate === null ? 'removed' : inrRate(h.new_rate)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

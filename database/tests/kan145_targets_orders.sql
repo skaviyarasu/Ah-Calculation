@@ -31,8 +31,11 @@ INSERT INTO sp_packs (id, chemistry, voltage_v, capacity_ah) VALUES
   ('14500000-0000-0000-0000-000000000001', 'LFP', 51.2, 100),
   ('14500000-0000-0000-0000-000000000002', 'LFP', 48, 30),
   ('14500000-0000-0000-0000-000000000003', 'NMC', 48, 26);
+DELETE FROM sp_warranty_rates;
 DELETE FROM sp_rates;
-INSERT INTO sp_rates (chemistry, rate_per_wh, gst_pct) VALUES ('LFP', 11.9, 18);
+INSERT INTO sp_rates (chemistry, gst_pct) VALUES ('LFP', 18);
+-- KAN-232: the price per Wh is per warranty option; the default one prices orders placed without a warranty
+INSERT INTO sp_warranty_rates (warranty_id, chemistry, rate_per_wh) VALUES ((SELECT id FROM sp_warranties WHERE is_default), 'LFP', 11.9);
 
 GRANT USAGE ON SCHEMA public, auth TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;

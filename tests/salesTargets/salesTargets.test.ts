@@ -120,7 +120,9 @@ describe('placing an order', () => {
   });
   it('empty value = price list; typed value kept', () => {
     const o = { date: '2026-12-10', lines: [{ pack_id: 'a', quantity: '2' }, { pack_id: '', quantity: '' }], value: '', note: ' x ' };
-    expect(cleanOrder(o, 121856)).toEqual({ order_date: '2026-12-10', value: 121856, note: 'x', lines: [{ pack_id: 'a', quantity: 2 }] });
+    expect(cleanOrder(o, 121856)).toEqual({ order_date: '2026-12-10', value: 121856, note: 'x', lines: [{ pack_id: 'a', quantity: 2 }], warranty_id: null, price_list_id: null });
+    // KAN-232 / KAN-233: the warranty sold and the price list it came from
+    expect(cleanOrder({ ...o, warranty_id: 'w3' }, 121856, 'pl1')).toMatchObject({ warranty_id: 'w3', price_list_id: 'pl1' });
     expect(cleanOrder({ ...o, value: '1,10,000' }, 121856).value).toBe(110000);
   });
   it('starts from the packs matched to the needs', () => {

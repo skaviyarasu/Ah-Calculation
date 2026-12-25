@@ -3,9 +3,10 @@
 -- create "sp_orders_guard" function
 CREATE FUNCTION "sp_orders_guard" () RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  IF (NEW.lead_id, NEW.owner_id, NEW.list_value, NEW.kwh, NEW.is_repeat, NEW.created_by, NEW.created_at)
-     IS DISTINCT FROM (OLD.lead_id, OLD.owner_id, OLD.list_value, OLD.kwh, OLD.is_repeat, OLD.created_by, OLD.created_at) THEN
-    RAISE EXCEPTION 'The lead, salesperson, packs and kWh of an order cannot be changed. Delete the order and place it again.' USING ERRCODE = 'check_violation';
+  IF (NEW.lead_id, NEW.owner_id, NEW.list_value, NEW.kwh, NEW.is_repeat, NEW.created_by, NEW.created_at, NEW.warranty_id, NEW.warranty_name)
+     IS DISTINCT FROM (OLD.lead_id, OLD.owner_id, OLD.list_value, OLD.kwh, OLD.is_repeat, OLD.created_by, OLD.created_at, OLD.warranty_id, OLD.warranty_name)
+     OR (NEW.price_list_id IS DISTINCT FROM OLD.price_list_id AND NEW.price_list_id IS NOT NULL) THEN
+    RAISE EXCEPTION 'The lead, salesperson, packs, kWh, warranty and price list of an order cannot be changed. Delete the order and place it again.' USING ERRCODE = 'check_violation';
   END IF;
   IF (NEW.validation, NEW.validation_note) IS DISTINCT FROM (OLD.validation, OLD.validation_note) THEN
     IF NOT sp_is_sales_admin() THEN

@@ -53,6 +53,10 @@ export interface Order {
   lines: OrderLine[];
   /** Lead name, or null when the lead is no longer visible to this user. */
   lead_name: string | null;
+  /** KAN-233: the price list it was placed from; KAN-232: the warranty sold (null on older orders). */
+  price_list_id?: string | null;
+  warranty_id?: string | null;
+  warranty_name?: string | null;
 }
 
 // ---- Months ----
@@ -217,6 +221,8 @@ export interface OrderInput {
   /** Order value before GST as agreed; empty = the price-list value. */
   value: string;
   note: string;
+  /** KAN-232: the warranty sold; empty = the default warranty. */
+  warranty_id?: string;
 }
 
 /** What the order adds up to as typed: kWh and price-list value (null when a chemistry has no price per Wh). */
@@ -251,13 +257,15 @@ export function orderProblem(o: OrderInput, today: string): string | null {
 }
 
 /** Ready for sp_place_order. Call after orderProblem; `listValue` from orderPreview fills an empty value. */
-export function cleanOrder(o: OrderInput, listValue: number | null) {
+export function cleanOrder(o: OrderInput, listValue: number | null, priceListId: string | null = null) {
   const typed = o.value.trim() === '' ? listValue : parsePrice(o.value);
   return {
     order_date: o.date,
     value: typed as number,
     note: o.note.trim() || null,
     lines: o.lines.filter((l) => l.pack_id).map((l) => ({ pack_id: l.pack_id, quantity: Number(l.quantity.trim()) })),
+    warranty_id: o.warranty_id || null,
+    price_list_id: priceListId,
   };
 }
 export type OrderRow = ReturnType<typeof cleanOrder>;

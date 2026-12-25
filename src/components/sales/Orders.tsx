@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import type { Pack, Rate } from '../../lib/priceCalculator/index.ts';
-import { inr, packLabel, sortPacks } from '../../lib/priceCalculator/index.ts';
+import type { Pack, Rate, Warranty } from '../../lib/priceCalculator/index.ts';
+import { defaultWarranty, inr, offeredWarranties, packLabel, sortPacks, warrantyText } from '../../lib/priceCalculator/index.ts';
 import { kwhText } from '../../lib/energy/index.ts';
 import type { Lead } from '../../lib/salesLeads/index.ts';
 import type { Order, OrderInput, OrderLineInput, OrderRow, Validation } from '../../lib/salesTargets/index.ts';
@@ -15,6 +15,29 @@ export interface OrdersApi {
   updateOrder(id: string, change: Partial<Pick<Order, 'value_excl_gst' | 'order_date' | 'note' | 'delivered_on' | 'paid_on'>>): Promise<Order>;
   validateOrder(id: string, validation: Validation, note: string | null): Promise<Order>;
   deleteOrder(id: string): Promise<void>;
+  /** KAN-232: warranty options with their prices. */
+  listWarranties(): Promise<Warranty[]>;
+}
+
+/** KAN-232: the warranty options, loaded once; null while loading. */
+export function useWarranties(api: { listWarranties(): Promise<Warranty[]> }, onError: (m: string | null) => void): Warranty[] | null {
+  const [all, setAll] = useState<Warranty[] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    api.listWarranties().then(
+      (w) => !cancelled && setAll(w),
+      (e) => {
+        if (cancelled) return;
+        setAll([]);
+        onError(errorText(e));
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api]);
+  return all;
 }
 
 /** Today in India, "2026-12-16". */
@@ -99,7 +122,11 @@ export function OrderItem({
           <span className="font-semibold">{kwhText(order.kwh)}</span> · {inr(order.value_excl_gst)} before GST
         </span>
       </div>
-      <p className="text-sm text-genie-text-secondary">{order.lines.map((l) => `${l.quantity} × ${packLabel(l)}`).join(', ')}</p>
+      <p className="text-sm text-genie-text-secondary">
+        {order.lines.map((l) => `${l.quantity} × ${packLabel(l)}`).join(', ')}
+        {order.warranty_name ? ` · ${order.warranty_name}` : ''}
+        {order.price_list_id ? ' · from a price list' : ''}
+      </p>
       <div className="flex flex-wrap items-center gap-2">
         <span className={`genie-pill ${order.is_repeat ? 'border-genie-info-border bg-genie-info-bg text-genie-info-fg' : 'border-genie-border bg-genie-muted text-genie-text-secondary'}`}>{order.is_repeat ? 'Repeat' : 'New'}</span>
         <ValidationPill order={order} />
@@ -190,6 +217,10 @@ export function LeadOrdersCard({
   const [draft, setDraft] = useState<OrderInput | null>(null);
   const [tried, setTried] = useState(false);
   const { busy, run } = useRun(onError);
+  const warranties = useWarranties(api, onError);
+  const offeredW = offeredWarranties(warranties ?? []);
+  const chosenW = (draft?.warranty_id ? (warranties ?? []).find((w) => w.id === draft.warranty_id) : null) ?? defaultWarranty(warranties ?? []);
+  const priceRates: Rate[] = warranties ? chosenW?.rates ?? [] : rates;
 
   useEffect(() => {
     let cancelled = false;
@@ -212,7 +243,7 @@ export function LeadOrdersCard({
     onOrdersChanged(next.length);
   };
   const offered = sortPacks(packs.filter((p) => p.active || draft?.lines.some((l) => l.pack_id === p.id)));
-  const preview = draft ? orderPreview(draft.lines, packs, rates) : null;
+  const preview = draft ? orderPreview(draft.lines, packs, priceRates) : null;
   const problem = draft ? orderProblem(draft, todayIso()) : null;
   const noListValue = !!draft && !problem && draft.value.trim() === '' && preview?.listValue === null;
   const setLine = (i: number, line: OrderLineInput) => draft && setDraft({ ...draft, lines: draft.lines.map((l, j) => (j === i ? line : l)) });
@@ -221,7 +252,7 @@ export function LeadOrdersCard({
     setTried(true);
     if (!draft || problem || noListValue || !preview) return;
     return run(async () => {
-      const placed = await api.placeOrder(lead.id, cleanOrder(draft, preview.listValue));
+      const placed = await api.placeOrder(lead.id, cleanOrder({ ...draft, warranty_id: chosenW?.id ?? '' }, preview.listValue));
       update([placed, ...(orders ?? [])]);
       setDraft(null);
       setTried(false);
@@ -271,9 +302,20 @@ export function LeadOrdersCard({
           <div>
             <LinkButton onClick={() => setDraft({ ...draft, lines: [...draft.lines, { pack_id: '', quantity: '' }] })}>+ Another battery</LinkButton>
           </div>
+          {offeredW.length > 1 && (
+            <Field label="Warranty sold" className="w-full max-w-md">
+              <select className={field} value={chosenW?.id ?? ''} onChange={(e) => setDraft({ ...draft, warranty_id: e.target.value })}>
+                {offeredW.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {warrantyText(w)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <p className="text-sm text-genie-text-secondary">
             {preview.count} {preview.count === 1 ? 'battery' : 'batteries'} · <span className="font-semibold text-genie-text">{kwhText(preview.kwh)}</span>
-            {preview.listValue !== null ? ` · price list ${inr(preview.listValue)} before GST` : ' · no price per Wh for one of the chemistries'}
+            {preview.listValue !== null ? ` · price list ${inr(preview.listValue)} before GST${chosenW ? ` (${chosenW.name})` : ''}` : ` · no price per Wh for one of the chemistries${chosenW ? ` with ${chosenW.name}` : ''}`}
           </p>
           <div className="flex flex-wrap items-end gap-3">
             <Field label="Order date" className="basis-44">
