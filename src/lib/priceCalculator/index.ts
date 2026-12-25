@@ -27,6 +27,8 @@ export interface Rate {
 export interface RateChange {
   id: string;
   chemistry: Chemistry;
+  /** KAN-232: the warranty option a price change was for; null = a GST change. */
+  warranty_id?: string | null;
   old_rate: number | null;
   new_rate: number | null;
   old_gst_pct: number | null;
@@ -196,3 +198,74 @@ export function calcText(result: CalcResult, forWhom?: string): string {
     `Total: ${inr(result.total)}`,
   ].join('\n');
 }
+
+// ---- KAN-232: warranty options. The admin sets a price per Wh for each chemistry and warranty option
+// (sp_warranties, sp_warranty_rates); GST % stays per chemistry (sp_rates). One option is the default: the Price
+// calculator, pipeline estimates and orders placed without a warranty use it.
+
+export interface Warranty {
+  id: string;
+  name: string;
+  /** Length in months (optional). */
+  months: number | null;
+  /** Printed on the price list (optional). */
+  terms: string | null;
+  is_default: boolean;
+  /** False = retired: kept on old price lists and orders, not offered any more. */
+  active: boolean;
+  seq: number;
+  /** Price per Wh per chemistry with the chemistry's GST % (only chemistries with a price and a GST %). */
+  rates: Rate[];
+}
+
+/** Active options in the admin's order, the default first when the order is equal. */
+export const offeredWarranties = (all: Warranty[]): Warranty[] =>
+  all.filter((w) => w.active).sort((a, b) => a.seq - b.seq || Number(b.is_default) - Number(a.is_default) || a.name.localeCompare(b.name));
+
+export const defaultWarranty = (all: Warranty[]): Warranty | null => all.find((w) => w.is_default) ?? offeredWarranties(all)[0] ?? null;
+
+/** "36 months" / "3 years" / "1 year"; null without months. */
+export function monthsText(months: number | null | undefined): string | null {
+  const m = Number(months);
+  if (!months || !(m > 0)) return null;
+  if (m % 12 === 0) return m === 12 ? '1 year' : `${m / 12} years`;
+  return m === 1 ? '1 month' : `${m} months`;
+}
+
+/** "3 years warranty (36 months)" style caption: the name, and the length when the name does not say it. */
+export function warrantyText(w: Pick<Warranty, 'name' | 'months'>): string {
+  const len = monthsText(w.months);
+  return len && !w.name.toLowerCase().includes(len.toLowerCase()) ? `${w.name} (${len})` : w.name;
+}
+
+/** Combine warranty price rows with the GST % per chemistry; a chemistry without a GST % has no price. */
+export function warrantyRates(rows: { chemistry: Chemistry; rate_per_wh: number; updated_at: string }[], gst: { chemistry: Chemistry; gst_pct: number }[]): Rate[] {
+  const pct = new Map(gst.map((g) => [g.chemistry, Number(g.gst_pct)]));
+  return rows.filter((r) => pct.has(r.chemistry)).map((r) => ({ chemistry: r.chemistry, rate_per_wh: Number(r.rate_per_wh), gst_pct: pct.get(r.chemistry) as number, updated_at: r.updated_at }));
+}
+
+export interface WarrantyDraft {
+  name: string;
+  months: string;
+  terms: string;
+}
+
+/** Why a warranty option cannot be saved yet, or null. */
+export function warrantyProblem(d: WarrantyDraft, others: Pick<Warranty, 'id' | 'name'>[], id?: string): string | null {
+  const name = d.name.trim();
+  if (!name) return 'Type a name such as "3 years".';
+  if (name.length > 60) return 'Keep the name to 60 characters.';
+  if (others.some((o) => o.id !== id && o.name.trim().toLowerCase() === name.toLowerCase())) return `"${name}" is already in the list.`;
+  if (d.months.trim() !== '') {
+    const m = Number(d.months.trim());
+    if (!Number.isInteger(m) || m < 1 || m > 240) return 'Months: a whole number from 1 to 240, or leave it empty.';
+  }
+  if (d.terms.length > 600) return 'Keep the terms to 600 characters.';
+  return null;
+}
+
+export const cleanWarranty = (d: WarrantyDraft) => ({
+  name: d.name.trim(),
+  months: d.months.trim() === '' ? null : Number(d.months.trim()),
+  terms: d.terms.trim() === '' ? null : d.terms.trim(),
+});

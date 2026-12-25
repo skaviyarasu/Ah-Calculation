@@ -100,7 +100,7 @@ export default function PriceCalculator({ api, initial }: { api: PriceCalculator
       <section className="genie-card">
         <div>
           <h3 className="genie-card-title">Price calculator</h3>
-          <p className="text-xs text-genie-text-secondary">Price per Wh set by the admin, the same for every dealer. Pack price = V × Ah × price per Wh, before GST.</p>
+          <p className="text-xs text-genie-text-secondary">Price per Wh set by the admin for the default warranty, the same for every dealer. Pack price = V × Ah × price per Wh, before GST. For another warranty, make a price list for the lead.</p>
         </div>
         <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
           {CHEMISTRIES.map((c) => {

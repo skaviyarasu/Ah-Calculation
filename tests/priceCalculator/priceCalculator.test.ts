@@ -143,3 +143,26 @@ describe('text and input', () => {
     expect(calcText(r).startsWith('LFP')).toBe(true);
   });
 });
+
+describe('KAN-232: warranty options', () => {
+  it('names, lengths, the default and prices with GST', async () => {
+    const m = await import('../../src/lib/priceCalculator/index.ts');
+    expect([m.monthsText(36), m.monthsText(12), m.monthsText(18), m.monthsText(null)]).toEqual(['3 years', '1 year', '18 months', null]);
+    expect(m.warrantyText({ name: '3 years', months: 36 })).toBe('3 years');
+    expect(m.warrantyText({ name: 'Premium', months: 60 })).toBe('Premium (5 years)');
+    const w = (id: string, seq: number, extra: object = {}) => ({ id, name: id, months: null, terms: null, is_default: false, active: true, seq, rates: [], ...extra });
+    const all = [w('b', 20), w('a', 10, { active: false }), w('c', 20, { is_default: true })];
+    expect(m.offeredWarranties(all).map((x) => x.id)).toEqual(['c', 'b']);
+    expect(m.defaultWarranty(all)?.id).toBe('c');
+    expect(m.warrantyRates([{ chemistry: 'LFP', rate_per_wh: 12.5, updated_at: 't' }, { chemistry: 'NMC', rate_per_wh: 13, updated_at: 't' }], [{ chemistry: 'LFP', gst_pct: 18 }])).toEqual([{ chemistry: 'LFP', rate_per_wh: 12.5, gst_pct: 18, updated_at: 't' }]);
+  });
+  it('checks a warranty option before saving', async () => {
+    const m = await import('../../src/lib/priceCalculator/index.ts');
+    const others = [{ id: 'w1', name: '3 years' }];
+    expect(m.warrantyProblem({ name: ' ', months: '', terms: '' }, others)).toMatch(/name/);
+    expect(m.warrantyProblem({ name: '3 YEARS', months: '', terms: '' }, others)).toMatch(/already/);
+    expect(m.warrantyProblem({ name: '3 years', months: '36', terms: '' }, others, 'w1')).toBeNull();
+    expect(m.warrantyProblem({ name: '5 years', months: '500', terms: '' }, others)).toMatch(/240/);
+    expect(m.cleanWarranty({ name: ' 5 years ', months: '60', terms: ' ' })).toEqual({ name: '5 years', months: 60, terms: null });
+  });
+});

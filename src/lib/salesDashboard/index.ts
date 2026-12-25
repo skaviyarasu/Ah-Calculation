@@ -1,11 +1,11 @@
 /**
  * KAN-148: sales dashboard. Pure figures for one salesperson's month and for the team: target vs achieved (kWh,
  * revenue before GST), goals of the approved plan (reached / on track / at risk with the reason), weighted pipeline,
- * activities and challenges, and top leads.
+ * activities and challenges, and top leads. KAN-233: the value quoted on price lists in the month.
  */
 import { sumKwh } from '../energy/index.ts';
 import type { Pack, Rate } from '../priceCalculator/index.ts';
-import type { Lead } from '../salesLeads/index.ts';
+import type { Lead, SentPriceList } from '../salesLeads/index.ts';
 import type { Chances } from '../salesLeads/needs.ts';
 import { leadTotals } from '../salesLeads/needs.ts';
 import type { Achieved, Order, Target } from '../salesTargets/index.ts';
@@ -97,6 +97,8 @@ export interface PersonMonth {
   openChallenges: number;
   /** Raised to the admin and not yet replied to. */
   waitingReply: number;
+  /** KAN-233: value quoted on price lists dated in the month. */
+  quoted: Quoted;
 }
 
 export interface MonthData {
@@ -112,6 +114,45 @@ export interface MonthData {
   chances: Chances;
   acts: Activity[];
   challenges: Challenge[];
+  /** KAN-233: price lists dated in the month (own leads'; admin: all). */
+  priceLists?: SentPriceList[];
+}
+
+export interface Quoted {
+  /** Value before GST of the latest price list per lead in the month. */
+  value: number;
+  kwh: number;
+  leads: number;
+  /** Price lists with quantities sent in the month (re-sends left out). */
+  lists: number;
+  /** Order value placed from those price lists. */
+  won: number;
+}
+
+/**
+ * KAN-233: the value quoted in a month: for each lead, the latest price list with quantities dated in the month
+ * (a lead quoted twice counts once, at the newer value; re-sends are left out). Credited to the lead's salesperson
+ * (as orders are); ownerId null = everyone. `won` = order value placed from any of the month's price lists.
+ */
+export function quoted(lists: SentPriceList[], leads: Pick<Lead, 'id' | 'owner_id'>[], orders: Order[], ownerId: string | null, month: string): Quoted {
+  const owner = new Map(leads.map((l) => [l.id, l.owner_id]));
+  const mine = lists.filter(
+    (p) => !p.resent_from && p.value_excl_gst !== null && p.value_excl_gst !== undefined && inMonth(p.list_date, month) && (ownerId === null || (owner.get(p.lead_id) ?? p.made_by) === ownerId)
+  );
+  const latest = new Map<string, SentPriceList>();
+  for (const p of mine) {
+    const at = latest.get(p.lead_id);
+    if (!at || p.made_at > at.made_at) latest.set(p.lead_id, p);
+  }
+  const ids = new Set(mine.map((p) => p.id));
+  const kept = [...latest.values()];
+  return {
+    value: Math.round(kept.reduce((a, p) => a + Math.round(Number(p.value_excl_gst) * 100), 0)) / 100,
+    kwh: sumKwh(kept.map((p) => Number(p.kwh ?? 0))),
+    leads: kept.length,
+    lists: mine.length,
+    won: Math.round(orders.filter((o) => o.price_list_id && ids.has(o.price_list_id)).reduce((a, o) => a + Math.round(Number(o.value_excl_gst) * 100), 0)) / 100,
+  };
 }
 
 export function personMonth(ownerId: string, d: MonthData): PersonMonth {
@@ -149,6 +190,7 @@ export function personMonth(ownerId: string, d: MonthData): PersonMonth {
     dueToday: b.today.length,
     openChallenges: ch.length,
     waitingReply: ch.filter((c) => c.raised && !c.admin_reply).length,
+    quoted: quoted(d.priceLists ?? [], d.leads, d.orders, ownerId, d.month),
   };
 }
 
@@ -164,6 +206,7 @@ export interface TeamMonth {
   overdue: number;
   waitingReply: number;
   pipeline: ReturnType<typeof pipeline>;
+  quoted: Quoted;
 }
 
 export function teamMonth(people: { user_id: string; name: string }[], d: MonthData): TeamMonth {
@@ -183,6 +226,7 @@ export function teamMonth(people: { user_id: string; name: string }[], d: MonthD
     overdue: rows.reduce((s, r) => s + r.overdue, 0),
     waitingReply: rows.reduce((s, r) => s + r.waitingReply, 0),
     pipeline: pipeline(d.leads, null, d.packs, d.rates, d.chances),
+    quoted: quoted(d.priceLists ?? [], d.leads, d.orders, null, d.month),
   };
 }
 

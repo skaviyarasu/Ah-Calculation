@@ -1,4 +1,5 @@
 import { liveUrl } from './speech/stream.ts'
+import { defaultWarranty, warrantyRates } from './priceCalculator/index.ts'
 import { createClient } from '@supabase/supabase-js'
 
 // Supabase configuration
@@ -3699,8 +3700,24 @@ export const priceCalculator = {
     return spData(await supabase.from('sp_packs').select('id, chemistry, voltage_v, capacity_ah, active').order('chemistry').order('voltage_v').order('capacity_ah')) || []
   },
 
+  /** KAN-232: GST % per chemistry (the price per Wh is per warranty option). */
+  async listGst() {
+    return spData(await supabase.from('sp_rates').select('chemistry, gst_pct, updated_at')) || []
+  },
+
+  /** KAN-232: warranty options (retired ones too), each with its price per Wh and GST % per chemistry. */
+  async listWarranties() {
+    const [rows, gst] = await Promise.all([
+      supabase.from('sp_warranties').select('id, name, months, terms, is_default, active, seq, sp_warranty_rates(chemistry, rate_per_wh, updated_at)').order('seq').order('name'),
+      priceCalculator.listGst()
+    ])
+    return (spData(rows) || []).map(({ sp_warranty_rates: r, ...w }) => ({ ...w, rates: warrantyRates(r || [], gst) }))
+  },
+
+  /** Prices of the default warranty option (Price calculator, pipeline estimates, orders without a warranty). */
   async listRates() {
-    return spData(await supabase.from('sp_rates').select('chemistry, rate_per_wh, gst_pct, updated_at')) || []
+    const all = await priceCalculator.listWarranties()
+    return defaultWarranty(all)?.rates ?? []
   },
 
   async savePack(pack) {
@@ -3709,16 +3726,36 @@ export const priceCalculator = {
     return spData(await supabase.from('sp_packs').insert(row).select().single())
   },
 
-  /** Set a chemistry's price per Wh (before GST) and GST %. Every change goes into the history. */
-  async setRate(chemistry, ratePerWh, gstPct) {
-    return spData(await supabase.from('sp_rates').upsert({ chemistry, rate_per_wh: ratePerWh, gst_pct: gstPct }, { onConflict: 'chemistry' }).select().single())
+  /** A chemistry's GST %. Every change goes into the history. */
+  async setGst(chemistry, gstPct) {
+    return spData(await supabase.from('sp_rates').upsert({ chemistry, gst_pct: gstPct }, { onConflict: 'chemistry' }).select().single())
+  },
+
+  /** KAN-232: a warranty option's price per Wh (before GST) for a chemistry; null removes it. Kept in the history. */
+  async setWarrantyRate(warrantyId, chemistry, ratePerWh) {
+    if (ratePerWh === null) {
+      spData(await supabase.from('sp_warranty_rates').delete().eq('warranty_id', warrantyId).eq('chemistry', chemistry))
+      return null
+    }
+    return spData(await supabase.from('sp_warranty_rates').upsert({ warranty_id: warrantyId, chemistry, rate_per_wh: ratePerWh }, { onConflict: 'warranty_id,chemistry' }).select().single())
+  },
+
+  /** KAN-232: add or change a warranty option (name, months, terms, order, in use). */
+  async saveWarranty(w) {
+    const row = { name: w.name, months: w.months, terms: w.terms, ...(w.seq !== undefined ? { seq: w.seq } : {}), ...(w.active !== undefined ? { active: w.active } : {}) }
+    if (w.id) return spData(await supabase.from('sp_warranties').update(row).eq('id', w.id).select().single())
+    return spData(await supabase.from('sp_warranties').insert(row).select().single())
+  },
+
+  async setDefaultWarranty(id) {
+    spData(await supabase.rpc('sp_set_default_warranty', { p_warranty_id: id }))
   },
 
   async listRateHistory(limit = 200) {
     return spData(
       await supabase
         .from('sp_rate_history')
-        .select('id, chemistry, old_rate, new_rate, old_gst_pct, new_gst_pct, changed_by, changed_at')
+        .select('id, chemistry, warranty_id, old_rate, new_rate, old_gst_pct, new_gst_pct, changed_by, changed_at')
         .order('changed_at', { ascending: false })
         .limit(limit)
     ) || []
@@ -3730,6 +3767,8 @@ export const priceCalculator = {
 // KAN-144: type, stage, expected close and the need lines (V, Ah, quantity) come with each lead.
 const NEED_COLUMNS = 'id, lead_id, voltage_v, capacity_ah, quantity, chemistry, use_for, pack_id, created_at'
 const LEAD_COLUMNS = `id, owner_id, name, company, phone, location, latitude, longitude, map_link, created_at, updated_at, assigned_by, assigned_at, lead_type, stage, lost_reason, expected_close, stage_changed_at, source, source_note, sp_lead_packs(pack_id), sp_lead_needs(${NEED_COLUMNS})`
+const numOrNull = (v) => (v === null || v === undefined ? null : Number(v))
+const toPriceList = (p) => ({ ...p, value_excl_gst: numOrNull(p.value_excl_gst), value_with_gst: numOrNull(p.value_with_gst), kwh: numOrNull(p.kwh) })
 const toNeed = (n) => ({ ...n, voltage_v: Number(n.voltage_v), capacity_ah: Number(n.capacity_ah), quantity: Number(n.quantity) })
 const toLead = (row) => {
   const { sp_lead_packs: chosen, sp_lead_needs: needs, ...lead } = row
@@ -3830,12 +3869,25 @@ export const salesLeads = {
 
   /** Price lists shared or downloaded (KAN-143), newest first: own leads' (admin: all). */
   async listPriceLists(limit = 500) {
-    return spData(await supabase.from('sp_price_lists').select('*').order('made_at', { ascending: false }).limit(limit)) || []
+    return (spData(await supabase.from('sp_price_lists').select('*').order('made_at', { ascending: false }).limit(limit)) || []).map(toPriceList)
   },
+
+  /** KAN-233: price lists dated in [from, to) for the value quoted (own leads'; admin: all). */
+  async listPriceListsBetween(from, to) {
+    return (spData(await supabase.from('sp_price_lists').select('*').gte('list_date', from).lt('list_date', to).order('made_at', { ascending: false })) || []).map(toPriceList)
+  },
+
+  /** KAN-233: the price lists orders were placed from. */
+  async listOrderedPriceListIds() {
+    const rows = spData(await supabase.from('sp_orders').select('price_list_id').not('price_list_id', 'is', null)) || []
+    return rows.map((r) => r.price_list_id)
+  },
+
+  listWarranties: (...a) => priceCalculator.listWarranties(...a),
 
   /** Record a price list just shared or downloaded against its lead. */
   async addPriceList(row) {
-    return spData(await supabase.from('sp_price_lists').insert(row).select('*').single())
+    return toPriceList(spData(await supabase.from('sp_price_lists').insert(row).select('*').single()))
   },
 
   /** Admin: give leads to another salesperson (the database checks they have Sales access). */
@@ -3861,7 +3913,7 @@ export const salesLeads = {
 // KAN-145: monthly targets (sp_targets, admin) and orders on leads (sp_orders, sp_order_lines; placed through
 // sp_place_order, which works out kWh and the price-list value). Row-level security: a salesperson sees their
 // own targets and the orders of their leads or credited to them; the admin sees all.
-const ORDER_COLUMNS = 'id, lead_id, owner_id, order_date, value_excl_gst, list_value, kwh, is_repeat, note, delivered_on, paid_on, validation, validation_note, validated_at, created_at, sp_order_lines(id, pack_id, chemistry, voltage_v, capacity_ah, quantity, list_unit_price)'
+const ORDER_COLUMNS = 'id, lead_id, owner_id, order_date, value_excl_gst, list_value, kwh, is_repeat, note, delivered_on, paid_on, validation, validation_note, validated_at, created_at, price_list_id, warranty_id, warranty_name, sp_order_lines(id, pack_id, chemistry, voltage_v, capacity_ah, quantity, list_unit_price)'
 const toOrder = (row, names) => {
   const { sp_order_lines: lines, ...o } = row
   return {
@@ -3883,6 +3935,7 @@ const toTarget = (t) => ({ ...t, kwh_target: Number(t.kwh_target), revenue_targe
 export const salesTargets = {
   listPacks: priceCalculator.listPacks,
   listRates: priceCalculator.listRates,
+  listWarranties: (...a) => priceCalculator.listWarranties(...a),
   listSalespeople: salesLeads.listSalespeople,
 
   /** Targets of a month (own; admin: everyone's). */
@@ -3920,7 +3973,7 @@ export const salesTargets = {
 
   /** Place an order on a lead; the database works out kWh and the price-list value. Returns the order. */
   async placeOrder(leadId, order) {
-    const id = spData(await supabase.rpc('sp_place_order', { p_lead_id: leadId, p_order_date: order.order_date, p_value: order.value, p_note: order.note, p_lines: order.lines }))
+    const id = spData(await supabase.rpc('sp_place_order', { p_lead_id: leadId, p_order_date: order.order_date, p_value: order.value, p_note: order.note, p_lines: order.lines, p_warranty_id: order.warranty_id ?? null, p_price_list_id: order.price_list_id ?? null }))
     const row = spData(await supabase.from('sp_orders').select(ORDER_COLUMNS).eq('id', id).single())
     return toOrder(row, await leadNames([leadId]))
   },
@@ -3956,6 +4009,7 @@ export const salesGoals = {
   listSalespeople: salesLeads.listSalespeople,
   listTargets: (...a) => salesTargets.listTargets(...a),
   listOrders: (...a) => salesTargets.listOrders(...a),
+  listPriceLists: (...a) => salesLeads.listPriceListsBetween(...a),
   // KAN-147: next activity per goal
   listPlannedActivities: (...a) => salesActivities.listPlannedActivities(...a),
   addActivities: (...a) => salesActivities.addActivities(...a),

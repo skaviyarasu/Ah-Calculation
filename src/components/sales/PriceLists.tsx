@@ -3,7 +3,7 @@ import type { Pack, Rate } from '../../lib/priceCalculator/index.ts';
 import type { Lead, SentPriceList } from '../../lib/salesLeads/index.ts';
 import { matchesLead } from '../../lib/salesLeads/index.ts';
 import type { PriceListsApi } from './priceListParts.tsx';
-import { BatteryPicker, PriceListHistory, PriceListMaker } from './priceListParts.tsx';
+import { PriceListBuilder, PriceListHistory } from './priceListParts.tsx';
 import { ErrorBox, Field, KindNotice, LinkButton, errorText, field } from '../vehicleService/ui.tsx';
 
 export interface PriceListsScreenApi extends PriceListsApi {
@@ -144,8 +144,7 @@ export default function PriceLists({
 
       {lead && (
         <>
-          <BatteryPicker api={api} lead={lead} packs={packs} rates={rates} onChanged={replaceLead} onError={setError} />
-          <PriceListMaker api={api} lead={lead} packs={packs} rates={rates} preparedBy={preparedBy} onSent={onSent} onError={setError} />
+          <PriceListBuilder api={api} lead={lead} packs={packs} preparedBy={preparedBy} onChanged={replaceLead} onSent={onSent} onError={setError} />
         </>
       )}
 

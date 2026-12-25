@@ -5,7 +5,7 @@
  * from the price per Wh (KAN-140).
  */
 import { englishProblem } from '../speech/script.ts';
-import type { Chemistry, Pack, Rate } from '../priceCalculator/index.ts';
+import type { Chemistry, Pack, Rate, Warranty } from '../priceCalculator/index.ts';
 import { gstOn, packLabel, packPrice, packWh, sortPacks } from '../priceCalculator/index.ts';
 import type { LeadNeed, LeadType, Stage } from './needs.ts';
 
@@ -227,33 +227,85 @@ export interface PriceListLine {
   pack: Pack;
   wh: number;
   ratePerWh: number;
+  /** One pack before GST. */
   price: number;
   gstPct: number;
+  /** GST on one pack. */
   gst: number;
   withGst: number;
+  /** KAN-233: how many, and the line amount (price × quantity) with its GST. */
+  quantity: number;
+  amount: number;
+  amountGst: number;
+  amountWithGst: number;
 }
 
 export interface PriceList {
   lines: PriceListLine[];
-  /** Chosen packs not priced: the chemistry has no price yet, or the pack is hidden by the admin. */
+  /** Chosen packs not priced: no price for the chemistry and warranty yet, or the pack is hidden by the admin. */
   left: { pack: Pack; why: string }[];
+  /** KAN-233: the value of the quantities quoted. */
+  amount: number;
+  gst: number;
+  withGst: number;
+  kwh: number;
 }
 
-/** Price of one of each chosen pack, LFP before NMC, by voltage and capacity. */
-export function priceList(packIds: string[], packs: Pack[], rates: Map<Chemistry, Rate>): PriceList {
+const paise = (r: number) => Math.round(Number(r) * 100);
+
+/**
+ * The chosen packs, LFP before NMC, by voltage and capacity, priced with the rates given (KAN-232: the chosen
+ * warranty's), with the quantity of each (KAN-233; 1 when not given) and the totals.
+ */
+export function priceList(packIds: string[], packs: Pack[], rates: Map<Chemistry, Rate>, quantities: Record<string, number> = {}, warrantyName?: string): PriceList {
   const chosen = new Set(packIds);
-  const out: PriceList = { lines: [], left: [] };
+  const out: PriceList = { lines: [], left: [], amount: 0, gst: 0, withGst: 0, kwh: 0 };
+  let amountP = 0;
+  let gstP = 0;
+  let wh100 = 0;
   for (const pack of sortPacks(packs.filter((p) => chosen.has(p.id)))) {
     const rate = rates.get(pack.chemistry);
     if (!pack.active) out.left.push({ pack, why: 'no longer offered' });
-    else if (!rate) out.left.push({ pack, why: `no ${pack.chemistry} price yet` });
+    else if (!rate) out.left.push({ pack, why: warrantyName ? `no ${pack.chemistry} price for ${warrantyName} yet` : `no ${pack.chemistry} price yet` });
     else {
       const price = packPrice(pack, rate.rate_per_wh);
       const gstPct = Number(rate.gst_pct);
       const gst = gstOn(price, gstPct);
-      out.lines.push({ pack, wh: packWh(pack), ratePerWh: Number(rate.rate_per_wh), price, gstPct, gst, withGst: Math.round((price + gst) * 100) / 100 });
+      const q = Math.floor(Number(quantities[pack.id] ?? 1));
+      const quantity = q >= 1 ? q : 1;
+      const lineP = paise(price) * quantity;
+      const lineGstP = Math.round((lineP * gstPct) / 100);
+      amountP += lineP;
+      gstP += lineGstP;
+      wh100 += Math.round(packWh(pack) * 100) * quantity;
+      out.lines.push({
+        pack,
+        wh: packWh(pack),
+        ratePerWh: Number(rate.rate_per_wh),
+        price,
+        gstPct,
+        gst,
+        withGst: Math.round((price + gst) * 100) / 100,
+        quantity,
+        amount: lineP / 100,
+        amountGst: lineGstP / 100,
+        amountWithGst: (lineP + lineGstP) / 100,
+      });
     }
   }
+  out.amount = amountP / 100;
+  out.gst = gstP / 100;
+  out.withGst = (amountP + gstP) / 100;
+  out.kwh = Math.round(wh100 / 100) / 1000;
+  return out;
+}
+
+/** Quantities to start a price list with: the lead's needs for the pack (added up), else 1. */
+export function startQuantities(lead: Pick<Lead, 'pack_ids'> & { needs?: { pack_id: string | null; quantity: number }[] }): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const id of lead.pack_ids) out[id] = 0;
+  for (const n of lead.needs ?? []) if (n.pack_id && n.pack_id in out) out[n.pack_id] += Number(n.quantity) || 0;
+  for (const id of Object.keys(out)) if (!(out[id] >= 1)) out[id] = 1;
   return out;
 }
 
@@ -323,6 +375,12 @@ export interface SentLine {
   gst_pct: number;
   gst: number;
   with_gst: number;
+  /** KAN-233 (lists sent before it have none): the pack, how many and the line amount. */
+  pack_id?: string;
+  quantity?: number;
+  amount?: number;
+  amount_gst?: number;
+  amount_with_gst?: number;
 }
 
 export type SentHow = 'shared' | 'downloaded';
@@ -344,6 +402,15 @@ export interface SentPriceList {
   lead_phone: string;
   lead_location: string | null;
   lines: SentLine[];
+  /** KAN-232: the warranty quoted (null on lists sent before it). */
+  warranty_id?: string | null;
+  warranty_name?: string | null;
+  warranty_months?: number | null;
+  warranty_terms?: string | null;
+  /** KAN-233: the value quoted (null on lists sent before quantities). */
+  value_excl_gst?: number | null;
+  value_with_gst?: number | null;
+  kwh?: number | null;
 }
 
 export type NewPriceList = Omit<SentPriceList, 'id' | 'made_by' | 'made_at'>;
@@ -370,16 +437,40 @@ export const sentLines = (lines: PriceListLine[]): SentLine[] =>
     gst_pct: l.gstPct,
     gst: l.gst,
     with_gst: l.withGst,
+    pack_id: l.pack.id,
+    quantity: l.quantity,
+    amount: l.amount,
+    amount_gst: l.amountGst,
+    amount_with_gst: l.amountWithGst,
   }));
 
-/** A new price list for a lead, dated today, valid for 7 days. */
+/** Totals of the lines as sent: null when any line has no quantity (lists sent before KAN-233). */
+export function sentTotals(lines: SentLine[]): { amount: number; gst: number; withGst: number; kwh: number } | null {
+  if (!lines.length || lines.some((l) => !(Number(l.quantity) >= 1) || l.amount === undefined)) return null;
+  let a = 0;
+  let g = 0;
+  let wh100 = 0;
+  for (const l of lines) {
+    a += paise(l.amount as number);
+    g += paise(l.amount_gst ?? 0);
+    wh100 += Math.round(Number(l.wh) * 100) * Number(l.quantity);
+  }
+  return { amount: a / 100, gst: g / 100, withGst: (a + g) / 100, kwh: Math.round(wh100 / 100) / 1000 };
+}
+
+export type WarrantyInfo = Pick<Warranty, 'id' | 'name' | 'months' | 'terms'>;
+
+/** A new price list for a lead, dated today, valid for 7 days, with the warranty quoted and its value. */
 export function newPriceList(
   lead: Pick<Lead, 'id' | 'name' | 'company' | 'phone' | 'location'>,
   lines: PriceListLine[],
   preparedBy: string,
   date: Date,
-  how: SentHow
+  how: SentHow,
+  warranty?: WarrantyInfo | null
 ): NewPriceList {
+  const sent = sentLines(lines);
+  const t = sentTotals(sent);
   return {
     lead_id: lead.id,
     made_by_name: preparedBy || 'Salesperson',
@@ -391,11 +482,18 @@ export function newPriceList(
     lead_company: lead.company ?? null,
     lead_phone: lead.phone,
     lead_location: lead.location ?? null,
-    lines: sentLines(lines),
+    lines: sent,
+    warranty_id: warranty?.id ?? null,
+    warranty_name: warranty?.name ?? null,
+    warranty_months: warranty?.months ?? null,
+    warranty_terms: warranty?.terms ?? null,
+    value_excl_gst: t ? t.amount : null,
+    value_with_gst: t ? t.withGst : null,
+    kwh: t ? t.kwh : null,
   };
 }
 
-/** An old price list sent again as it was: same date, prices and valid-until; recorded as a re-send. */
+/** An old price list sent again as it was: same date, prices, warranty and valid-until; recorded as a re-send. */
 export const resend = (old: SentPriceList, preparedBy: string, how: SentHow): NewPriceList => ({
   lead_id: old.lead_id,
   made_by_name: preparedBy || old.made_by_name,
@@ -408,6 +506,13 @@ export const resend = (old: SentPriceList, preparedBy: string, how: SentHow): Ne
   lead_phone: old.lead_phone,
   lead_location: old.lead_location,
   lines: old.lines,
+  warranty_id: old.warranty_id ?? null,
+  warranty_name: old.warranty_name ?? null,
+  warranty_months: old.warranty_months ?? null,
+  warranty_terms: old.warranty_terms ?? null,
+  value_excl_gst: old.value_excl_gst ?? null,
+  value_with_gst: old.value_with_gst ?? null,
+  kwh: old.kwh ?? null,
 });
 
 /** True when the price list's valid-until date has passed. */
@@ -420,4 +525,23 @@ export const pdfInput = (p: NewPriceList) => ({
   date: fromIsoDate(p.list_date),
   validUntil: fromIsoDate(p.valid_until),
   lines: p.lines,
+  warranty: p.warranty_name ? { name: p.warranty_name, months: p.warranty_months ?? null, terms: p.warranty_terms ?? null } : null,
+  totals: sentTotals(p.lines),
 });
+
+/**
+ * KAN-233: why a price list cannot become an order, or null. It must have quantities (sent since KAN-233), still
+ * be valid, and the quote (a re-send counts as its first sending) has no order yet.
+ */
+export function orderBlock(p: SentPriceList, today: Date, orderedListIds: Set<string>): string | null {
+  if (orderedListIds.has(quoteIdOf(p))) return 'Order placed';
+  if (!sentTotals(p.lines) || p.lines.some((l) => !l.pack_id)) return 'No quantities: sent before quantities were added';
+  if (isExpired(p, today)) return 'Expired: send a new price list first';
+  return null;
+}
+
+/** The price list an order is placed from: a re-send counts as its first sending (one order per quote). */
+export const quoteIdOf = (p: Pick<SentPriceList, 'id' | 'resent_from'>): string => p.resent_from ?? p.id;
+
+/** The order lines of a price list: pack and quantity. */
+export const orderLinesOf = (p: SentPriceList): { pack_id: string; quantity: number }[] => p.lines.map((l) => ({ pack_id: l.pack_id as string, quantity: Number(l.quantity) }));
