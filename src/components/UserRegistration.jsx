@@ -3,7 +3,19 @@ import { adminUsers } from '../lib/supabase';
 
 const MIN_PASSWORD = 8;
 
-export default function UserRegistration({ onUserCreated }) {
+// Shown before the role list has loaded (KAN-234: the real list comes from role_catalog via roleOptions).
+const FALLBACK_ROLES = [
+  { role: 'operator', label: 'Operator' },
+  { role: 'creator', label: 'Creator' },
+  { role: 'verifier', label: 'Verifier' },
+];
+
+/**
+ * KAN-234: roleOptions = every role in role_catalog except Administrator (assigned in User Management) and
+ * Standard User, so a role added later (Marketing, Sales, Production team, ...) can be picked here too.
+ */
+export default function UserRegistration({ onUserCreated, roleOptions }) {
+  const choices = roleOptions?.length ? roleOptions : FALLBACK_ROLES;
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -203,10 +215,14 @@ export default function UserRegistration({ onUserCreated }) {
             className="w-full p-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
           >
             <option value="user">Standard User (No specific role)</option>
-            <option value="operator">Operator (Processes grading reports)</option>
-            <option value="creator">Creator (Can create jobs)</option>
-            <option value="verifier">Verifier (Can review jobs)</option>
-            <option value="creator,verifier">Creator + Verifier (Combined)</option>
+            {choices.map((c) => (
+              <option key={c.role} value={c.role}>
+                {c.label}
+              </option>
+            ))}
+            {choices.some((c) => c.role === 'creator') && choices.some((c) => c.role === 'verifier') && (
+              <option value="creator,verifier">Creator + Verifier (Combined)</option>
+            )}
           </select>
           <p className="text-xs text-gray-500 mt-1">
             You can assign or modify roles later from the User Management tab. Roles can be combined.

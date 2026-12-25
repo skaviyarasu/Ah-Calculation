@@ -694,7 +694,10 @@ export default function AdminPanel() {
           {/* User Registration Tab */}
           {activeTab === 'register' && (
             <div className="space-y-6 mt-6">
-              <UserRegistration onUserCreated={loadData} />
+              <UserRegistration
+                onUserCreated={loadData}
+                roleOptions={roles.filter((r) => r !== 'admin' && r !== 'user').map((r) => ({ role: r, label: getRoleLabel(r) }))}
+              />
             </div>
           )}
 
