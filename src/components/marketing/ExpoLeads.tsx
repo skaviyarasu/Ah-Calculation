@@ -12,7 +12,6 @@ import {
   duplicateGroups,
   emptyInput,
   expoLeadProblem,
-  expoText,
   pickableExpos,
   rememberedExpo,
   exportRows,
@@ -130,7 +129,7 @@ function LeadForm({ draft, setDraft, idPrefix, expos, keepId = '', isAdmin }: { 
               <option value="">Pick the expo</option>
               {choices.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {expoText(c)}
+                  {c.name}
                   {c.active ? '' : ' (closed)'}
                 </option>
               ))}
