@@ -27,6 +27,14 @@ export const ROLE_METADATA = {
     label: 'Service Advisor',
     description: 'Creates service job cards (vehicle, electronics, battery) and records problems, stages, time taken and technicians.'
   },
+  service_admin: {
+    label: 'Service admin',
+    description: 'Runs the service module: job cards, Service set-up and the service admin actions (reopen, move back a phase, close without delivery with a reason). Not users or roles (KAN-167).'
+  },
+  service_technician: {
+    label: 'Service Technician',
+    description: 'Sees only My work and their own job cards: starts and finishes assigned stages, does inspections, records spares and own time (KAN-106, KAN-121).'
+  },
   sales: {
     label: 'Sales',
     description: 'Uses the price calculator (LFP and NMC pack prices from the price per Wh, with GST) and keeps own leads with price lists. Cannot change prices or see other salespeople\'s leads.'
