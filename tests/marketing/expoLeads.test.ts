@@ -1,7 +1,7 @@
 /** KAN-226: expo lead form rules (Marketing). */
 import { describe, expect, it } from 'vitest';
 import type { ExpoLead } from '../../src/lib/marketing/expoLeads.ts';
-import { cleanExpoLead, dayFromToday, emptyInput, expoLeadProblem, exportRows, matchesExpoLead, recordedToday, saveErrorText, toInput, STATUSES, dueByMember, dueOf, duplicateGroups, followUpArgs, followUpProblem, isClosed, newFollowUp, statusLabel, canHandOver, emptyHandOver, handOverProblem, handOverArgs, salesStageLabel, segmentLabel } from '../../src/lib/marketing/expoLeads.ts';
+import { cleanExpoLead, dayFromToday, emptyInput, expoLeadProblem, exportRows, matchesExpoLead, recordedToday, saveErrorText, isConnectionError, loadErrorText, readWithRetry, toInput, STATUSES, dueByMember, dueOf, duplicateGroups, followUpArgs, followUpProblem, isClosed, newFollowUp, statusLabel, canHandOver, emptyHandOver, handOverProblem, handOverArgs, salesStageLabel, segmentLabel } from '../../src/lib/marketing/expoLeads.ts';
 
 const good = { ...emptyInput('x1', 'EV Expo Chennai'), name: ' Ravi Kumar ', mobile: '+91 98765-43210', segment: 'ev_owner' as const };
 
@@ -181,5 +181,39 @@ describe('KAN-242 Solar segment', () => {
   it('offers Solar as a customer segment', () => {
     expect(segmentLabel('solar')).toBe('Solar');
     expect(cleanExpoLead({ ...good, segment: 'solar' }).segment).toBe('solar');
+  });
+});
+
+describe('Expo leads without a connection', () => {
+  const textOf = (e: unknown) => (e as { message: string }).message;
+  const dropped = { message: 'TypeError: Load failed' };
+
+  it('says in plain words that the server was not reached', () => {
+    for (const m of ['TypeError: Load failed', 'TypeError: Failed to fetch', 'NetworkError when attempting to fetch resource.']) {
+      expect(isConnectionError(m)).toBe(true);
+      expect(loadErrorText(m)).toMatch(/internet connection/);
+      expect(saveErrorText(m)).toMatch(/may not be saved/);
+    }
+    expect(loadErrorText('permission denied for table mk_expo_leads')).toBe('permission denied for table mk_expo_leads');
+  });
+
+  it('reads again after a dropped connection, then gives up', async () => {
+    let calls = 0;
+    const read = (failures: number) => async () => {
+      if (++calls <= failures) throw dropped;
+      return 'leads';
+    };
+    expect(await readWithRetry(read(2), textOf, [0, 0])).toBe('leads');
+    expect(calls).toBe(3);
+    calls = 0;
+    await expect(readWithRetry(read(9), textOf, [0, 0])).rejects.toBe(dropped);
+    expect(calls).toBe(3);
+  });
+
+  it('does not repeat a read the database refused', async () => {
+    let calls = 0;
+    const refused = { message: 'permission denied' };
+    await expect(readWithRetry(async () => { calls++; throw refused; }, textOf, [0, 0])).rejects.toBe(refused);
+    expect(calls).toBe(1);
   });
 });
