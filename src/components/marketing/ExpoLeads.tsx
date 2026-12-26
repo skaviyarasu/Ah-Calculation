@@ -16,7 +16,9 @@ import {
   rememberedExpo,
   exportRows,
   followUpLabel,
+  loadErrorText,
   matchesExpoLead,
+  readWithRetry,
   recordedToday,
   salesStageLabel,
   saveErrorText,
@@ -394,6 +396,7 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
   const [leads, setLeads] = useState<ExpoLead[] | null>(null);
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAgain, setLoadAgain] = useState(0);
   const [expos, setExpos] = useState<Expo[]>([]);
   const [expoFilter, setExpoFilter] = useState('');
   const [draft, setDraft] = useState<ExpoLeadInput>(() => emptyInput());
@@ -425,14 +428,15 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
 
   useEffect(() => {
     let cancelled = false;
+    setLoadError(null);
     (async () => {
       try {
         const [list, people, sellers, moves, expoList] = await Promise.all([
-          api.listLeads(),
+          readWithRetry(() => api.listLeads(), errorText),
           api.listTeam().catch(() => [] as TeamMember[]),
           isAdmin ? api.listSalespeople().catch(() => []) : Promise.resolve([]),
           api.listSalesProgress().catch(() => [] as SalesProgress[]),
-          api.listExpos(),
+          readWithRetry(() => api.listExpos(), errorText),
         ]);
         if (cancelled) return;
         setLeads(list);
@@ -445,13 +449,27 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
         setSalespeople(sellers);
         setProgress(Object.fromEntries(moves.map((m) => [m.expo_lead_id, m])));
       } catch (e) {
-        if (!cancelled) setLoadError(errorText(e));
+        if (!cancelled) setLoadError(loadErrorText(errorText(e)));
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [api, isAdmin]);
+  }, [api, isAdmin, loadAgain]);
+
+  // After a failed load: load again by itself when the phone is back online or the app is opened again.
+  useEffect(() => {
+    if (!loadError) return;
+    const again = () => {
+      if (document.visibilityState === 'visible') setLoadAgain((n) => n + 1);
+    };
+    window.addEventListener('online', again);
+    document.addEventListener('visibilitychange', again);
+    return () => {
+      window.removeEventListener('online', again);
+      document.removeEventListener('visibilitychange', again);
+    };
+  }, [loadError]);
 
   const save = async () => {
     const problem = expoLeadProblem(draft);
@@ -533,7 +551,7 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
   const filtersOn = [expoFilter, status, segment, sort !== 'follow_up' ? sort : '', isAdmin && who !== 'all' ? who : ''].filter(Boolean).length;
   const TABS: { id: Tab; label: string }[] = [
     { id: 'record', label: 'Record' },
-    { id: 'leads', label: dueNow ? `Leads · ${dueNow} due` : `Leads (${mineOrAll.length})` },
+    { id: 'leads', label: dueNow ? `Leads · ${dueNow} due` : leads ? `Leads (${mineOrAll.length})` : 'Leads' },
     ...(isAdmin ? [{ id: 'team' as Tab, label: dupGroups.length ? `Team · ${dupGroups.length} same` : 'Team' }] : []),
   ];
 
@@ -554,7 +572,20 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
         ))}
       </div>
 
-      {tab === 'record' && (
+      {loadError && (
+        <div role="alert" className="flex flex-col gap-3">
+          <ErrorBox message={loadError} />
+          <div>
+            <button type="button" className="genie-btn-secondary" onClick={() => setLoadAgain((n) => n + 1)}>
+              Try again
+            </button>
+          </div>
+        </div>
+      )}
+
+      {leads === null && !loadError && tab !== 'leads' && <p className="text-sm text-genie-text-secondary">Loading…</p>}
+
+      {tab === 'record' && leads && (
       <section className="genie-card">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="genie-card-title">Record a lead</h3>
@@ -603,7 +634,8 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
             const n = d.id === 'all' ? base.length : dueCount(d.id);
             return (
               <button key={d.id} type="button" role="radio" aria-checked={on} className={`${on ? 'genie-choice-selected' : 'genie-choice'} min-w-0 px-4 ${d.id === 'overdue' && n ? 'text-genie-danger-fg' : ''}`} onClick={() => setDue(d.id)}>
-                {d.label} ({n})
+                {d.label}
+                {leads && ` (${n})`}
               </button>
             );
           })}
@@ -707,11 +739,10 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
             {assignNote}
           </div>
         )}
-        <ErrorBox message={loadError} />
-        {leads === null && !loadError ? (
-          <p className="text-sm text-genie-text-secondary">Loading leads…</p>
+        {leads === null ? (
+          <p className="text-sm text-genie-text-secondary">{loadError ? 'Your leads are not loaded yet.' : 'Loading leads…'}</p>
         ) : shown.length === 0 ? (
-          <p className="text-sm text-genie-text-secondary">{(leads ?? []).length ? 'No leads match.' : 'No leads yet. The leads you save show here.'}</p>
+          <p className="text-sm text-genie-text-secondary">{leads.length ? 'No leads match.' : 'No leads yet. The leads you save show here.'}</p>
         ) : (
           <>
             <p className="text-sm text-genie-text-secondary">

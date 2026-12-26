@@ -328,8 +328,30 @@ export function exportRows(leads: ExpoLead[], ownerName: (id: string) => string)
   ];
 }
 
+/**
+ * The request got no answer (no signal, connection dropped): Safari says "Load failed", Chrome "Failed to fetch",
+ * Firefox "NetworkError…". Not a refusal by the database.
+ */
+export const isConnectionError = (message: string): boolean => /load failed|failed to fetch(?! dynamically)|networkerror|network request failed|network connection was lost|internet connection appears to be offline/i.test(message);
+
+/** Why the leads could not be loaded, in plain words. */
+export const loadErrorText = (message: string): string => (isConnectionError(message) ? 'Could not reach the server. Check your internet connection, then try again.' : message);
+
+/** Reads again after each wait (ms) when the connection failed; any other error is thrown at once. For reads only: a save could be stored twice. */
+export async function readWithRetry<T>(read: () => Promise<T>, textOf: (e: unknown) => string, waits: number[] = [1000, 3000]): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await read();
+    } catch (e) {
+      if (i >= waits.length || !isConnectionError(textOf(e))) throw e;
+      await new Promise((done) => setTimeout(done, waits[i]));
+    }
+  }
+}
+
 /** Friendly text for a save error (the database refuses a second lead with the same mobile for the same member). */
 export function saveErrorText(message: string): string {
+  if (isConnectionError(message)) return 'Could not reach the server, so this may not be saved. Check your internet connection, then try again.';
   if (/mk_expos_name_idx/i.test(message)) return 'This expo is already in the list (open it again if it was closed).';
   if (/mk_expo_leads_owner_id_mobile_key|duplicate key/i.test(message)) return 'This member already has a lead with this mobile number. Find it in the leads below (or merge the two under Same mobile).';
   if (/mk_expo_leads_closed_check/i.test(message)) return 'This lead is closed (not interested or converted), so it has no next follow-up. Record a follow-up to open it again.';
