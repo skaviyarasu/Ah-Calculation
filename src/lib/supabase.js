@@ -1,6 +1,7 @@
 import { liveUrl } from './speech/stream.ts'
 import { defaultWarranty, warrantyRates } from './priceCalculator/index.ts'
 import { createClient } from '@supabase/supabase-js'
+import { BACKUP_PATH, BACKUP_PROJECT_HOST, createSupabaseRoute } from './supabaseRoute.ts'
 
 // Supabase configuration
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
@@ -65,6 +66,23 @@ if (typeof window !== 'undefined' && supabaseUrl) {
   }
 }
 
+// Backup route through the app's own address, for networks that block supabase.co (see supabaseRoute.ts).
+// Deployed app only: the forwarding is in vercel.json.
+const supabaseRoute =
+  import.meta.env.PROD && typeof window !== 'undefined' && supabaseUrl && new URL(supabaseUrl).host === BACKUP_PROJECT_HOST
+    ? createSupabaseRoute({ direct: supabaseUrl, backup: window.location.origin + BACKUP_PATH, fetch: (input, init) => fetch(input, init) })
+    : null
+if (supabaseRoute) {
+  const recheck = () => {
+    if (document.visibilityState === 'visible') supabaseRoute.recheck()
+  }
+  window.addEventListener('online', recheck)
+  document.addEventListener('visibilitychange', recheck)
+}
+
+/** A Supabase file link (image, download) that opens on this network. Keep the original link in the database. */
+export const reachableUrl = (url) => (supabaseRoute && url ? supabaseRoute.url(url) : url)
+
 // Create Supabase client (will handle empty values gracefully)
 // IMPORTANT: This client uses the URL from environment variables
 // If you see old URL in requests, check:
@@ -82,6 +100,7 @@ export const supabase = createClient(
       // Force storage key to use current URL
       storageKey: supabaseUrl ? `sb-${supabaseUrl.replace(/https?:\/\//, '').replace(/\/$/, '').replace(/\./g, '-')}-auth-token` : 'sb-auth-token'
     },
+    ...(supabaseRoute ? { global: { fetch: supabaseRoute.fetch } } : {}),
     realtime: {
       params: {
         eventsPerSecond: 10
@@ -2337,7 +2356,7 @@ export const cellGrouping = {
   async runFileUrl(path) {
     const { data, error } = await supabase.storage.from('cell-grouping-runs').createSignedUrl(path, 120, { download: true })
     if (error) throw error
-    return data.signedUrl
+    return reachableUrl(data.signedUrl)
   },
 
   /** A saved run file read as text, e.g. the grouped report CSV (admins; processors: the report of a run to rerun). */
@@ -2424,6 +2443,8 @@ export const speech = {
   // (supabase/functions/speech-stream). Null when not signed in or no project is set.
   async liveConnection() {
     if (!supabaseUrl) return null
+    // The backup route carries no live connection: record-and-send is used instead.
+    if (supabaseRoute?.current() === 'backup') return null
     const { data } = await supabase.auth.getSession()
     const token = data?.session?.access_token
     if (!token) return null
