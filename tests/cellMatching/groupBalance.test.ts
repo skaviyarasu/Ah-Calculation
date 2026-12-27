@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applySwap, bestSwap, demoGrid, emptyGrid, iterate, packStat, resizeGrid, rowStat, tableRows, type Grid } from '../../src/lib/cellMatching/groupBalance.ts';
+import { applySwap, bestSwap, changes, demoGrid, emptyGrid, iterate, packStat, resizeGrid, rowStat, tableRows, type Grid } from '../../src/lib/cellMatching/groupBalance.ts';
 
 const c = (ah: number, ir: number | null = null, v: number | null = null) => ({ ah, v, ir });
 
@@ -93,5 +93,27 @@ describe('KAN-246 tableRows', () => {
     const rows = tableRows(g, packStat(g));
     expect(rows[0]).toEqual(['Series/Parallel', 'P1', 'Total AH', 'Avg V', 'Total V', 'Avg IR (mOhm)', 'Group R (mOhm)']);
     expect(rows[1]).toEqual(['S1', '15000|3.3|5', 15000, '3.300', '3.300', '5.000', '5.000']);
+  });
+});
+
+describe('KAN-247 changes', () => {
+  it('gives now, after and the improvement for Ah, IR, resistance and voltage', () => {
+    const g: Grid = [[c(15100, 4, 3.3), c(15000, 4, 3.3)], [c(14900, 6, 3.3), c(15000, 6, 3.3)]];
+    const s = bestSwap(g, { toleranceMah: 20, irToleranceMohm: 0.05 })!;
+    const ch = changes(s.before, s.after);
+    expect(ch.map((x) => x.key)).toEqual(['ah', 'ir', 'r', 'v']);
+    const ah = ch.find((x) => x.key === 'ah')!;
+    expect(ah.now).toBe(200);
+    expect(ah.improvement).toBe(ah.now - ah.after);
+    const ir = ch.find((x) => x.key === 'ir')!;
+    expect(ir.now).toBeCloseTo(2);
+    expect(ir.after).toBeLessThan(ir.now);
+    expect(ir.improvement).toBeGreaterThan(0);
+  });
+
+  it('leaves out IR figures when the cells have no IR', () => {
+    const g: Grid = [[c(15100), c(15000)], [c(14900), c(15000)]];
+    const s = bestSwap(g)!;
+    expect(changes(s.before, s.after).map((x) => x.key)).toEqual(['ah']);
   });
 });
