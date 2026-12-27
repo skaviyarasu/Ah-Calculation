@@ -3,12 +3,11 @@
  * only extra will be IR value"). The operator types each cell's Ah (mAh), voltage (V) and IR (mOhm) into the S x P
  * grid; the page suggests swaps, one at a time or until no swap helps.
  *
- * Owner goal: every series group contributes the same, so all groups reach cut-off together and the cells inside a
- * group share the current evenly.
- * - Group Ah = sum of its cells; the gap (highest - lowest group) within the tolerance (BR-MFG-008, default 20 mAh).
- * - Group resistance = its cells in parallel: 1 / sum(1 / IR); the gap between groups as small as possible.
- * - Inside a group the cells' IR gap within the IR tolerance (BR-MFG-002, default 1.0 mOhm).
- * - Then the gap of group average voltage.
+ * Owner goal: every series group contributes the same, and the IR is distributed across the series (owner, 27 Dec
+ * 2026): every group gets a mix of low and high IR cells, so every group has the same average IR.
+ * - Group Ah = sum of its cells; the Ah difference (highest - lowest group) within the tolerance (BR-MFG-008, 20 mAh).
+ * - Group IR = average IR of its cells; the IR difference (highest - lowest group) within the IR tolerance.
+ * Both are balanced together from the first swap (each measured against its own tolerance), then voltage.
  * Without IR it balances Ah (then voltage), like the Job Optimizer. Pure functions; the Job Optimizer is not changed.
  */
 
@@ -25,18 +24,19 @@ export type Grid = GridCell[][];
 export interface BalanceOptions {
   /** mAh, default 20 */
   toleranceMah?: number;
-  /** mOhm, default 1.0 */
-  irGapMohm?: number;
+  /** mOhm between the highest and lowest group average IR, default 0.05 */
+  irToleranceMohm?: number;
 }
+export const DEFAULT_IR_TOLERANCE = 0.05;
 
 export interface RowStat {
   totalAh: number | null;
   avgV: number | null;
   totalV: number | null;
-  /** mOhm, cells in parallel; null unless every cell with Ah has an IR */
+  /** mOhm, average IR of the group's cells; null unless every cell with Ah has an IR */
+  avgIr: number | null;
+  /** mOhm, the group's cells in parallel: 1 / sum(1 / IR) */
   groupR: number | null;
-  /** mOhm, highest - lowest IR inside the group */
-  irGap: number | null;
 }
 
 export interface PackStat {
@@ -46,20 +46,19 @@ export interface PackStat {
   rMin: number;
   ahSpread: number | null;
   vDiff: number | null;
-  /** µOhm between the highest and lowest group resistance */
+  /** index of the group with the highest / lowest average IR */
+  irMax: number;
+  irMin: number;
+  /** mOhm, highest - lowest group average IR */
+  irDiff: number | null;
+  /** µOhm between the highest and lowest group resistance (cells in parallel) */
   rSpreadMicro: number | null;
-  rHigh: number;
-  rLow: number;
-  worstIrGap: number | null;
-  worstIrRow: number;
   /** cells with Ah */
   filled: number;
   /** every cell with Ah also has an IR */
   hasIr: boolean;
   ahOk: boolean | null;
   irOk: boolean | null;
-  /** mOhm, highest - lowest IR of all cells; wider than the IR gap = the groups cannot all be alike */
-  irRange: number | null;
 }
 
 export interface Swap {
@@ -89,73 +88,75 @@ export function rowStat(row: GridCell[]): RowStat {
     totalAh: withAh.length ? withAh.reduce((t, c) => t + (c.ah as number), 0) : null,
     avgV: vs.length ? vs.reduce((t, v) => t + v, 0) / vs.length : null,
     totalV: vs.length ? vs.reduce((t, v) => t + v, 0) : null,
+    avgIr: allIr ? irs.reduce((t, r) => t + r, 0) / irs.length : null,
     groupR: allIr ? 1 / irs.reduce((t, r) => t + 1 / r, 0) : null,
-    irGap: irs.length ? spread(irs) : null,
   };
+}
+
+function extremes(xs: (number | null)[]): [number, number] {
+  let hi = 0;
+  let lo = 0;
+  xs.forEach((x, i) => {
+    if ((x ?? -Infinity) > (xs[hi] ?? -Infinity)) hi = i;
+    if ((x ?? Infinity) < (xs[lo] ?? Infinity)) lo = i;
+  });
+  return [hi, lo];
 }
 
 export function packStat(grid: Grid, opts: BalanceOptions = {}): PackStat {
   const tol = opts.toleranceMah ?? 20;
-  const irTol = opts.irGapMohm ?? 1.0;
+  const irTol = opts.irToleranceMohm ?? DEFAULT_IR_TOLERANCE;
   const rows = grid.map(rowStat);
-  let rMax = 0;
-  let rMin = 0;
-  rows.forEach((r, i) => {
-    if ((r.totalAh ?? -Infinity) > (rows[rMax].totalAh ?? -Infinity)) rMax = i;
-    if ((r.totalAh ?? Infinity) < (rows[rMin].totalAh ?? Infinity)) rMin = i;
-  });
+  const [rMax, rMin] = extremes(rows.map((r) => r.totalAh));
   const ahs = rows.map((r) => r.totalAh).filter(ok);
   const ahSpread = ahs.length === rows.length && ahs.length > 0 ? spread(ahs) : null;
   const avgs = rows.map((r) => r.avgV).filter(ok);
   const cells = grid.flat().filter((c) => ok(c.ah));
   const hasIr = cells.length > 0 && cells.every((c) => ok(c.ir) && (c.ir as number) > 0);
-  let rHigh = 0;
-  let rLow = 0;
+  const irs = rows.map((r) => r.avgIr);
+  const [irMax, irMin] = hasIr ? extremes(irs) : [0, 0];
+  const irDiff = hasIr && irs.every(ok) ? spread(irs as number[]) : null;
   const rs = rows.map((r) => r.groupR);
-  if (hasIr)
-    rs.forEach((r, i) => {
-      if ((r ?? -Infinity) > (rs[rHigh] ?? -Infinity)) rHigh = i;
-      if ((r ?? Infinity) < (rs[rLow] ?? Infinity)) rLow = i;
-    });
-  const rAll = rs.filter(ok);
-  const gaps = rows.map((r) => r.irGap);
-  let worstIrRow = 0;
-  gaps.forEach((g, i) => {
-    if ((g ?? -1) > (gaps[worstIrRow] ?? -1)) worstIrRow = i;
-  });
-  const worstIrGap = hasIr ? Math.max(...gaps.filter(ok)) : null;
   return {
     rows,
     rMax,
     rMin,
     ahSpread,
     vDiff: avgs.length > 1 ? spread(avgs) : null,
-    rSpreadMicro: hasIr && rAll.length === rows.length ? spread(rAll) * 1000 : null,
-    rHigh,
-    rLow,
-    worstIrGap,
-    worstIrRow,
+    irMax,
+    irMin,
+    irDiff,
+    rSpreadMicro: hasIr && rs.every(ok) ? spread(rs as number[]) * 1000 : null,
     filled: cells.length,
     hasIr,
     ahOk: ahSpread === null ? null : ahSpread <= tol + 1e-9,
-    irOk: worstIrGap === null ? null : worstIrGap <= irTol + 1e-9,
-    irRange: hasIr ? spread(cells.map((c) => c.ir as number)) : null,
+    irOk: irDiff === null ? null : irDiff <= irTol + 1e-9,
   };
 }
 
-/** Score of a layout from its group figures, compared item by item; lower is better. */
+/**
+ * Score of a layout from its group figures, compared item by item; lower is better.
+ * Ah and IR are each measured against their own tolerance, so both count from the first swap:
+ * 1. how far the Ah and IR differences are over their tolerances;
+ * 2. how far every group is from the average Ah and the average IR (so a move that brings a middle group
+ *    closer still counts; the difference alone changes only when the highest or lowest group moves);
+ * 3. the voltage difference.
+ */
 function score(rows: RowStat[], tol: number, irTol: number, useIr: boolean): number[] {
+  const t = Math.max(tol, 1e-6);
+  const it = Math.max(irTol, 1e-6);
   const ahs = rows.map((r) => r.totalAh ?? 0);
-  const ah = spread(ahs);
-  const ahExcess = Math.max(0, ah - tol);
-  // while the Ah gap is too wide, also count how far every group is from the average, so a move that brings a
-  // middle group closer still counts (the gap alone changes only when the highest or lowest group moves)
-  const mean = ahs.reduce((t, x) => t + x, 0) / ahs.length;
-  const ahDev = ahExcess > 0 ? ahs.reduce((t, x) => t + (x - mean) ** 2, 0) : 0;
-  const irExcess = useIr ? rows.reduce((t, r) => t + Math.max(0, (r.irGap ?? 0) - irTol), 0) : 0;
-  const r = useIr ? spread(rows.map((x) => x.groupR ?? 0)) * 1000 : 0;
+  const ahMean = ahs.reduce((s, x) => s + x, 0) / ahs.length;
+  let excess = Math.max(0, spread(ahs) - tol) / t;
+  let dev = ahs.reduce((s, x) => s + ((x - ahMean) / t) ** 2, 0);
+  if (useIr) {
+    const irs = rows.map((r) => r.avgIr ?? 0);
+    const irMean = irs.reduce((s, x) => s + x, 0) / irs.length;
+    excess += Math.max(0, spread(irs) - irTol) / it;
+    dev += irs.reduce((s, x) => s + ((x - irMean) / it) ** 2, 0);
+  }
   const v = spread(rows.map((x) => x.avgV).filter(ok));
-  return [round(irExcess, 3), round(ahExcess, 1), round(ahDev, 0), round(r, 2), round(ah, 1), round(v, 4)];
+  return [round(excess, 4), round(dev, 4), round(v, 4)];
 }
 const round = (x: number, dp: number) => Math.round(x * 10 ** dp) / 10 ** dp;
 const better = (a: number[], b: number[]) => {
@@ -166,7 +167,7 @@ const better = (a: number[], b: number[]) => {
 /** The one swap of two cells in different groups that helps most, or null when no swap helps. */
 export function bestSwap(grid: Grid, opts: BalanceOptions = {}): Swap | null {
   const tol = opts.toleranceMah ?? 20;
-  const irTol = opts.irGapMohm ?? 1.0;
+  const irTol = opts.irToleranceMohm ?? DEFAULT_IR_TOLERANCE;
   const before = packStat(grid, opts);
   if (before.ahSpread === null || grid.length < 2) return null;
   const useIr = before.hasIr;
@@ -234,13 +235,13 @@ export function tableRows(grid: Grid, stat: PackStat, meta?: Record<string, stri
     out.push(['Pack balancing (Ah, voltage, IR)']);
     for (const [k, v] of Object.entries(meta)) out.push([k, v]);
     if (stat.ahSpread !== null) out.push(['Ah spread (mAh)', Math.round(stat.ahSpread)]);
+    if (stat.irDiff !== null) out.push(['IR difference between series, avg IR (mOhm)', stat.irDiff.toFixed(3)]);
+    if (stat.rSpreadMicro !== null) out.push(['Group resistance difference (µOhm)', Math.round(stat.rSpreadMicro)]);
     if (stat.vDiff !== null) out.push(['Voltage difference (V)', stat.vDiff.toFixed(3)]);
-    if (stat.rSpreadMicro !== null) out.push(['Group resistance gap (µOhm)', Math.round(stat.rSpreadMicro)]);
-    if (stat.worstIrGap !== null) out.push(['Widest IR gap inside a group (mOhm)', stat.worstIrGap.toFixed(2)]);
     out.push([]);
   }
   const p = grid[0]?.length ?? 0;
-  out.push(['Series/Parallel', ...Array.from({ length: p }, (_, j) => `P${j + 1}`), 'Total AH', 'Avg V', 'Total V', 'Group R (mOhm)', 'IR gap (mOhm)']);
+  out.push(['Series/Parallel', ...Array.from({ length: p }, (_, j) => `P${j + 1}`), 'Total AH', 'Avg V', 'Total V', 'Avg IR (mOhm)', 'Group R (mOhm)']);
   grid.forEach((row, i) => {
     const r = stat.rows[i];
     out.push([
@@ -249,8 +250,8 @@ export function tableRows(grid: Grid, stat: PackStat, meta?: Record<string, stri
       r.totalAh === null ? '' : Math.round(r.totalAh),
       r.avgV === null ? '' : r.avgV.toFixed(3),
       r.totalV === null ? '' : r.totalV.toFixed(3),
+      r.avgIr === null ? '' : r.avgIr.toFixed(3),
       r.groupR === null ? '' : r.groupR.toFixed(3),
-      r.irGap === null ? '' : r.irGap.toFixed(2),
     ]);
   });
   return out;
