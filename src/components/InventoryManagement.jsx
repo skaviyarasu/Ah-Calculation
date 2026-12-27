@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { inventory, auth, rbac } from '../lib/supabase';
+import { inventory, auth, rbac, reachableUrl } from '../lib/supabase';
 import { useRole } from '../hooks/useRole';
 import { useBranch } from '../hooks/useBranch';
 import Barcode from './Barcode';
@@ -985,7 +985,7 @@ const branchResolved = !branchLoading;
                                       <td className="px-4 py-3">
                                         {item.image_url ? (
                                           <img 
-                                            src={item.image_url} 
+                                            src={reachableUrl(item.image_url)} 
                                             alt={item.item_name}
                                             className="w-16 h-16 object-cover rounded border border-gray-200"
                                             onError={(e) => {
@@ -1478,7 +1478,7 @@ const branchResolved = !branchLoading;
                           {(imagePreview || itemForm.image_url) && (
                             <div className="w-24 h-24 border border-gray-300 rounded overflow-hidden">
                               <img 
-                                src={imagePreview || itemForm.image_url} 
+                                src={reachableUrl(imagePreview || itemForm.image_url)} 
                                 alt="Preview"
                                 className="w-full h-full object-cover"
                               />
