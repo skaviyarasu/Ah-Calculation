@@ -13,7 +13,7 @@ export const TOUCH_ONLY_QUERY = '(hover: none) and (pointer: coarse)';
 export const LAPTOP_ONLY_GROUPS: ReadonlySet<string> = new Set(['pack', 'grading']);
 
 /** Pages of those groups; they do not open on a phone or tablet. */
-export const LAPTOP_ONLY_VIEWS: ReadonlySet<string> = new Set(['ah-balancer', 'cell-grouping', 'grading-history', 'unassigned-cells']);
+export const LAPTOP_ONLY_VIEWS: ReadonlySet<string> = new Set(['ah-balancer', 'pack-balancing', 'cell-grouping', 'grading-history', 'unassigned-cells']);
 
 export const LAPTOP_ONLY_NOTICE = {
   title: 'Pack manufacturing and cell grading open on a laptop',
