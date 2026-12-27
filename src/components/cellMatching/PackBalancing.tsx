@@ -6,8 +6,8 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { DEFAULT_IR_TOLERANCE, applySwap, bestSwap, demoGrid, emptyGrid, iterate, packStat, resizeGrid, tableRows } from '../../lib/cellMatching/groupBalance.ts';
-import type { Grid, GridCell } from '../../lib/cellMatching/groupBalance.ts';
+import { DEFAULT_IR_TOLERANCE, applySwap, bestSwap, changes, demoGrid, emptyGrid, iterate, packStat, resizeGrid, tableRows } from '../../lib/cellMatching/groupBalance.ts';
+import type { Change, Grid, GridCell, PackStat } from '../../lib/cellMatching/groupBalance.ts';
 import { ConfirmButton, Field, field } from '../vehicleService/ui.tsx';
 
 const DRAFT_KEY = 'genie.packBalancing.draft.v3';
@@ -43,11 +43,20 @@ const num = (text: string): number | null => {
 };
 const show = (x: number | null | undefined, dp: number) => (x === null || x === undefined ? '—' : x.toFixed(dp));
 
-/** `initial` is for the screen check (tools/ui-audit) only. */
-export default function PackBalancing({ initial }: { initial?: Partial<Draft> } = {}) {
-  const [d, setD] = useState<Draft>(() => (initial ? { ...fresh(), ...initial } : loadDraft()));
+/** `initial` and `iterateOnOpen` are for the screen check (tools/ui-audit) only. */
+export default function PackBalancing({ initial, iterateOnOpen }: { initial?: Partial<Draft>; iterateOnOpen?: boolean } = {}) {
+  const [opened] = useState(() => {
+    const start = initial ? { ...fresh(), ...initial } : loadDraft();
+    if (!iterateOnOpen) return { start, run: null };
+    const o = { toleranceMah: start.tol, irToleranceMohm: start.irTol };
+    const r = iterate(start.grid, o);
+    return { start: { ...start, grid: r.grid }, run: { before: packStat(start.grid, o), after: packStat(r.grid, o), swaps: r.swaps } };
+  });
+  const [d, setD] = useState<Draft>(opened.start);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  /** KAN-247: the last iterate run, before -> after */
+  const [lastRun, setLastRun] = useState<{ before: PackStat; after: PackStat; swaps: number } | null>(opened.run);
   const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }));
   useEffect(() => {
     if (initial) return;
@@ -63,14 +72,17 @@ export default function PackBalancing({ initial }: { initial?: Partial<Draft> } 
   const suggestion = useMemo(() => bestSwap(d.grid, opts), [d.grid, opts]);
 
   const setSize = (s: number, p: number) => set({ s, p, grid: resizeGrid(d.grid, s, p) });
-  const setCell = (i: number, j: number, key: keyof GridCell, text: string) =>
+  const setCell = (i: number, j: number, key: keyof GridCell, text: string) => {
+    setLastRun(null);
     setD((x) => ({ ...x, grid: x.grid.map((row, a) => (a !== i ? row : row.map((c, b) => (b !== j ? c : { ...c, [key]: num(text) })))) }));
+  };
 
   const runIterate = () => {
     setBusy(true);
     setMessage(null);
     setTimeout(() => {
       const r = iterate(d.grid, opts);
+      setLastRun(r.swaps ? { before: packStat(d.grid, opts), after: packStat(r.grid, opts), swaps: r.swaps } : null);
       setD((x) => ({ ...x, grid: r.grid }));
       setMessage(r.swaps ? `${r.swaps} swaps made. Move the cells as the table now shows.` : 'No swap helps: the pack is as even as these cells allow.');
       setBusy(false);
@@ -197,12 +209,18 @@ export default function PackBalancing({ initial }: { initial?: Partial<Draft> } 
                   );
                 })}
               </ul>
-              <p className="text-xs text-genie-text-secondary">
-                Pack after: AH spread {show(suggestion.after.ahSpread, 0)} mAh (now {show(suggestion.before.ahSpread, 0)})
-                {suggestion.after.irDiff !== null && ` · IR difference ${suggestion.after.irDiff.toFixed(3)} mΩ (now ${show(suggestion.before.irDiff, 3)})`}
-              </p>
+              <ChangeTiles items={changes(suggestion.before, suggestion.after)} />
               <div className="flex flex-wrap gap-2">
-                <button type="button" className="genie-btn-primary" disabled={busy} onClick={() => set({ grid: applySwap(d.grid, suggestion) })}>
+                <button
+                  type="button"
+                  className="genie-btn-primary"
+                  disabled={busy}
+                  onClick={() => {
+                    setLastRun(null);
+                    setMessage(null);
+                    set({ grid: applySwap(d.grid, suggestion) });
+                  }}
+                >
                   Apply suggested swap
                 </button>
                 <button type="button" className="genie-btn-secondary" disabled={busy} onClick={runIterate}>
@@ -220,6 +238,12 @@ export default function PackBalancing({ initial }: { initial?: Partial<Draft> } 
             </p>
           )}
           {message && <p className="mt-2 text-sm">{message}</p>}
+          {lastRun && (
+            <div className="mt-3 flex flex-col gap-2 border-t border-genie-border pt-3">
+              <p className="text-sm font-semibold">Iterate result: {lastRun.swaps} swaps, before → after</p>
+              <ChangeTiles items={changes(lastRun.before, lastRun.after)} from="Before" />
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-genie-text-secondary">
@@ -293,6 +317,32 @@ export default function PackBalancing({ initial }: { initial?: Partial<Draft> } 
           Amber row = most Ah, green row = least Ah. The suggested swap is ringed: amber = the first cell, navy = the cell to swap it with. Avg IR marks the highest and lowest series; red = their difference is above the IR tolerance.
         </p>
       </section>
+    </div>
+  );
+}
+
+/** KAN-247: now, after and the improvement for each pack figure, like the Job Optimizer's Improvement / After Spread. */
+function ChangeTiles({ items, from = 'Now' }: { items: Change[]; from?: string }) {
+  return (
+    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+      {items.map((x) => {
+        const better = x.improvement > 10 ** -(x.dp + 1);
+        const worse = x.improvement < -(10 ** -(x.dp + 1));
+        return (
+          <div key={x.key} className="flex flex-col gap-1 rounded-genie-md border border-genie-border px-4 py-3">
+            <span className="text-xs text-genie-text-secondary">{x.label}</span>
+            <span className="text-sm">
+              {from} {x.now.toFixed(x.dp)} → after{' '}
+              <b className={x.withinAfter === false ? 'text-genie-danger-fg' : ''}>
+                {x.after.toFixed(x.dp)} {x.unit}
+              </b>
+            </span>
+            <span className={`text-sm font-semibold ${better ? 'text-genie-success-fg' : worse ? 'text-genie-danger-fg' : 'text-genie-text-secondary'}`}>
+              {better ? `Improvement ${x.improvement.toFixed(x.dp)} ${x.unit}` : worse ? `Worse by ${(-x.improvement).toFixed(x.dp)} ${x.unit}` : 'No change'}
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }

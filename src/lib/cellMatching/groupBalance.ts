@@ -269,3 +269,30 @@ export function demoGrid(s: number, p: number, seed = Date.now()): Grid {
     })),
   );
 }
+
+export interface Change {
+  key: 'ah' | 'ir' | 'r' | 'v';
+  label: string;
+  unit: string;
+  dp: number;
+  now: number;
+  after: number;
+  /** now - after: more than 0 = better (smaller difference) */
+  improvement: number;
+  /** the difference after is within its tolerance (null = no tolerance for this figure) */
+  withinAfter: boolean | null;
+}
+
+/** KAN-247: how a swap (or a whole iterate run) changes the pack figures: now, after and the improvement. */
+export function changes(before: PackStat, after: PackStat): Change[] {
+  const out: Change[] = [];
+  const add = (key: Change['key'], label: string, unit: string, dp: number, a: number | null, b: number | null, within: boolean | null) => {
+    if (a === null || b === null) return;
+    out.push({ key, label, unit, dp, now: a, after: b, improvement: a - b, withinAfter: within });
+  };
+  add('ah', 'AH spread', 'mAh', 0, before.ahSpread, after.ahSpread, after.ahOk);
+  add('ir', 'IR difference (avg IR)', 'mΩ', 3, before.irDiff, after.irDiff, after.irOk);
+  add('r', 'Group resistance difference', 'µΩ', 0, before.rSpreadMicro, after.rSpreadMicro, null);
+  add('v', 'Voltage difference', 'V', 3, before.vDiff, after.vDiff, null);
+  return out;
+}

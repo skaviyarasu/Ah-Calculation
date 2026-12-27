@@ -33,7 +33,7 @@ import PriceLists from '../../src/components/sales/PriceLists.tsx';
 import { dashboardApi, goalsApi, leadsApi, salesApi, targetsApi, todayApi } from './salesFixtures.ts';
 import ExpoLeads from '../../src/components/marketing/ExpoLeads.tsx';
 import PackBalancing from '../../src/components/cellMatching/PackBalancing.tsx';
-import { PACK_BALANCING_BALANCED, PACK_BALANCING_SAMPLE } from './packBalancingFixtures.ts';
+import { PACK_BALANCING_SAMPLE } from './packBalancingFixtures.ts';
 import { expoLeadsApi } from './marketingFixtures.ts';
 import ProductionLine from '../../src/components/production/ProductionLine.tsx';
 import { PRODUCTION_NOW, productionApi } from './productionFixtures.ts';
@@ -83,7 +83,7 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'production-line': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin={false} nowMs={PRODUCTION_NOW} initialTab="line" /> },
   'production-orders': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin nowMs={PRODUCTION_NOW} initialTab="orders" /> },
   'pack-balancing': { label: 'Pack balancing', render: () => <PackBalancing initial={PACK_BALANCING_SAMPLE} /> },
-  'pack-balancing-result': { label: 'Pack balancing', render: () => <PackBalancing initial={PACK_BALANCING_BALANCED} /> },
+  'pack-balancing-result': { label: 'Pack balancing', render: () => <PackBalancing initial={PACK_BALANCING_SAMPLE} iterateOnOpen /> },
   'production-output': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin nowMs={PRODUCTION_NOW} initialTab="output" /> },
   'production-times': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin nowMs={PRODUCTION_NOW} initialTab="times" /> },
   'production-flow': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin nowMs={PRODUCTION_NOW} initialTab="flow" /> },
