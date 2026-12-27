@@ -1,254 +1,308 @@
 /**
- * KAN-246: Pack balancing, a separate page in Pack manufacturing (the Job Optimizer is not changed).
- * The operator enters the values written on each cell (Ah, voltage, IR); the page numbers the cells and places
- * them so every series group has the same Ah and the same group resistance, and the cells inside a group are close
- * in IR. Nothing is saved to the database; the draft stays on this computer.
+ * KAN-246: Pack balancing, a separate page in Pack manufacturing, worked like the Job Optimizer with the IR added
+ * (owner, 27 Dec 2026). The operator types each cell's Ah (mAh), voltage (V) and IR (mOhm) into the S x P grid,
+ * then applies the suggested swap or iterates until no swap helps. The Job Optimizer is not changed.
+ * Nothing is saved to the database; the draft stays on this computer.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { balancePack, balanceProblem, layoutCsv, parseCells } from '../../lib/cellMatching/groupBalance.ts';
-import type { BalanceSummary } from '../../lib/cellMatching/groupBalance.ts';
-import { ErrorBox, Field, KindNotice, field } from '../vehicleService/ui.tsx';
+import * as XLSX from 'xlsx';
+import { applySwap, bestSwap, demoGrid, emptyGrid, iterate, packStat, resizeGrid, tableRows } from '../../lib/cellMatching/groupBalance.ts';
+import type { Grid, GridCell } from '../../lib/cellMatching/groupBalance.ts';
+import { ConfirmButton, Field, KindNotice, field } from '../vehicleService/ui.tsx';
 
-const DRAFT_KEY = 'genie.packBalancing.draft';
+const DRAFT_KEY = 'genie.packBalancing.draft.v2';
+const today = () => new Date().toISOString().slice(0, 10);
 
-interface Draft {
-  s: string;
-  p: string;
-  tol: string;
-  ir: string;
-  text: string;
+export interface Draft {
+  customer: string;
+  jobCard: string;
+  date: string;
+  spec: string;
+  s: number;
+  p: number;
+  tol: number;
+  irGap: number;
+  grid: Grid;
 }
-const EMPTY: Draft = { s: '16', p: '4', tol: '20', ir: '1.0', text: '' };
+const fresh = (): Draft => ({ customer: '', jobCard: '', date: today(), spec: '', s: 16, p: 4, tol: 20, irGap: 1, grid: emptyGrid(16, 4) });
 
 function loadDraft(): Draft {
   try {
-    return { ...EMPTY, ...(JSON.parse(localStorage.getItem(DRAFT_KEY) ?? '{}') as Partial<Draft>) };
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null') as Draft | null;
+    if (d && Array.isArray(d.grid)) return { ...fresh(), ...d, grid: resizeGrid(d.grid, d.s, d.p) };
   } catch {
-    return EMPTY;
+    /* no draft */
   }
+  return fresh();
 }
 
-const ah = (mah: number) => `${(mah / 1000).toFixed(3)} Ah`;
-const mohm = (x: number | null) => (x === null ? '—' : `${x.toFixed(2)} mΩ`);
+const num = (text: string): number | null => {
+  const n = Number(text.trim().replace(',', '.'));
+  return text.trim() === '' || !Number.isFinite(n) ? null : n;
+};
+const show = (x: number | null | undefined, dp: number) => (x === null || x === undefined ? '—' : x.toFixed(dp));
 
-/** `initial` and `balanceNow` are for the screen check (tools/ui-audit) only. */
-export default function PackBalancing({ initial, balanceNow }: { initial?: Partial<Draft>; balanceNow?: boolean } = {}) {
-  const [draft, setDraft] = useState<Draft>(() => (initial ? { ...EMPTY, ...initial } : loadDraft()));
-  const [result, setResult] = useState<BalanceSummary | null>(() => {
-    if (!balanceNow || !initial) return null;
-    const d = { ...EMPTY, ...initial };
-    return balancePack(parseCells(d.text).cells, Number(d.s), Number(d.p), { toleranceMah: Number(d.tol), irSpreadMohm: Number(d.ir) });
-  });
-  const [error, setError] = useState<string | null>(null);
+/** `initial` is for the screen check (tools/ui-audit) only. */
+export default function PackBalancing({ initial }: { initial?: Partial<Draft> } = {}) {
+  const [d, setD] = useState<Draft>(() => (initial ? { ...fresh(), ...initial } : loadDraft()));
   const [busy, setBusy] = useState(false);
-  const set = (patch: Partial<Draft>) => {
-    setDraft((d) => ({ ...d, ...patch }));
-    setResult(null);
-  };
+  const [message, setMessage] = useState<string | null>(null);
+  const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }));
   useEffect(() => {
+    if (initial) return;
     try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
     } catch {
       /* private mode: no draft */
     }
-  }, [draft]);
+  }, [d, initial]);
 
-  const parsed = useMemo(() => parseCells(draft.text), [draft.text]);
-  const s = Number(draft.s);
-  const p = Number(draft.p);
-  const problem = parsed.errors.length ? `Fix line ${parsed.errors[0].line}: ${parsed.errors[0].text}` : balanceProblem(parsed.cells, s, p);
+  const opts = useMemo(() => ({ toleranceMah: d.tol, irGapMohm: d.irGap }), [d.tol, d.irGap]);
+  const stat = useMemo(() => packStat(d.grid, opts), [d.grid, opts]);
+  const suggestion = useMemo(() => bestSwap(d.grid, opts), [d.grid, opts]);
 
-  const run = () => {
-    setError(null);
+  const setSize = (s: number, p: number) => set({ s, p, grid: resizeGrid(d.grid, s, p) });
+  const setCell = (i: number, j: number, key: keyof GridCell, text: string) =>
+    setD((x) => ({ ...x, grid: x.grid.map((row, a) => (a !== i ? row : row.map((c, b) => (b !== j ? c : { ...c, [key]: num(text) })))) }));
+
+  const runIterate = () => {
     setBusy(true);
-    // let the button show "Balancing…" before the work starts
+    setMessage(null);
     setTimeout(() => {
-      try {
-        setResult(balancePack(parsed.cells, s, p, { toleranceMah: Number(draft.tol) || 20, irSpreadMohm: Number(draft.ir) || 1 }));
-      } catch (e) {
-        setError(e instanceof Error ? e.message : String(e));
-      } finally {
-        setBusy(false);
-      }
+      const r = iterate(d.grid, opts);
+      setD((x) => ({ ...x, grid: r.grid }));
+      setMessage(r.swaps ? `${r.swaps} swaps made. Move the cells as the table now shows.` : 'No swap helps: the pack is as even as these cells allow.');
+      setBusy(false);
     }, 20);
   };
 
-  const download = () => {
-    if (!result) return;
-    const blob = new Blob([layoutCsv(result)], { type: 'text/csv' });
+  const meta = () => ({ Customer: d.customer, 'Job card #': d.jobCard, Date: d.date, 'Battery spec': d.spec, Pack: `${d.s}S${d.p}P` });
+  const fileName = (ext: string) => `Pack_balancing_${d.jobCard || 'Job'}_${d.s}Sx${d.p}P.${ext}`;
+  const download = (blob: Blob, name: string) => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `pack-balancing-${s}S${p}P-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = name;
     a.click();
-    URL.revokeObjectURL(a.href);
+    setTimeout(() => URL.revokeObjectURL(a.href), 0);
+  };
+  const asText = (sep: string) =>
+    tableRows(d.grid, stat, meta())
+      .map((r) => r.map((x) => (sep === ',' && /[",\n]/.test(String(x)) ? `"${String(x).replace(/"/g, '""')}"` : String(x))).join(sep))
+      .join('\n');
+  const copy = (sep: string, label: string) => {
+    if (!navigator.clipboard) return setMessage('Copy does not work here; use Export instead.');
+    navigator.clipboard.writeText(asText(sep)).then(
+      () => setMessage(`Table copied as ${label}.`),
+      () => setMessage('Copy does not work here; use Export instead.'),
+    );
+  };
+  const exportCsv = () => download(new Blob([asText(',')], { type: 'text/csv;charset=utf-8' }), fileName('csv'));
+  const exportXlsx = () => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(tableRows(d.grid, stat, meta())), 'Report');
+    const out = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+    download(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), fileName('xlsx'));
+  };
+
+  const ring = (i: number, j: number) => {
+    if (!suggestion) return '';
+    if (suggestion.a[0] === i && suggestion.a[1] === j) return 'ring-2 ring-genie-warning-fg';
+    if (suggestion.b[0] === i && suggestion.b[1] === j) return 'ring-2 ring-genie-primary';
+    return '';
   };
 
   return (
     <div className="flex flex-col gap-4">
       <section className="genie-card">
-        <h3 className="genie-card-title">Pack</h3>
-        <p className="text-sm text-genie-text-secondary">
-          Every series group should give the same: the same Ah, so all groups reach cut-off together, and the same resistance, so they drop the same voltage under load. Inside a
-          group the cells should be close in IR, so they share the current evenly.
-        </p>
-        <div className="flex flex-wrap gap-4">
-          <Field label="Series (S)" className="basis-28">
-            <input className={field} inputMode="numeric" value={draft.s} onChange={(e) => set({ s: e.target.value })} />
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="genie-card-title">Pack balancing · Ah, voltage and IR</h3>
+            <p className="text-sm text-genie-text-secondary">
+              Like the Job Optimizer, with the IR of each cell added. Every series group should have the same Ah and the same resistance, and the cells inside a group close IR.
+            </p>
+          </div>
+          <ConfirmButton question="Clear this job and start a new one?" confirmLabel="Start new job" onConfirm={() => setD(fresh())}>
+            New job
+          </ConfirmButton>
+        </div>
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <Field label="Customer name" className="">
+            <input className={field} value={d.customer} onChange={(e) => set({ customer: e.target.value })} />
           </Field>
-          <Field label="Parallel (P)" className="basis-28">
-            <input className={field} inputMode="numeric" value={draft.p} onChange={(e) => set({ p: e.target.value })} />
+          <Field label="Job card #" className="">
+            <input className={field} value={d.jobCard} onChange={(e) => set({ jobCard: e.target.value })} />
           </Field>
-          <Field label="Ah gap between groups, at most (mAh)" className="basis-64">
-            <input className={field} inputMode="decimal" value={draft.tol} onChange={(e) => set({ tol: e.target.value })} />
+          <Field label="Date" className="">
+            <input className={field} type="date" value={d.date} onChange={(e) => set({ date: e.target.value })} />
           </Field>
-          <Field label="IR gap inside a group, at most (mΩ)" className="basis-64">
-            <input className={field} inputMode="decimal" value={draft.ir} onChange={(e) => set({ ir: e.target.value })} />
+          <Field label="Battery specification" className="">
+            <input className={field} value={d.spec} placeholder="e.g. 51.2V 60Ah LFP" onChange={(e) => set({ spec: e.target.value })} />
           </Field>
         </div>
       </section>
 
       <section className="genie-card">
-        <h3 className="genie-card-title">Cells</h3>
-        <p className="text-sm text-genie-text-secondary">
-          One cell per line, as written on the cell: Ah, voltage, IR. Paste from Excel or type, e.g. <span className="font-mono">15.12 3.312 4.6</span>. A label first is allowed
-          (e.g. <span className="font-mono">0-5-12 15.12 3.312 4.6</span>). Ah or mAh, V or mV, IR in mΩ. Write the number the page gives on each cell.
-        </p>
-        <Field label={`Cells (${parsed.cells.length} read${s > 0 && p > 0 ? `, ${s * p} needed` : ''})`} className="basis-full">
-          <textarea className={`${field} h-48 font-mono`} value={draft.text} onChange={(e) => set({ text: e.target.value })} spellCheck={false} />
-        </Field>
-        {parsed.errors.length > 0 && (
-          <ul className="text-sm text-genie-danger-fg">
-            {parsed.errors.slice(0, 5).map((e) => (
-              <li key={e.line}>
-                Line {e.line}: {e.text}
-              </li>
-            ))}
-            {parsed.errors.length > 5 && <li>… and {parsed.errors.length - 5} more lines.</li>}
-          </ul>
+        <div className="grid gap-4 md:grid-cols-4">
+          <Field label="Series (S)" className="">
+            <input className={field} type="number" min={1} value={d.s} onChange={(e) => setSize(Math.max(1, Number(e.target.value) || 1), d.p)} />
+          </Field>
+          <Field label="Parallel (P)" className="">
+            <input className={field} type="number" min={1} value={d.p} onChange={(e) => setSize(d.s, Math.max(1, Number(e.target.value) || 1))} />
+          </Field>
+          <Field label="Tolerance (mAh)" className="">
+            <input className={field} type="number" min={0} value={d.tol} onChange={(e) => set({ tol: Number(e.target.value) || 0 })} />
+          </Field>
+          <Field label="IR gap inside a group (mΩ)" className="">
+            <input className={field} type="number" min={0} step="0.1" value={d.irGap} onChange={(e) => set({ irGap: Number(e.target.value) || 0 })} />
+          </Field>
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <Metric label="AH spread" value={`${show(stat.ahSpread, 0)} mAh`} bad={stat.ahOk === false} />
+          <Metric label="Row extremes" value={`Max S${stat.rMax + 1} · Min S${stat.rMin + 1}`} />
+          <Metric label="Avg V (max | min)" value={`${show(stat.rows[stat.rMax]?.avgV, 3)} | ${show(stat.rows[stat.rMin]?.avgV, 3)}`} />
+          <Metric label="Voltage difference" value={`${show(stat.vDiff, 3)} V`} />
+          <Metric
+            label="Group resistance gap"
+            value={stat.rSpreadMicro === null ? '— (enter IR for every cell)' : `${stat.rSpreadMicro.toFixed(0)} µΩ · high S${stat.rHigh + 1} · low S${stat.rLow + 1}`}
+          />
+          <Metric label="Widest IR gap inside a group" value={stat.worstIrGap === null ? '—' : `${stat.worstIrGap.toFixed(2)} mΩ · S${stat.worstIrRow + 1}`} bad={stat.irOk === false} />
+        </div>
+
+        {stat.irRange !== null && stat.irRange > d.irGap + 1e-9 && stat.irOk === false && !suggestion && (
+          <KindNotice title={`These cells span ${stat.irRange.toFixed(2)} mΩ of IR, more than the ${d.irGap} mΩ allowed inside a group`}>
+            Some groups then get low-IR cells and others high-IR cells, so the groups cannot all have the same resistance. Use cells of one resistance band for one pack.
+          </KindNotice>
         )}
-        {parsed.cells.length > 0 && (
-          <details>
-            <summary className="cursor-pointer text-sm">Cell numbers ({parsed.cells.length})</summary>
-            <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm md:grid-cols-4">
-              {parsed.cells.map((c) => (
-                <span key={c.no}>
-                  <span className="font-semibold">#{c.no}</span> {c.label && `${c.label} · `}
-                  {ah(c.mah)}
-                  {c.mohm !== null ? ` · ${c.mohm} mΩ` : ''}
-                </span>
-              ))}
+
+        <div className="rounded-genie-md border border-genie-border px-4 py-4">
+          {suggestion ? (
+            <div className="flex flex-col gap-2">
+              <p className="text-sm font-semibold">Suggested swap</p>
+              <p className="text-sm">
+                Swap <b>S{suggestion.a[0] + 1}:P{suggestion.a[1] + 1}</b> with <b>S{suggestion.b[0] + 1}:P{suggestion.b[1] + 1}</b>.
+              </p>
+              <p className="text-xs text-genie-text-secondary">
+                After: AH spread {show(suggestion.after.ahSpread, 0)} mAh (now {show(suggestion.before.ahSpread, 0)})
+                {suggestion.after.rSpreadMicro !== null && ` · group resistance gap ${suggestion.after.rSpreadMicro.toFixed(0)} µΩ (now ${show(suggestion.before.rSpreadMicro, 0)})`}
+                {suggestion.after.worstIrGap !== null && ` · widest IR gap ${suggestion.after.worstIrGap.toFixed(2)} mΩ (now ${show(suggestion.before.worstIrGap, 2)})`}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className="genie-btn-primary" disabled={busy} onClick={() => set({ grid: applySwap(d.grid, suggestion) })}>
+                  Apply suggested swap
+                </button>
+                <button type="button" className="genie-btn-secondary" disabled={busy} onClick={runIterate}>
+                  {busy ? 'Working…' : 'Iterate to balance'}
+                </button>
+              </div>
             </div>
-          </details>
-        )}
-        <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className="genie-btn-primary" disabled={Boolean(problem) || busy} onClick={run}>
-            {busy ? 'Balancing…' : 'Balance the pack'}
+          ) : (
+            <p className="text-sm text-genie-text-secondary">
+              {stat.filled === 0
+                ? 'Enter the Ah, voltage and IR of every cell to get swap suggestions.'
+                : stat.ahSpread === null
+                  ? 'Enter the Ah of every cell to get swap suggestions.'
+                  : 'No swap helps: the pack is as even as these cells allow.'}
+            </p>
+          )}
+          {message && <p className="mt-2 text-sm">{message}</p>}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-genie-text-secondary">
+          <p>Enter Ah (mAh), V and IR (mΩ) of each cell directly in the matrix, as written on the cell.</p>
+          <button type="button" className="genie-btn-secondary" onClick={() => set({ grid: demoGrid(d.s, d.p) })}>
+            Generate demo data
           </button>
-          {problem && <span className="text-sm text-genie-text-secondary">{problem}</span>}
         </div>
       </section>
 
-      <ErrorBox message={error} />
-      {result && <Result result={result} onDownload={download} />}
-    </div>
-  );
-}
-
-function Result({ result, onDownload }: { result: BalanceSummary; onDownload: () => void }) {
-  const p = result.groups[0]?.cells.length ?? 0;
-  const maxR = Math.max(...result.groups.map((g) => g.mohm ?? 0));
-  const minR = Math.min(...result.groups.map((g) => g.mohm ?? 0));
-  const allOk = result.ahOk && result.irOk !== false;
-  return (
-    <>
-      {allOk ? (
-        <section className="genie-card border-genie-success-border">
-          <h3 className="genie-card-title">Balanced</h3>
-          <Checks result={result} />
-        </section>
-      ) : (
-        <KindNotice title="Not fully balanced with these cells" next="Next: add more cells to choose from, or replace the cells shown in red, then balance again.">
-          <Checks result={result} />
-        </KindNotice>
-      )}
       <section className="genie-card">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="genie-card-title">Where each cell goes</h3>
-          <button type="button" className="genie-btn-secondary" onClick={onDownload}>
-            Download (CSV)
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" className="genie-btn-secondary" onClick={() => copy('\t', 'TSV')}>
+            Copy table TSV
+          </button>
+          <button type="button" className="genie-btn-secondary" onClick={() => copy(',', 'CSV')}>
+            Copy table CSV
+          </button>
+          <button type="button" className="genie-btn-secondary" onClick={exportCsv}>
+            Export table CSV
+          </button>
+          <button type="button" className="genie-btn-secondary" onClick={exportXlsx}>
+            Export table Excel
           </button>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-sm">
+          <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-genie-text-secondary">
-                <th className="py-2 pr-3">Group</th>
-                {Array.from({ length: p }, (_, i) => (
-                  <th key={i} className="py-2 pr-3">
-                    P{i + 1}
+                <th className="px-2 py-2">Series\Parallel</th>
+                {Array.from({ length: d.p }, (_, j) => (
+                  <th key={j} className="px-2 py-2">
+                    P{j + 1}
                   </th>
                 ))}
-                <th className="py-2 pr-3">Group Ah</th>
-                <th className="py-2 pr-3">Group resistance</th>
-                <th className="py-2 pr-3">IR gap inside</th>
-                {result.vSpread !== null && <th className="py-2 pr-3">Avg voltage</th>}
+                <th className="px-2 py-2">Total AH</th>
+                <th className="px-2 py-2">Avg V</th>
+                <th className="px-2 py-2">Total V</th>
+                <th className="px-2 py-2">Group R (mΩ)</th>
+                <th className="px-2 py-2">IR gap (mΩ)</th>
               </tr>
             </thead>
             <tbody>
-              {result.groups.map((g) => {
-                const irBad = g.irSpread !== null && g.irSpread > result.irSpreadMohm + 1e-9;
+              {d.grid.map((row, i) => {
+                const r = stat.rows[i];
+                const bg = stat.ahSpread !== null && stat.ahSpread > 0 ? (i === stat.rMax ? 'bg-genie-warning-bg' : i === stat.rMin ? 'bg-genie-success-bg' : '') : '';
+                const irBad = r.irGap !== null && stat.hasIr && r.irGap > d.irGap + 1e-9;
                 return (
-                  <tr key={g.s} className="border-t border-genie-border">
-                    <td className="py-2 pr-3 font-semibold">S{g.s}</td>
-                    {g.cells.map((c) => (
-                      <td key={c.no} className="py-2 pr-3">
-                        <span className="font-semibold">#{c.no}</span>
-                        <span className="block text-xs text-genie-text-secondary">
-                          {c.label && `${c.label} · `}
-                          {ah(c.mah)}
-                          {c.mohm !== null ? ` · ${c.mohm} mΩ` : ''}
-                        </span>
+                  <tr key={i} className={`border-t border-genie-border ${bg}`}>
+                    <td className="px-2 py-2 font-semibold">S{i + 1}</td>
+                    {row.map((c, j) => (
+                      <td key={j} className="px-1 py-2 align-top">
+                        <CellInputs cell={c} ring={ring(i, j)} onChange={(k, t) => setCell(i, j, k, t)} label={`S${i + 1} P${j + 1}`} />
                       </td>
                     ))}
-                    <td className="py-2 pr-3">{ah(g.mah)}</td>
-                    <td className={`py-2 pr-3 ${g.mohm !== null && maxR > minR && (g.mohm === maxR || g.mohm === minR) ? 'font-semibold' : ''}`}>{g.mohm === null ? '—' : `${g.mohm.toFixed(3)} mΩ`}</td>
-                    <td className={`py-2 pr-3 ${irBad ? 'font-semibold text-genie-danger-fg' : ''}`}>{mohm(g.irSpread)}</td>
-                    {result.vSpread !== null && <td className="py-2 pr-3">{g.mv === null ? '—' : `${Math.round(g.mv)} mV`}</td>}
+                    <td className="px-2 py-2 font-semibold">{r.totalAh === null ? '—' : Math.round(r.totalAh)}</td>
+                    <td className="px-2 py-2">{show(r.avgV, 3)}</td>
+                    <td className="px-2 py-2">{show(r.totalV, 3)}</td>
+                    <td className={`px-2 py-2 ${stat.hasIr && stat.rHigh !== stat.rLow && (i === stat.rHigh || i === stat.rLow) ? 'font-semibold' : ''}`}>{show(r.groupR, 3)}</td>
+                    <td className={`px-2 py-2 ${irBad ? 'font-semibold text-genie-danger-fg' : ''}`}>{show(r.irGap, 2)}</td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
         </div>
-        {result.spares.length > 0 && (
-          <p className="text-sm">
-            <span className="font-semibold">Spare cells ({result.spares.length}), not in this pack:</span> {result.spares.map((c) => `#${c.no}`).join(', ')}
-          </p>
-        )}
+        <p className="text-xs text-genie-text-secondary">
+          Amber row = most Ah, green row = least Ah. The suggested swap is ringed: amber = the first cell, navy = the cell to swap it with. IR gap in red = above the allowed gap.
+        </p>
       </section>
-    </>
+    </div>
   );
 }
 
-function Checks({ result }: { result: BalanceSummary }) {
+function Metric({ label, value, bad }: { label: string; value: string; bad?: boolean }) {
   return (
-    <ul className="flex flex-col gap-1 text-sm">
-      <li className={result.ahOk ? '' : 'font-semibold text-genie-danger-fg'}>
-        Ah gap between groups: {result.ahSpread.toFixed(0)} mAh (at most {result.toleranceMah} mAh) {result.ahOk ? '✓' : '✗'}
-      </li>
-      {result.rSpreadMicro !== null && <li>Resistance gap between groups: {result.rSpreadMicro.toFixed(0)} µΩ (as small as the cells allow)</li>}
-      {result.worstIrSpread !== null && (
-        <li className={result.irOk ? '' : 'font-semibold text-genie-danger-fg'}>
-          Widest IR gap inside a group: {result.worstIrSpread.toFixed(2)} mΩ (at most {result.irSpreadMohm} mΩ) {result.irOk ? '✓' : '✗'}
-        </li>
-      )}
-      {result.vSpread !== null && <li>Average voltage gap between groups: {result.vSpread.toFixed(0)} mV</li>}
-      {result.irRange !== null && result.irRange > result.irSpreadMohm + 1e-9 && (
-        <li className="text-genie-warning-fg">
-          These cells span {result.irRange.toFixed(2)} mΩ of IR, more than the {result.irSpreadMohm} mΩ allowed inside a group. Then some groups get low-IR cells and others
-          high-IR cells, so the groups cannot have the same resistance. Use cells of one resistance band for one pack.
-        </li>
-      )}
-    </ul>
+    <div className="flex items-center justify-between gap-3 rounded-genie-md border border-genie-border px-4 py-3">
+      <span className="text-xs text-genie-text-secondary">{label}</span>
+      <span className={`text-sm font-semibold ${bad ? 'text-genie-danger-fg' : ''}`}>{value}</span>
+    </div>
+  );
+}
+
+/** The three readings of one cell. */
+function CellInputs({ cell, ring, onChange, label }: { cell: GridCell; ring: string; onChange: (k: keyof GridCell, text: string) => void; label: string }) {
+  const box = `${field} min-w-[84px] px-2 py-1 text-sm ${ring}`;
+  const one = (k: keyof GridCell, name: string, step: string) => (
+    <label className="block">
+      <span className="text-xs text-genie-text-secondary">{name}</span>
+      <input aria-label={`${label} ${name}`} className={box} type="number" step={step} inputMode="decimal" value={cell[k] ?? ''} onChange={(e) => onChange(k, e.target.value)} />
+    </label>
+  );
+  return (
+    <div className="flex flex-col gap-1">
+      {one('ah', 'AH', '1')}
+      {one('v', 'V', 'any')}
+      {one('ir', 'IR', 'any')}
+    </div>
   );
 }

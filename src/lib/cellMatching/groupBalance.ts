@@ -1,149 +1,161 @@
 /**
- * KAN-246: pack balancing from the values written on each cell (Ah, voltage, IR).
- * Goal (owner, 27 Dec 2026): every series group contributes the same, so all groups reach cut-off together
- * and the cells inside a group share the current evenly.
+ * KAN-246: pack balancing with IR, worked like the Job Optimizer (owner, 27 Dec 2026: "similar to the Job Optimizer,
+ * only extra will be IR value"). The operator types each cell's Ah (mAh), voltage (V) and IR (mOhm) into the S x P
+ * grid; the page suggests swaps, one at a time or until no swap helps.
  *
- * - Group Ah = sum of its cells' Ah; the spread (highest - lowest group) should be within the Ah tolerance
- *   (BR-MFG-008, default 20 mAh).
- * - Group resistance = its P cells in parallel: 1 / sum(1 / IR). The spread between groups as small as possible.
- * - Inside a group the cells' IR spread within the tolerance (BR-MFG-002, default 1.0 mOhm).
- * - Then the spread of group average voltage.
- * With more cells than S x P, the S x P cells with the closest IR are used and the rest are spares;
- * spares can still swap in during balancing. Pure functions; nothing is saved.
+ * Owner goal: every series group contributes the same, so all groups reach cut-off together and the cells inside a
+ * group share the current evenly.
+ * - Group Ah = sum of its cells; the gap (highest - lowest group) within the tolerance (BR-MFG-008, default 20 mAh).
+ * - Group resistance = its cells in parallel: 1 / sum(1 / IR); the gap between groups as small as possible.
+ * - Inside a group the cells' IR gap within the IR tolerance (BR-MFG-002, default 1.0 mOhm).
+ * - Then the gap of group average voltage.
+ * Without IR it balances Ah (then voltage), like the Job Optimizer. Pure functions; the Job Optimizer is not changed.
  */
 
-export interface InputCell {
-  /** Number the page gives the cell (1, 2, 3 ...); the operator writes it on the cell. */
-  no: number;
-  /** What is already written on the cell, if anything (optional). */
-  label: string;
-  mah: number;
-  /** mV, optional */
-  mv: number | null;
-  /** mOhm, optional (all cells or none) */
-  mohm: number | null;
+export interface GridCell {
+  /** mAh */
+  ah: number | null;
+  /** V */
+  v: number | null;
+  /** mOhm */
+  ir: number | null;
 }
+export type Grid = GridCell[][];
 
-export interface GroupBalanceOptions {
+export interface BalanceOptions {
+  /** mAh, default 20 */
   toleranceMah?: number;
-  irSpreadMohm?: number;
-  /** Most improvement passes. Default 300. */
-  maxPasses?: number;
+  /** mOhm, default 1.0 */
+  irGapMohm?: number;
 }
 
-export interface GroupStat {
-  /** 1-based series group */
-  s: number;
-  cells: InputCell[];
-  mah: number;
-  /** mOhm, group in parallel; null without IR */
-  mohm: number | null;
-  /** mOhm, highest - lowest IR inside the group; null without IR */
-  irSpread: number | null;
-  /** mV average; null without voltage */
-  mv: number | null;
+export interface RowStat {
+  totalAh: number | null;
+  avgV: number | null;
+  totalV: number | null;
+  /** mOhm, cells in parallel; null unless every cell with Ah has an IR */
+  groupR: number | null;
+  /** mOhm, highest - lowest IR inside the group */
+  irGap: number | null;
 }
 
-export interface BalanceSummary {
-  groups: GroupStat[];
-  spares: InputCell[];
-  ahSpread: number;
-  /** µOhm between the highest and lowest group resistance; null without IR */
+export interface PackStat {
+  rows: RowStat[];
+  /** index of the group with the most / least Ah */
+  rMax: number;
+  rMin: number;
+  ahSpread: number | null;
+  vDiff: number | null;
+  /** µOhm between the highest and lowest group resistance */
   rSpreadMicro: number | null;
-  /** mOhm, the widest IR spread inside one group; null without IR */
-  worstIrSpread: number | null;
-  vSpread: number | null;
-  /** mOhm, highest - lowest IR of all cells in the pack; wider than the IR gap = groups cannot all be alike */
-  irRange: number | null;
-  ahOk: boolean;
+  rHigh: number;
+  rLow: number;
+  worstIrGap: number | null;
+  worstIrRow: number;
+  /** cells with Ah */
+  filled: number;
+  /** every cell with Ah also has an IR */
+  hasIr: boolean;
+  ahOk: boolean | null;
   irOk: boolean | null;
-  toleranceMah: number;
-  irSpreadMohm: number;
+  /** mOhm, highest - lowest IR of all cells; wider than the IR gap = the groups cannot all be alike */
+  irRange: number | null;
 }
 
-export interface ParseResult {
-  cells: InputCell[];
-  /** line number (1-based) and what is wrong */
-  errors: Array<{ line: number; text: string }>;
+export interface Swap {
+  a: [number, number];
+  b: [number, number];
+  before: PackStat;
+  after: PackStat;
 }
 
-const toMah = (x: number) => (x < 1000 ? x * 1000 : x);
-const toMv = (x: number) => (x < 100 ? x * 1000 : x);
-const toMohm = (x: number) => (x > 0 && x < 0.1 ? x * 1000 : x);
-
-/**
- * One cell per line: Ah, voltage, IR (voltage and IR may be left out), or a label first then Ah, voltage, IR.
- * Values may be separated by tabs (pasted from Excel), commas, semicolons or spaces. Ah in Ah or mAh, voltage in
- * V or mV, IR in mOhm (or Ohm below 0.1). A first line with words (a header) is skipped.
- */
-export function parseCells(text: string): ParseResult {
-  const cells: InputCell[] = [];
-  const errors: ParseResult['errors'] = [];
-  const lines = text.split(/\r?\n/);
-  lines.forEach((raw, i) => {
-    const line = raw.trim();
-    if (!line) return;
-    const parts = line.split(/[\t,;]+|\s+/).map((p) => p.trim()).filter(Boolean);
-    const nums = parts.map((p) => (/^-?\d+(\.\d+)?$/.test(p) ? Number(p) : null));
-    if (cells.length === 0 && errors.length === 0 && nums.every((n) => n === null)) return; // header
-    let label = '';
-    let vals = nums;
-    if (nums[0] === null || (parts.length === 4 && nums.every((n) => n !== null))) {
-      label = parts[0];
-      vals = nums.slice(1);
-    }
-    if (vals.length < 1 || vals.length > 3 || vals.some((n) => n === null)) {
-      errors.push({ line: i + 1, text: 'Write Ah, voltage and IR as numbers (a label first is allowed).' });
-      return;
-    }
-    const [ah, v, r] = vals as number[];
-    if (!(ah > 0)) return void errors.push({ line: i + 1, text: 'Ah must be more than 0.' });
-    if (v !== undefined && !(v > 0)) return void errors.push({ line: i + 1, text: 'Voltage must be more than 0.' });
-    if (r !== undefined && !(r > 0)) return void errors.push({ line: i + 1, text: 'IR must be more than 0.' });
-    cells.push({ no: cells.length + 1, label, mah: toMah(ah), mv: v === undefined ? null : toMv(v), mohm: r === undefined ? null : toMohm(r) });
-  });
-  return { cells, errors };
-}
-
-/** What stops balancing, or null. */
-export function balanceProblem(cells: InputCell[], s: number, p: number): string | null {
-  if (!Number.isInteger(s) || !Number.isInteger(p) || s < 1 || p < 1) return 'Enter the series and parallel counts.';
-  if (cells.length < s * p) return `A ${s}S${p}P pack needs ${s * p} cells; ${cells.length} entered.`;
-  const withIr = cells.filter((c) => c.mohm !== null).length;
-  if (withIr > 0 && withIr < cells.length) return `Enter the IR for every cell or for none (${cells.length - withIr} without IR).`;
-  const withV = cells.filter((c) => c.mv !== null).length;
-  if (withV > 0 && withV < cells.length) return `Enter the voltage for every cell or for none (${cells.length - withV} without voltage).`;
-  return null;
-}
-
+const ok = (x: number | null | undefined): x is number => typeof x === 'number' && Number.isFinite(x);
 const spread = (xs: number[]) => (xs.length ? Math.max(...xs) - Math.min(...xs) : 0);
 
-function groupStat(cells: InputCell[], s: number): GroupStat {
-  const ir = cells.every((c) => c.mohm !== null) ? cells.map((c) => c.mohm as number) : null;
-  const mv = cells.every((c) => c.mv !== null) ? cells.map((c) => c.mv as number) : null;
+export const emptyCell = (): GridCell => ({ ah: null, v: null, ir: null });
+export const emptyGrid = (s: number, p: number): Grid => Array.from({ length: s }, () => Array.from({ length: p }, emptyCell));
+
+/** Keeps what is already typed when S or P changes. */
+export function resizeGrid(grid: Grid, s: number, p: number): Grid {
+  return Array.from({ length: s }, (_, i) => Array.from({ length: p }, (_, j) => grid[i]?.[j] ?? emptyCell()));
+}
+
+export function rowStat(row: GridCell[]): RowStat {
+  const withAh = row.filter((c) => ok(c.ah));
+  const vs = row.map((c) => c.v).filter(ok);
+  const irs = withAh.map((c) => c.ir).filter(ok);
+  const allIr = withAh.length > 0 && irs.length === withAh.length && irs.every((r) => r > 0);
   return {
-    s,
-    cells,
-    mah: cells.reduce((t, c) => t + c.mah, 0),
-    mohm: ir ? 1 / ir.reduce((t, r) => t + 1 / r, 0) : null,
-    irSpread: ir ? spread(ir) : null,
-    mv: mv ? mv.reduce((t, v) => t + v, 0) / mv.length : null,
+    totalAh: withAh.length ? withAh.reduce((t, c) => t + (c.ah as number), 0) : null,
+    avgV: vs.length ? vs.reduce((t, v) => t + v, 0) / vs.length : null,
+    totalV: vs.length ? vs.reduce((t, v) => t + v, 0) : null,
+    groupR: allIr ? 1 / irs.reduce((t, r) => t + 1 / r, 0) : null,
+    irGap: irs.length ? spread(irs) : null,
   };
 }
 
-/** Score of a layout: compared item by item, lower is better. */
-function score(groups: InputCell[][], tolMah: number, irTol: number): number[] {
-  const st = groups.map((g, i) => groupStat(g, i + 1));
-  const ah = spread(st.map((g) => g.mah));
-  const irExcess = st.reduce((t, g) => t + Math.max(0, (g.irSpread ?? 0) - irTol), 0);
-  const r = st[0].mohm === null ? 0 : spread(st.map((g) => g.mohm as number)) * 1000;
-  const v = st[0].mv === null ? 0 : spread(st.map((g) => g.mv as number));
-  const ahExcess = Math.max(0, ah - tolMah);
-  // while the Ah gap is too wide, also count how far every group is from the average, so a move that brings
-  // a middle group closer still counts (the gap alone only changes when the highest or lowest group moves)
-  const mean = st.reduce((t, g) => t + g.mah, 0) / st.length;
-  const ahDev = ahExcess > 0 ? st.reduce((t, g) => t + (g.mah - mean) ** 2, 0) : 0;
-  return [round(irExcess, 3), round(ahExcess, 1), round(ahDev, 0), round(r, 2), round(ah, 1), round(v, 1)];
+export function packStat(grid: Grid, opts: BalanceOptions = {}): PackStat {
+  const tol = opts.toleranceMah ?? 20;
+  const irTol = opts.irGapMohm ?? 1.0;
+  const rows = grid.map(rowStat);
+  let rMax = 0;
+  let rMin = 0;
+  rows.forEach((r, i) => {
+    if ((r.totalAh ?? -Infinity) > (rows[rMax].totalAh ?? -Infinity)) rMax = i;
+    if ((r.totalAh ?? Infinity) < (rows[rMin].totalAh ?? Infinity)) rMin = i;
+  });
+  const ahs = rows.map((r) => r.totalAh).filter(ok);
+  const ahSpread = ahs.length === rows.length && ahs.length > 0 ? spread(ahs) : null;
+  const avgs = rows.map((r) => r.avgV).filter(ok);
+  const cells = grid.flat().filter((c) => ok(c.ah));
+  const hasIr = cells.length > 0 && cells.every((c) => ok(c.ir) && (c.ir as number) > 0);
+  let rHigh = 0;
+  let rLow = 0;
+  const rs = rows.map((r) => r.groupR);
+  if (hasIr)
+    rs.forEach((r, i) => {
+      if ((r ?? -Infinity) > (rs[rHigh] ?? -Infinity)) rHigh = i;
+      if ((r ?? Infinity) < (rs[rLow] ?? Infinity)) rLow = i;
+    });
+  const rAll = rs.filter(ok);
+  const gaps = rows.map((r) => r.irGap);
+  let worstIrRow = 0;
+  gaps.forEach((g, i) => {
+    if ((g ?? -1) > (gaps[worstIrRow] ?? -1)) worstIrRow = i;
+  });
+  const worstIrGap = hasIr ? Math.max(...gaps.filter(ok)) : null;
+  return {
+    rows,
+    rMax,
+    rMin,
+    ahSpread,
+    vDiff: avgs.length > 1 ? spread(avgs) : null,
+    rSpreadMicro: hasIr && rAll.length === rows.length ? spread(rAll) * 1000 : null,
+    rHigh,
+    rLow,
+    worstIrGap,
+    worstIrRow,
+    filled: cells.length,
+    hasIr,
+    ahOk: ahSpread === null ? null : ahSpread <= tol + 1e-9,
+    irOk: worstIrGap === null ? null : worstIrGap <= irTol + 1e-9,
+    irRange: hasIr ? spread(cells.map((c) => c.ir as number)) : null,
+  };
+}
+
+/** Score of a layout from its group figures, compared item by item; lower is better. */
+function score(rows: RowStat[], tol: number, irTol: number, useIr: boolean): number[] {
+  const ahs = rows.map((r) => r.totalAh ?? 0);
+  const ah = spread(ahs);
+  const ahExcess = Math.max(0, ah - tol);
+  // while the Ah gap is too wide, also count how far every group is from the average, so a move that brings a
+  // middle group closer still counts (the gap alone changes only when the highest or lowest group moves)
+  const mean = ahs.reduce((t, x) => t + x, 0) / ahs.length;
+  const ahDev = ahExcess > 0 ? ahs.reduce((t, x) => t + (x - mean) ** 2, 0) : 0;
+  const irExcess = useIr ? rows.reduce((t, r) => t + Math.max(0, (r.irGap ?? 0) - irTol), 0) : 0;
+  const r = useIr ? spread(rows.map((x) => x.groupR ?? 0)) * 1000 : 0;
+  const v = spread(rows.map((x) => x.avgV).filter(ok));
+  return [round(irExcess, 3), round(ahExcess, 1), round(ahDev, 0), round(r, 2), round(ah, 1), round(v, 4)];
 }
 const round = (x: number, dp: number) => Math.round(x * 10 ** dp) / 10 ** dp;
 const better = (a: number[], b: number[]) => {
@@ -151,114 +163,108 @@ const better = (a: number[], b: number[]) => {
   return false;
 };
 
-/** The S x P cells to start from: the window of cells with the closest IR (then the closest Ah); the rest are spares. */
-function pick(cells: InputCell[], n: number): { used: InputCell[]; spares: InputCell[] } {
-  if (cells.length === n) return { used: [...cells], spares: [] };
-  const byIr = [...cells].sort((a, b) => (a.mohm ?? 0) - (b.mohm ?? 0) || a.mah - b.mah);
-  let best = 0;
-  let bestKey: number[] | null = null;
-  for (let i = 0; i + n <= byIr.length; i++) {
-    const w = byIr.slice(i, i + n);
-    const key = [spread(w.map((c) => c.mohm ?? 0)), spread(w.map((c) => c.mah))];
-    if (!bestKey || key[0] < bestKey[0] - 1e-9 || (Math.abs(key[0] - bestKey[0]) <= 1e-9 && key[1] < bestKey[1])) {
-      best = i;
-      bestKey = key;
-    }
-  }
-  const used = byIr.slice(best, best + n);
-  const set = new Set(used);
-  return { used, spares: cells.filter((c) => !set.has(c)) };
-}
-
-/** Places the cells: S series groups of P cells, every group as alike as possible. */
-export function balancePack(cells: InputCell[], s: number, p: number, opts: GroupBalanceOptions = {}): BalanceSummary {
-  const tolMah = opts.toleranceMah ?? 20;
-  const irTol = opts.irSpreadMohm ?? 1.0;
-  const problem = balanceProblem(cells, s, p);
-  if (problem) throw new Error(problem);
-  const { used, spares } = pick(cells, s * p);
-  // start: sort by IR, deal the cells in a snake so every group gets low, middle and high IR; then even the Ah
-  const sorted = [...used].sort((a, b) => (a.mohm ?? 0) - (b.mohm ?? 0) || b.mah - a.mah);
-  const groups: InputCell[][] = Array.from({ length: s }, () => []);
-  sorted.forEach((c, i) => {
-    const round_ = Math.floor(i / s);
-    const k = i % s;
-    groups[round_ % 2 === 0 ? k : s - 1 - k].push(c);
-  });
-  const pool = [...spares];
-  let cur = score(groups, tolMah, irTol);
-  const maxPasses = opts.maxPasses ?? 300;
-  for (let pass = 0; pass < maxPasses; pass++) {
-    let best: { kind: 'swap'; a: [number, number]; b: [number, number] } | { kind: 'spare'; a: [number, number]; k: number } | null = null;
-    let bestScore = cur;
-    for (let g1 = 0; g1 < s; g1++)
-      for (let i1 = 0; i1 < p; i1++) {
-        for (let g2 = g1 + 1; g2 < s; g2++)
-          for (let i2 = 0; i2 < p; i2++) {
-            const x = groups[g1][i1];
-            groups[g1][i1] = groups[g2][i2];
-            groups[g2][i2] = x;
-            const sc = score(groups, tolMah, irTol);
-            if (better(sc, bestScore)) {
-              bestScore = sc;
-              best = { kind: 'swap', a: [g1, i1], b: [g2, i2] };
-            }
-            groups[g2][i2] = groups[g1][i1];
-            groups[g1][i1] = x;
+/** The one swap of two cells in different groups that helps most, or null when no swap helps. */
+export function bestSwap(grid: Grid, opts: BalanceOptions = {}): Swap | null {
+  const tol = opts.toleranceMah ?? 20;
+  const irTol = opts.irGapMohm ?? 1.0;
+  const before = packStat(grid, opts);
+  if (before.ahSpread === null || grid.length < 2) return null;
+  const useIr = before.hasIr;
+  const g = grid.map((row) => [...row]);
+  const stats = g.map(rowStat);
+  const cur = score(stats, tol, irTol, useIr);
+  let best: number[] = cur;
+  let found: [number, number, number, number] | null = null;
+  for (let r1 = 0; r1 < g.length; r1++)
+    for (let c1 = 0; c1 < g[r1].length; c1++) {
+      if (!ok(g[r1][c1].ah)) continue;
+      for (let r2 = r1 + 1; r2 < g.length; r2++)
+        for (let c2 = 0; c2 < g[r2].length; c2++) {
+          if (!ok(g[r2][c2].ah)) continue;
+          const x = g[r1][c1];
+          g[r1][c1] = g[r2][c2];
+          g[r2][c2] = x;
+          // only the two groups changed: work out just those two again
+          const s1 = stats[r1];
+          const s2 = stats[r2];
+          stats[r1] = rowStat(g[r1]);
+          stats[r2] = rowStat(g[r2]);
+          const sc = score(stats, tol, irTol, useIr);
+          stats[r1] = s1;
+          stats[r2] = s2;
+          g[r2][c2] = g[r1][c1];
+          g[r1][c1] = x;
+          if (better(sc, best)) {
+            best = sc;
+            found = [r1, c1, r2, c2];
           }
-        for (let k = 0; k < pool.length; k++) {
-          const x = groups[g1][i1];
-          groups[g1][i1] = pool[k];
-          const sc = score(groups, tolMah, irTol);
-          if (better(sc, bestScore)) {
-            bestScore = sc;
-            best = { kind: 'spare', a: [g1, i1], k };
-          }
-          groups[g1][i1] = x;
         }
-      }
-    if (!best) break;
-    if (best.kind === 'swap') {
-      const [g1, i1] = best.a;
-      const [g2, i2] = best.b;
-      const x = groups[g1][i1];
-      groups[g1][i1] = groups[g2][i2];
-      groups[g2][i2] = x;
-    } else {
-      const [g1, i1] = best.a;
-      const x = groups[g1][i1];
-      groups[g1][i1] = pool[best.k];
-      pool[best.k] = x;
     }
-    cur = bestScore;
-  }
-  const stats = groups.map((g, i) => groupStat([...g].sort((a, b) => a.no - b.no), i + 1));
-  const hasIr = stats[0].mohm !== null;
-  const hasV = stats[0].mv !== null;
-  const ahSpread = spread(stats.map((g) => g.mah));
-  const worstIr = hasIr ? Math.max(...stats.map((g) => g.irSpread as number)) : null;
-  return {
-    groups: stats,
-    spares: [...pool].sort((a, b) => a.no - b.no),
-    ahSpread,
-    rSpreadMicro: hasIr ? spread(stats.map((g) => g.mohm as number)) * 1000 : null,
-    worstIrSpread: worstIr,
-    vSpread: hasV ? spread(stats.map((g) => g.mv as number)) : null,
-    irRange: hasIr ? spread(stats.flatMap((g) => g.cells.map((c) => c.mohm as number))) : null,
-    ahOk: ahSpread <= tolMah + 1e-9,
-    irOk: worstIr === null ? null : worstIr <= irTol + 1e-9,
-    toleranceMah: tolMah,
-    irSpreadMohm: irTol,
-  };
+  if (!found) return null;
+  const after = applySwap(grid, { a: [found[0], found[1]], b: [found[2], found[3]] });
+  return { a: [found[0], found[1]], b: [found[2], found[3]], before, after: packStat(after, opts) };
 }
 
-/** The layout as CSV rows: one row per cell with its position, then group totals. */
-export function layoutCsv(b: BalanceSummary): string {
-  const rows = [['Series group', 'Position', 'Cell no.', 'Label', 'mAh', 'mV', 'IR mOhm', 'Group mAh', 'Group mOhm']];
-  for (const g of b.groups)
-    g.cells.forEach((c, i) =>
-      rows.push([`S${g.s}`, `P${i + 1}`, String(c.no), c.label, String(c.mah), c.mv === null ? '' : String(c.mv), c.mohm === null ? '' : String(c.mohm), i === 0 ? String(g.mah) : '', i === 0 && g.mohm !== null ? g.mohm.toFixed(3) : '']),
-    );
-  for (const c of b.spares) rows.push(['Spare', '', String(c.no), c.label, String(c.mah), c.mv === null ? '' : String(c.mv), c.mohm === null ? '' : String(c.mohm), '', '']);
-  return rows.map((r) => r.map((x) => (/[",\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x)).join(',')).join('\n');
+export function applySwap(grid: Grid, swap: Pick<Swap, 'a' | 'b'>): Grid {
+  const out = grid.map((row) => row.map((c) => ({ ...c })));
+  const [r1, c1] = swap.a;
+  const [r2, c2] = swap.b;
+  const x = out[r1][c1];
+  out[r1][c1] = out[r2][c2];
+  out[r2][c2] = x;
+  return out;
+}
+
+/** Swaps until no swap helps (at most `limit` swaps). Returns the new grid and how many swaps were made. */
+export function iterate(grid: Grid, opts: BalanceOptions = {}, limit = 300): { grid: Grid; swaps: number } {
+  let g = grid;
+  let n = 0;
+  for (; n < limit; n++) {
+    const s = bestSwap(g, opts);
+    if (!s) break;
+    g = applySwap(g, s);
+  }
+  return { grid: g, swaps: n };
+}
+
+/** The table as rows (for CSV, TSV and Excel), like the Job Optimizer's export with IR added. */
+export function tableRows(grid: Grid, stat: PackStat, meta?: Record<string, string>): (string | number)[][] {
+  const out: (string | number)[][] = [];
+  if (meta) {
+    out.push(['Pack balancing (Ah, voltage, IR)']);
+    for (const [k, v] of Object.entries(meta)) out.push([k, v]);
+    if (stat.ahSpread !== null) out.push(['Ah spread (mAh)', Math.round(stat.ahSpread)]);
+    if (stat.vDiff !== null) out.push(['Voltage difference (V)', stat.vDiff.toFixed(3)]);
+    if (stat.rSpreadMicro !== null) out.push(['Group resistance gap (µOhm)', Math.round(stat.rSpreadMicro)]);
+    if (stat.worstIrGap !== null) out.push(['Widest IR gap inside a group (mOhm)', stat.worstIrGap.toFixed(2)]);
+    out.push([]);
+  }
+  const p = grid[0]?.length ?? 0;
+  out.push(['Series/Parallel', ...Array.from({ length: p }, (_, j) => `P${j + 1}`), 'Total AH', 'Avg V', 'Total V', 'Group R (mOhm)', 'IR gap (mOhm)']);
+  grid.forEach((row, i) => {
+    const r = stat.rows[i];
+    out.push([
+      `S${i + 1}`,
+      ...row.map((c) => [ok(c.ah) ? c.ah : '', ok(c.v) ? c.v : '', ok(c.ir) ? c.ir : ''].join('|').replace(/\|+$/, '')),
+      r.totalAh === null ? '' : Math.round(r.totalAh),
+      r.avgV === null ? '' : r.avgV.toFixed(3),
+      r.totalV === null ? '' : r.totalV.toFixed(3),
+      r.groupR === null ? '' : r.groupR.toFixed(3),
+      r.irGap === null ? '' : r.irGap.toFixed(2),
+    ]);
+  });
+  return out;
+}
+
+/** Sample readings like a real LFP batch (Ah in mAh, V, IR in mOhm), for trying the page. */
+export function demoGrid(s: number, p: number, seed = Date.now()): Grid {
+  let x = Math.abs(Math.floor(seed)) % 233280;
+  const rnd = () => (x = (x * 9301 + 49297) % 233280) / 233280;
+  return Array.from({ length: s }, () =>
+    Array.from({ length: p }, () => ({
+      ah: Math.round(14950 + rnd() * 150),
+      v: Number((3.3 + rnd() * 0.02).toFixed(3)),
+      ir: Number((4.6 + rnd() * 0.9).toFixed(2)),
+    })),
+  );
 }

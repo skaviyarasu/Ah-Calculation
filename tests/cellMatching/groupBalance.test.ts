@@ -1,98 +1,86 @@
 import { describe, expect, it } from 'vitest';
-import { balancePack, balanceProblem, layoutCsv, parseCells, type InputCell } from '../../src/lib/cellMatching/groupBalance.ts';
+import { applySwap, bestSwap, demoGrid, emptyGrid, iterate, packStat, resizeGrid, rowStat, tableRows, type Grid } from '../../src/lib/cellMatching/groupBalance.ts';
 
-const cell = (no: number, mah: number, mohm: number | null, mv: number | null = null): InputCell => ({ no, label: '', mah, mv, mohm });
+const c = (ah: number, ir: number | null = null, v: number | null = null) => ({ ah, v, ir });
 
-/** Deterministic spread of values like a real LFP batch (about 14.9-15.2 Ah, 3.6-6.5 mOhm). */
-function batch(n: number, seed = 7, irFrom = 4.5, irWidth = 1.0): InputCell[] {
-  let x = seed;
-  const rnd = () => ((x = (x * 9301 + 49297) % 233280) / 233280);
-  return Array.from({ length: n }, (_, i) => cell(i + 1, Math.round(14950 + rnd() * 150), Math.round((irFrom + rnd() * irWidth) * 100) / 100, Math.round(3300 + rnd() * 30)));
-}
-
-describe('KAN-246 parseCells', () => {
-  it('reads Ah, V, IR in any unit, with or without a label, and skips a header', () => {
-    const r = parseCells('Ah\tV\tIR\n15.12\t3.312\t4.6\n0-5-12, 15120, 3312, 4.6\n15.0 3.3\n14.9');
-    expect(r.errors).toEqual([]);
-    expect(r.cells).toEqual([
-      { no: 1, label: '', mah: 15120, mv: 3312, mohm: 4.6 },
-      { no: 2, label: '0-5-12', mah: 15120, mv: 3312, mohm: 4.6 },
-      { no: 3, label: '', mah: 15000, mv: 3300, mohm: null },
-      { no: 4, label: '', mah: 14900, mv: null, mohm: null },
-    ]);
+describe('KAN-246 rowStat / packStat', () => {
+  it('adds the Ah, averages the voltage and puts the IR in parallel', () => {
+    const r = rowStat([c(15000, 4, 3.3), c(15100, 6, 3.31)]);
+    expect(r.totalAh).toBe(30100);
+    expect(r.avgV).toBeCloseTo(3.305);
+    expect(r.groupR).toBeCloseTo(2.4); // 1 / (1/4 + 1/6)
+    expect(r.irGap).toBeCloseTo(2);
   });
 
-  it('says which line is wrong', () => {
-    const r = parseCells('15.1 3.3 4.5\n15.1 abc 4.5\n0 3.3 4');
-    expect(r.errors).toEqual([
-      { line: 2, text: 'Write Ah, voltage and IR as numbers (a label first is allowed).' },
-      { line: 3, text: 'Ah must be more than 0.' },
-    ]);
-    expect(r.cells).toHaveLength(1);
+  it('finds the highest and lowest group and the gaps', () => {
+    const s = packStat([[c(15000, 5), c(15000, 5)], [c(15050, 4), c(15000, 6)]], { toleranceMah: 20, irGapMohm: 1 });
+    expect(s.rMax).toBe(1);
+    expect(s.rMin).toBe(0);
+    expect(s.ahSpread).toBe(50);
+    expect(s.ahOk).toBe(false);
+    expect(s.worstIrGap).toBeCloseTo(2);
+    expect(s.worstIrRow).toBe(1);
+    expect(s.irOk).toBe(false);
+    expect(s.hasIr).toBe(true);
   });
 
-  it('reads IR in ohm as mOhm', () => {
-    expect(parseCells('15.1 3.3 0.0046').cells[0].mohm).toBeCloseTo(4.6);
+  it('has no resistance figures unless every cell has an IR', () => {
+    const s = packStat([[c(15000, 5)], [c(15000, null)]]);
+    expect(s.hasIr).toBe(false);
+    expect(s.rSpreadMicro).toBeNull();
+    expect(s.irOk).toBeNull();
   });
-});
 
-describe('KAN-246 balanceProblem', () => {
-  it('needs enough cells and IR for all or none', () => {
-    expect(balanceProblem(batch(10), 4, 4)).toBe('A 4S4P pack needs 16 cells; 10 entered.');
-    expect(balanceProblem([...batch(3), cell(4, 15000, null, 3300)], 2, 2)).toBe('Enter the IR for every cell or for none (1 without IR).');
-    expect(balanceProblem(batch(16), 4, 4)).toBeNull();
+  it('keeps typed values when the pack size changes', () => {
+    const g = resizeGrid([[c(1, 2)]], 2, 2);
+    expect(g[0][0]).toEqual(c(1, 2));
+    expect(g[1][1]).toEqual({ ah: null, v: null, ir: null });
+    expect(emptyGrid(3, 2).flat()).toHaveLength(6);
   });
 });
 
-describe('KAN-246 balancePack', () => {
-  it('places a 16S4P pack of one grade (Ah band, IR band) within 20 mAh between groups, with even group resistance', () => {
-    const cells = batch(64);
-    const b = balancePack(cells, 16, 4);
-    expect(b.groups).toHaveLength(16);
-    expect(b.groups.every((g) => g.cells.length === 4)).toBe(true);
-    expect(new Set(b.groups.flatMap((g) => g.cells.map((c) => c.no))).size).toBe(64);
-    expect(b.ahOk).toBe(true);
-    expect(b.ahSpread).toBeLessThanOrEqual(20);
-    expect(b.irOk).toBe(true);
-    // compared with dealing the cells in the order they were entered
-    const naive = Array.from({ length: 16 }, (_, s) => cells.slice(s * 4, s * 4 + 4));
-    const naiveR = naive.map((g) => 1 / g.reduce((t, c) => t + 1 / (c.mohm as number), 0));
-    const naiveSpread = (Math.max(...naiveR) - Math.min(...naiveR)) * 1000;
-    expect(b.rSpreadMicro!).toBeLessThan(naiveSpread / 3);
-  }, 30_000);
-
-  it('uses the cells with the closest IR and keeps the rest as spares', () => {
-    const cells = [...batch(16), cell(17, 15000, 9.5, 3300), cell(18, 15000, 1.2, 3300)];
-    const b = balancePack(cells, 4, 4);
-    expect(b.spares.map((c) => c.no).sort((a, c) => a - c)).toEqual([17, 18]);
+describe('KAN-246 bestSwap / iterate', () => {
+  it('suggests the swap that evens the Ah, like the Job Optimizer, when there is no IR', () => {
+    const g: Grid = [[c(15100), c(15000)], [c(14900), c(15000)]];
+    const s = bestSwap(g)!;
+    expect(s.before.ahSpread).toBe(200);
+    expect(s.after.ahSpread).toBe(0);
+    expect(applySwap(g, s).map((r) => r.reduce((t, x) => t + (x.ah as number), 0))).toEqual([30000, 30000]);
   });
 
-  it('keeps cells inside a group within the IR gap when the cells allow it', () => {
-    const cells = [...[4.0, 4.1, 4.2, 4.3], ...[5.0, 5.1, 5.2, 5.3]].map((r, i) => cell(i + 1, 15000, r));
-    const b = balancePack(cells, 2, 4, { irSpreadMohm: 1.0 });
-    expect(b.irOk).toBe(true);
-    expect(b.worstIrSpread!).toBeLessThanOrEqual(1.0);
+  it('with IR, keeps the IR gap inside each group within the tolerance before evening the Ah', () => {
+    // group 1 has a 4 and a 6 (gap 2), group 2 a 4 and a 6: swapping the 6 of group 1 with the 4 of group 2
+    // gives 4+4 and 6+6 (gaps 0); the Ah is the same in every cell, so nothing else changes
+    const g: Grid = [[c(15000, 4), c(15000, 6)], [c(15000, 4), c(15000, 6)]];
+    const s = bestSwap(g, { irGapMohm: 1 })!;
+    expect(s.after.irOk).toBe(true);
   });
 
-  it('balances on Ah alone when no IR is given', () => {
-    const cells = [15000, 15100, 15050, 14950, 15020, 15080].map((m, i) => cell(i + 1, m, null));
-    const b = balancePack(cells, 3, 2);
-    expect(b.rSpreadMicro).toBeNull();
-    expect(b.irOk).toBeNull();
-    // best possible: 14950+15100, 15000+15080, 15020+15050 = 30050 / 30080 / 30070
-    expect(b.ahSpread).toBe(30);
-    expect(b.ahOk).toBe(false);
+  it('returns null when no swap helps', () => {
+    expect(bestSwap([[c(15000, 5)], [c(15000, 5)]])).toBeNull();
+    expect(bestSwap(emptyGrid(2, 2))).toBeNull();
   });
 
-  it('reports the IR range of the pack when the cells span more than the IR gap', () => {
-    const b = balancePack(batch(16, 3, 3.6, 2.9), 4, 4);
-    expect(b.irRange!).toBeGreaterThan(1.0);
-  });
+  it('balances a 16S4P pack of one grade within 20 mAh with an even group resistance', () => {
+    const g = demoGrid(16, 4, 7);
+    const before = packStat(g);
+    const { grid, swaps } = iterate(g);
+    const after = packStat(grid);
+    expect(swaps).toBeGreaterThan(0);
+    expect(after.ahOk).toBe(true);
+    expect(after.irOk).toBe(true);
+    expect(after.rSpreadMicro!).toBeLessThan(before.rSpreadMicro! / 3);
+    // the same cells, only moved
+    const key = (x: Grid) => x.flat().map((y) => `${y.ah}/${y.ir}`).sort().join();
+    expect(key(grid)).toBe(key(g));
+  }, 60_000);
+});
 
-  it('writes the layout as CSV', () => {
-    const b = balancePack(batch(4), 2, 2);
-    const csv = layoutCsv(b).split('\n');
-    expect(csv[0]).toBe('Series group,Position,Cell no.,Label,mAh,mV,IR mOhm,Group mAh,Group mOhm');
-    expect(csv).toHaveLength(5);
+describe('KAN-246 tableRows', () => {
+  it('writes each cell as Ah|V|IR with the group totals', () => {
+    const g: Grid = [[c(15000, 5, 3.3)], [c(15010, 5, 3.31)]];
+    const rows = tableRows(g, packStat(g));
+    expect(rows[0]).toEqual(['Series/Parallel', 'P1', 'Total AH', 'Avg V', 'Total V', 'Group R (mOhm)', 'IR gap (mOhm)']);
+    expect(rows[1]).toEqual(['S1', '15000|3.3|5', 15000, '3.300', '3.300', '5.000', '0.00']);
   });
 });

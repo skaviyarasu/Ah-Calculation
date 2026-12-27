@@ -1,5 +1,7 @@
-// KAN-246: sample cells for the Pack balancing screen check: 72 LFP cells of one grade (as written on the cells).
-let x = 11;
-const rnd = () => (x = (x * 9301 + 49297) % 233280) / 233280;
-const lines = Array.from({ length: 72 }, (_, i) => `0-5-${i + 1}\t${(14.95 + rnd() * 0.15).toFixed(3)}\t${(3.30 + rnd() * 0.02).toFixed(3)}\t${(4.6 + rnd() * 0.9).toFixed(1)}`);
-export const PACK_BALANCING_SAMPLE = { s: '16', p: '4', tol: '20', ir: '1.0', text: lines.join('\n') };
+// KAN-246: sample readings for the Pack balancing screen check: a 16S4P pack of one LFP grade (Ah, V, IR as written on the cells).
+import { demoGrid, iterate } from '../../src/lib/cellMatching/groupBalance.ts';
+
+const grid = demoGrid(16, 4, 11);
+const base = { customer: 'Sample customer', jobCard: 'JC-101', date: '2026-12-27', spec: '51.2V 60Ah LFP', s: 16, p: 4, tol: 20, irGap: 1 };
+export const PACK_BALANCING_SAMPLE = { ...base, grid };
+export const PACK_BALANCING_BALANCED = { ...base, grid: iterate(grid).grid };
