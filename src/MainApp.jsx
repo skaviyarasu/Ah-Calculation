@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import App from "./App";
+import PackBalancing from "./components/cellMatching/PackBalancing.tsx";
 import AdminPanel from "./components/AdminPanel";
 import InventoryManagement from "./components/InventoryManagement";
 import AccountingDashboard from "./components/AccountingDashboard";
@@ -218,7 +219,12 @@ function MainApp() {
         id: "pack",
         label: "Pack manufacturing",
         breadcrumb: "Pack manufacturing",
-        items: canUseJobOptimizer ? [{ id: "ah-balancer", label: "Job Optimizer", description: "Interactive 13SxP Balancer" }] : [],
+        items: canUseJobOptimizer
+          ? [
+              { id: "ah-balancer", label: "Job Optimizer", description: "Interactive 13SxP Balancer" },
+              { id: "pack-balancing", label: "Pack balancing", description: "Same Ah and resistance in every series group (KAN-246)" },
+            ]
+          : [],
       },
       {
         id: "grading",
@@ -436,6 +442,7 @@ function MainApp() {
               <KindNotice title="No pages for you yet" next="Next: ask your administrator to give your role access in Admin Studio, then sign in again." />
             )}
             {currentView === "ah-balancer" && allowedHere && canUseJobOptimizer && <App />}
+            {currentView === "pack-balancing" && allowedHere && canUseJobOptimizer && <PackBalancing />}
             {currentView === "cell-grouping" && allowedHere && canUseCellGrouping && (
               <CellGrouping
                 canManageRules={canManageRules}
