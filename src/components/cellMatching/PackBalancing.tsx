@@ -6,11 +6,11 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
-import { applySwap, bestSwap, demoGrid, emptyGrid, iterate, packStat, resizeGrid, tableRows } from '../../lib/cellMatching/groupBalance.ts';
+import { DEFAULT_IR_TOLERANCE, applySwap, bestSwap, demoGrid, emptyGrid, iterate, packStat, resizeGrid, tableRows } from '../../lib/cellMatching/groupBalance.ts';
 import type { Grid, GridCell } from '../../lib/cellMatching/groupBalance.ts';
-import { ConfirmButton, Field, KindNotice, field } from '../vehicleService/ui.tsx';
+import { ConfirmButton, Field, field } from '../vehicleService/ui.tsx';
 
-const DRAFT_KEY = 'genie.packBalancing.draft.v2';
+const DRAFT_KEY = 'genie.packBalancing.draft.v3';
 const today = () => new Date().toISOString().slice(0, 10);
 
 export interface Draft {
@@ -21,10 +21,11 @@ export interface Draft {
   s: number;
   p: number;
   tol: number;
-  irGap: number;
+  /** mOhm between the highest and lowest series average IR */
+  irTol: number;
   grid: Grid;
 }
-const fresh = (): Draft => ({ customer: '', jobCard: '', date: today(), spec: '', s: 16, p: 4, tol: 20, irGap: 1, grid: emptyGrid(16, 4) });
+const fresh = (): Draft => ({ customer: '', jobCard: '', date: today(), spec: '', s: 16, p: 4, tol: 20, irTol: DEFAULT_IR_TOLERANCE, grid: emptyGrid(16, 4) });
 
 function loadDraft(): Draft {
   try {
@@ -57,7 +58,7 @@ export default function PackBalancing({ initial }: { initial?: Partial<Draft> } 
     }
   }, [d, initial]);
 
-  const opts = useMemo(() => ({ toleranceMah: d.tol, irGapMohm: d.irGap }), [d.tol, d.irGap]);
+  const opts = useMemo(() => ({ toleranceMah: d.tol, irToleranceMohm: d.irTol }), [d.tol, d.irTol]);
   const stat = useMemo(() => packStat(d.grid, opts), [d.grid, opts]);
   const suggestion = useMemo(() => bestSwap(d.grid, opts), [d.grid, opts]);
 
@@ -118,7 +119,8 @@ export default function PackBalancing({ initial }: { initial?: Partial<Draft> } 
           <div>
             <h3 className="genie-card-title">Pack balancing · Ah, voltage and IR</h3>
             <p className="text-sm text-genie-text-secondary">
-              Like the Job Optimizer, with the IR of each cell added. Every series group should have the same Ah and the same resistance, and the cells inside a group close IR.
+              Like the Job Optimizer, with the IR of each cell added. The swaps even the Ah and spread the IR across the series, so every series has the same Ah and the same
+              average IR.
             </p>
           </div>
           <ConfirmButton question="Clear this job and start a new one?" confirmLabel="Start new job" onConfirm={() => setD(fresh())}>
@@ -152,28 +154,24 @@ export default function PackBalancing({ initial }: { initial?: Partial<Draft> } 
           <Field label="Tolerance (mAh)" className="">
             <input className={field} type="number" min={0} value={d.tol} onChange={(e) => set({ tol: Number(e.target.value) || 0 })} />
           </Field>
-          <Field label="IR gap inside a group (mΩ)" className="">
-            <input className={field} type="number" min={0} step="0.1" value={d.irGap} onChange={(e) => set({ irGap: Number(e.target.value) || 0 })} />
+          <Field label="IR tolerance between series (mΩ)" className="">
+            <input className={field} type="number" min={0} step="0.01" value={d.irTol} onChange={(e) => set({ irTol: Number(e.target.value) || 0 })} />
           </Field>
         </div>
 
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           <Metric label="AH spread" value={`${show(stat.ahSpread, 0)} mAh`} bad={stat.ahOk === false} />
-          <Metric label="Row extremes" value={`Max S${stat.rMax + 1} · Min S${stat.rMin + 1}`} />
+          <Metric label="AH row extremes" value={`Max S${stat.rMax + 1} · Min S${stat.rMin + 1}`} />
           <Metric label="Avg V (max | min)" value={`${show(stat.rows[stat.rMax]?.avgV, 3)} | ${show(stat.rows[stat.rMin]?.avgV, 3)}`} />
           <Metric label="Voltage difference" value={`${show(stat.vDiff, 3)} V`} />
+          <Metric label="IR difference (avg IR)" value={stat.irDiff === null ? '— (enter IR for every cell)' : `${stat.irDiff.toFixed(3)} mΩ`} bad={stat.irOk === false} />
+          <Metric label="IR row extremes" value={stat.irDiff === null ? '—' : `Max S${stat.irMax + 1} · Min S${stat.irMin + 1}`} />
           <Metric
-            label="Group resistance gap"
-            value={stat.rSpreadMicro === null ? '— (enter IR for every cell)' : `${stat.rSpreadMicro.toFixed(0)} µΩ · high S${stat.rHigh + 1} · low S${stat.rLow + 1}`}
+            label="Avg IR (max | min)"
+            value={stat.irDiff === null ? '—' : `${show(stat.rows[stat.irMax]?.avgIr, 3)} | ${show(stat.rows[stat.irMin]?.avgIr, 3)} mΩ`}
           />
-          <Metric label="Widest IR gap inside a group" value={stat.worstIrGap === null ? '—' : `${stat.worstIrGap.toFixed(2)} mΩ · S${stat.worstIrRow + 1}`} bad={stat.irOk === false} />
+          <Metric label="Group resistance difference" value={stat.rSpreadMicro === null ? '—' : `${stat.rSpreadMicro.toFixed(0)} µΩ`} />
         </div>
-
-        {stat.irRange !== null && stat.irRange > d.irGap + 1e-9 && stat.irOk === false && !suggestion && (
-          <KindNotice title={`These cells span ${stat.irRange.toFixed(2)} mΩ of IR, more than the ${d.irGap} mΩ allowed inside a group`}>
-            Some groups then get low-IR cells and others high-IR cells, so the groups cannot all have the same resistance. Use cells of one resistance band for one pack.
-          </KindNotice>
-        )}
 
         <div className="rounded-genie-md border border-genie-border px-4 py-4">
           {suggestion ? (
@@ -182,10 +180,26 @@ export default function PackBalancing({ initial }: { initial?: Partial<Draft> } 
               <p className="text-sm">
                 Swap <b>S{suggestion.a[0] + 1}:P{suggestion.a[1] + 1}</b> with <b>S{suggestion.b[0] + 1}:P{suggestion.b[1] + 1}</b>.
               </p>
+              <ul className="text-sm">
+                {[suggestion.a[0], suggestion.b[0]].map((row) => {
+                  const was = suggestion.before.rows[row];
+                  const now = suggestion.after.rows[row];
+                  return (
+                    <li key={row}>
+                      S{row + 1}: Ah {show(was.totalAh, 0)} → <b>{show(now.totalAh, 0)}</b> mAh
+                      {now.avgIr !== null && (
+                        <>
+                          {' '}
+                          · avg IR {show(was.avgIr, 3)} → <b>{show(now.avgIr, 3)}</b> mΩ
+                        </>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
               <p className="text-xs text-genie-text-secondary">
-                After: AH spread {show(suggestion.after.ahSpread, 0)} mAh (now {show(suggestion.before.ahSpread, 0)})
-                {suggestion.after.rSpreadMicro !== null && ` · group resistance gap ${suggestion.after.rSpreadMicro.toFixed(0)} µΩ (now ${show(suggestion.before.rSpreadMicro, 0)})`}
-                {suggestion.after.worstIrGap !== null && ` · widest IR gap ${suggestion.after.worstIrGap.toFixed(2)} mΩ (now ${show(suggestion.before.worstIrGap, 2)})`}
+                Pack after: AH spread {show(suggestion.after.ahSpread, 0)} mAh (now {show(suggestion.before.ahSpread, 0)})
+                {suggestion.after.irDiff !== null && ` · IR difference ${suggestion.after.irDiff.toFixed(3)} mΩ (now ${show(suggestion.before.irDiff, 3)})`}
               </p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="genie-btn-primary" disabled={busy} onClick={() => set({ grid: applySwap(d.grid, suggestion) })}>
@@ -244,15 +258,15 @@ export default function PackBalancing({ initial }: { initial?: Partial<Draft> } 
                 <th className="px-2 py-2">Total AH</th>
                 <th className="px-2 py-2">Avg V</th>
                 <th className="px-2 py-2">Total V</th>
+                <th className="px-2 py-2">Avg IR (mΩ)</th>
                 <th className="px-2 py-2">Group R (mΩ)</th>
-                <th className="px-2 py-2">IR gap (mΩ)</th>
               </tr>
             </thead>
             <tbody>
               {d.grid.map((row, i) => {
                 const r = stat.rows[i];
                 const bg = stat.ahSpread !== null && stat.ahSpread > 0 ? (i === stat.rMax ? 'bg-genie-warning-bg' : i === stat.rMin ? 'bg-genie-success-bg' : '') : '';
-                const irBad = r.irGap !== null && stat.hasIr && r.irGap > d.irGap + 1e-9;
+                const irEdge = stat.irDiff !== null && stat.irDiff > 0 && (i === stat.irMax || i === stat.irMin);
                 return (
                   <tr key={i} className={`border-t border-genie-border ${bg}`}>
                     <td className="px-2 py-2 font-semibold">S{i + 1}</td>
@@ -264,8 +278,11 @@ export default function PackBalancing({ initial }: { initial?: Partial<Draft> } 
                     <td className="px-2 py-2 font-semibold">{r.totalAh === null ? '—' : Math.round(r.totalAh)}</td>
                     <td className="px-2 py-2">{show(r.avgV, 3)}</td>
                     <td className="px-2 py-2">{show(r.totalV, 3)}</td>
-                    <td className={`px-2 py-2 ${stat.hasIr && stat.rHigh !== stat.rLow && (i === stat.rHigh || i === stat.rLow) ? 'font-semibold' : ''}`}>{show(r.groupR, 3)}</td>
-                    <td className={`px-2 py-2 ${irBad ? 'font-semibold text-genie-danger-fg' : ''}`}>{show(r.irGap, 2)}</td>
+                    <td className={`px-2 py-2 ${irEdge ? `font-semibold ${stat.irOk === false ? 'text-genie-danger-fg' : ''}` : ''}`}>
+                      {show(r.avgIr, 3)}
+                      {irEdge && <span className="block text-xs font-normal">{i === stat.irMax ? 'highest' : 'lowest'}</span>}
+                    </td>
+                    <td className="px-2 py-2">{show(r.groupR, 3)}</td>
                   </tr>
                 );
               })}
@@ -273,7 +290,7 @@ export default function PackBalancing({ initial }: { initial?: Partial<Draft> } 
           </table>
         </div>
         <p className="text-xs text-genie-text-secondary">
-          Amber row = most Ah, green row = least Ah. The suggested swap is ringed: amber = the first cell, navy = the cell to swap it with. IR gap in red = above the allowed gap.
+          Amber row = most Ah, green row = least Ah. The suggested swap is ringed: amber = the first cell, navy = the cell to swap it with. Avg IR marks the highest and lowest series; red = their difference is above the IR tolerance.
         </p>
       </section>
     </div>
