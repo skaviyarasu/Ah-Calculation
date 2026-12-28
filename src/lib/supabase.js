@@ -4051,7 +4051,6 @@ export const salesGoals = {
   listSalespeople: salesLeads.listSalespeople,
   listTargets: (...a) => salesTargets.listTargets(...a),
   listOrders: (...a) => salesTargets.listOrders(...a),
-  listPriceLists: (...a) => salesLeads.listPriceListsBetween(...a),
   // KAN-147: next activity per goal
   listPlannedActivities: (...a) => salesActivities.listPlannedActivities(...a),
   addActivities: (...a) => salesActivities.addActivities(...a),
@@ -4181,7 +4180,9 @@ export const salesDashboard = {
   listPlans: (...a) => salesGoals.listPlans(...a),
   listGoals: (...a) => salesGoals.listGoals(...a),
   listPlannedActivities: (...a) => salesActivities.listPlannedActivities(...a),
-  listChallenges: (...a) => salesActivities.listChallenges(...a)
+  listChallenges: (...a) => salesActivities.listChallenges(...a),
+  // KAN-233 / KAN-253: price lists dated from `from` up to (not including) `to`, for value quoted
+  listPriceLists: (...a) => salesLeads.listPriceListsBetween(...a)
 }
 
 // KAN-226: expo leads (Marketing). A member sees their own leads; the marketing admin (admin_marketing) and the
