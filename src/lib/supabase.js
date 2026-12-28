@@ -4312,9 +4312,11 @@ export const expoLeads = {
   },
 
   /** Marketing admin: give leads to another member (KAN-227). */
+  /** KAN-257: give leads to another marketing member: own leads (owner), any lead (marketing admin); returns how many moved. */
   async assignLeads(ids, ownerId) {
-    const rows = spData(await supabase.from('mk_expo_leads').update({ owner_id: ownerId }).in('id', ids).select('id')) || []
-    return rows.length
+    const { data, error } = await supabase.rpc('mk_give_expo_leads', { p_ids: ids, p_to: ownerId })
+    if (error) throw error
+    return Number(data) || 0
   },
 
   /** Marketing admin: salespeople a lead can be handed to (KAN-228). */

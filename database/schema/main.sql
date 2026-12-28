@@ -662,3 +662,4 @@
 -- atlas:import functions/mf_team_names.sql
 -- atlas:import functions/admin_user_usage.sql
 -- atlas:import functions/admin_disabled_users.sql
+-- atlas:import functions/mk_give_expo_leads.sql
