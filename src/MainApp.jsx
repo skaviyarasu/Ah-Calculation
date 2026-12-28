@@ -84,6 +84,8 @@ function MainApp() {
   // (src/lib/appHistory.ts). Redirects below only replace the entry.
   // KAN-143: Price lists → open a lead on the Leads screen.
   const [leadToOpen, setLeadToOpen] = useState(null);
+  // KAN-258: a sales lead asking for vehicle service → New job card with its name and phone.
+  const [jobCardCustomer, setJobCardCustomer] = useState(null);
   const openView = useCallback((view) => {
     recordView(view);
     setCurrentView(view);
@@ -91,6 +93,7 @@ function MainApp() {
   // From the menu, Leads opens on its list (not on a lead picked earlier from Price lists).
   const openMenuView = useCallback((view) => {
     setLeadToOpen(null);
+    setJobCardCustomer(null);
     openView(view);
   }, [openView]);
   useEffect(() => {
@@ -466,7 +469,7 @@ function MainApp() {
               />
             )}
             {currentView === "job-cards" && canViewJobCards && (
-              <JobCards api={vehicleService} access={serviceAccess} branchId={currentBranch?.id ?? null} initialUnitTag={scannedUnitTag} />
+              <JobCards key={jobCardCustomer ? `lead-${jobCardCustomer.phone}` : "cards"} api={vehicleService} access={serviceAccess} branchId={currentBranch?.id ?? null} initialUnitTag={scannedUnitTag} initialCustomer={jobCardCustomer} />
             )}
             {currentView === "service-andon" && canViewJobCards && <AndonBoard api={vehicleService} access={serviceAccess} />}
             {currentView === "service-priority" && canViewJobCards && <PriorityBoard api={vehicleService} access={serviceAccess} />}
@@ -484,7 +487,8 @@ function MainApp() {
             {currentView === "sales-price-calculator" && canUsePriceCalculator && <PriceCalculator api={priceCalculator} />}
             {currentView === "sales-price-rates" && canManagePrices && <PriceRates api={priceCalculator} />}
             {currentView === "sales-leads" && canUsePriceCalculator && currentUser && (
-              <Leads key={leadToOpen ?? "list"} api={salesLeads} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={canAdminSales} initial={leadToOpen ? { openLeadId: leadToOpen } : undefined} />
+              <Leads key={leadToOpen ?? "list"} api={salesLeads} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={canAdminSales} initial={leadToOpen ? { openLeadId: leadToOpen } : undefined}
+                onMakeJobCard={canViewJobCards && canManageJobCards ? (customer) => { setJobCardCustomer(customer); openView("job-cards"); } : undefined} />
             )}
             {currentView === "sales-dashboard" && canUsePriceCalculator && currentUser && (
               <SalesDashboard api={salesDashboard} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={canAdminSales} />

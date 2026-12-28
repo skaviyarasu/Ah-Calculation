@@ -3870,7 +3870,7 @@ export const priceCalculator = {
 // shows a salesperson only their own leads; the admin sees everyone's.
 // KAN-144: type, stage, expected close and the need lines (V, Ah, quantity) come with each lead.
 const NEED_COLUMNS = 'id, lead_id, voltage_v, capacity_ah, quantity, chemistry, use_for, pack_id, created_at'
-const LEAD_COLUMNS = `id, owner_id, name, company, phone, location, latitude, longitude, map_link, created_at, updated_at, assigned_by, assigned_at, lead_type, stage, lost_reason, expected_close, stage_changed_at, source, source_note, sp_lead_packs(pack_id), sp_lead_needs(${NEED_COLUMNS})`
+const LEAD_COLUMNS = `id, owner_id, name, company, phone, location, latitude, longitude, map_link, created_at, updated_at, assigned_by, assigned_at, lead_type, stage, lost_reason, expected_close, stage_changed_at, source, source_note, enquiry_for, enquiry_note, sp_lead_packs(pack_id), sp_lead_needs(${NEED_COLUMNS})`
 const numOrNull = (v) => (v === null || v === undefined ? null : Number(v))
 const toPriceList = (p) => ({ ...p, value_excl_gst: numOrNull(p.value_excl_gst), value_with_gst: numOrNull(p.value_with_gst), kwh: numOrNull(p.kwh) })
 const toNeed = (n) => ({ ...n, voltage_v: Number(n.voltage_v), capacity_ah: Number(n.capacity_ah), quantity: Number(n.quantity) })

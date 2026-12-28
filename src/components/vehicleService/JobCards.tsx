@@ -16,6 +16,8 @@ export interface JobCardsProps {
   branchId: string | null;
   /** Sticker tag from a scanned QR (?unit=TAG): open that unit first. */
   initialUnitTag?: string | null;
+  /** KAN-258: from a sales lead asking for vehicle service: open "New job card" with the name and phone. */
+  initialCustomer?: { name: string; phone: string } | null;
 }
 
 const emptyInput = (serviceTypeId: string): JobCardInput => ({
@@ -110,7 +112,7 @@ export function DeliveryBadge({ card, now }: { card: JobCard; now?: Date }) {
   return <span className={`genie-pill ${tone}`}>{DELIVERY_LABEL[d.state]}{by}</span>;
 }
 
-export default function JobCards({ api, access, branchId, initialUnitTag }: JobCardsProps) {
+export default function JobCards({ api, access, branchId, initialUnitTag, initialCustomer }: JobCardsProps) {
   const [cards, setCards] = useState<JobCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -122,7 +124,9 @@ export default function JobCards({ api, access, branchId, initialUnitTag }: JobC
   const [to, setTo] = useState('');
   const [delivery, setDelivery] = useState<'' | 'pending' | 'overdue' | 'late'>('');
   const [selected, setSelected] = useDetailHistory();
-  const [draft, setDraft] = useState<JobCardInput | null>(null);
+  const [draft, setDraft] = useState<JobCardInput | null>(() =>
+    initialCustomer && access.canManageJobCards ? { ...emptyInput(''), customer_name: initialCustomer.name, customer_phone: initialCustomer.phone } : null,
+  );
   const [vehicleChoice, setVehicleChoice] = useState<VehicleChoice | null>(null);
   const [unitChoice, setUnitChoice] = useState<UnitChoice | null>(null);
   const [unitTag, setUnitTag] = useState<string | null>(initialUnitTag ?? null);

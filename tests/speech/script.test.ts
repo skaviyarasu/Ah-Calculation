@@ -30,7 +30,7 @@ describe('English-only voice', () => {
 });
 
 describe('saving refuses Tamil letters in English-only fields', () => {
-  const lead = { name: 'Murugan', phone: '9876543210', location: 'Madurai', company: '', map: '' };
+  const lead = { name: 'Murugan', phone: '9876543210', location: 'Madurai', company: '', map: '', enquiry_for: ['battery' as const] };
   it('lead name, company and location', () => {
     expect(leadProblem(lead)).toBeNull();
     expect(leadProblem({ ...lead, name: 'முருகன்' })).toBe('Use English letters for the name.');

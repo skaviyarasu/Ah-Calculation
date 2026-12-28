@@ -15,6 +15,8 @@ import { DEFAULT_CHANCES, STAGES, chanceMap, leadTotals, weighted } from '../../
 import { kwhText, sumKwh } from '../../lib/energy/index.ts';
 import { ConfirmButton, ErrorBox, Field, KindNotice, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
 import VoiceInput from '../VoiceInput.tsx';
+import type { Enquiry } from '../../lib/salesLeads/enquiry.ts';
+import { ENQUIRIES, ENQUIRY_NOTE_MAX, countByEnquiry, enquiriesOf, enquiryText, toggleEnquiry } from '../../lib/salesLeads/enquiry.ts';
 
 
 export interface LeadsApi extends PriceListsApi, LeadNeedsApi, OrdersApi, LeadActivitiesApi {
@@ -37,10 +39,10 @@ export interface LeadsApi extends PriceListsApi, LeadNeedsApi, OrdersApi, LeadAc
 
 type Salesperson = { user_id: string; name: string };
 
-const EMPTY: LeadInput = { name: '', phone: '', location: '', company: '', map: '' };
+const EMPTY: LeadInput = { name: '', phone: '', location: '', company: '', map: '', enquiry_for: [], enquiry_note: '' };
 
 /** The lead's own details as the form holds them. */
-const toInput = (l: Lead): LeadInput => ({ name: l.name, phone: l.phone, location: l.location ?? '', company: l.company ?? '', map: mapText(l) });
+const toInput = (l: Lead): LeadInput => ({ name: l.name, phone: l.phone, location: l.location ?? '', company: l.company ?? '', map: mapText(l), enquiry_for: enquiriesOf(l), enquiry_note: l.enquiry_note ?? '' });
 
 /**
  * Name, company (optional), phone, location (required), map location (optional: this phone's GPS, a pasted
@@ -72,6 +74,22 @@ function LeadFields({ draft, setDraft, idPrefix }: { draft: LeadInput; setDraft:
   };
   return (
     <div className="flex flex-col gap-3">
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-sm font-medium text-genie-text">Enquiry for (tick one or more)</legend>
+        <div className="flex flex-wrap gap-2">
+          {ENQUIRIES.map((e) => {
+            const on = draft.enquiry_for.includes(e.id);
+            return (
+              <button key={e.id} type="button" aria-pressed={on} className={on ? 'genie-choice-selected' : 'genie-choice'} onClick={() => setDraft({ ...draft, enquiry_for: toggleEnquiry(draft.enquiry_for, e.id) })}>
+                {e.label}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
+      <Field label="Enquiry note (optional)" className="w-full">
+        <VoiceInput voiceLabel="Enquiry note" value={draft.enquiry_note ?? ''} maxLength={ENQUIRY_NOTE_MAX} autoComplete="off" placeholder="Vehicle model, year, what they want" onValueChange={(v) => setDraft({ ...draft, enquiry_note: v })} />
+      </Field>
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Name" className="basis-56 grow">
           <VoiceInput voiceLabel="Name" english id={`${idPrefix}-name`} value={draft.name} maxLength={120} autoComplete="off" onValueChange={(v) => setDraft({ ...draft, name: v })} />
@@ -116,7 +134,21 @@ function LeadFields({ draft, setDraft, idPrefix }: { draft: LeadInput; setDraft:
  * price list PDF with the lead's name to share or download. Other salespeople's leads are never shown
  * (database row-level security); the admin sees everyone's, with the salesperson's name.
  */
-export default function Leads({ api, me, isAdmin, initial }: { api: LeadsApi; me: { id: string; name: string }; isAdmin: boolean; /** UI audit: open this lead. */ initial?: { openLeadId?: string } }) {
+export default function Leads({
+  api,
+  me,
+  isAdmin,
+  initial,
+  onMakeJobCard,
+}: {
+  api: LeadsApi;
+  me: { id: string; name: string };
+  isAdmin: boolean;
+  /** UI audit: open this lead. */
+  initial?: { openLeadId?: string };
+  /** KAN-258: open New job card for a vehicle service lead; only when this person may create job cards. */
+  onMakeJobCard?: (customer: { name: string; phone: string }) => void;
+}) {
   const [packs, setPacks] = useState<Pack[]>([]);
   const [rates, setRates] = useState<Rate[]>([]);
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -180,6 +212,7 @@ export default function Leads({ api, me, isAdmin, initial }: { api: LeadsApi; me
           chances={chances}
           isAdmin={isAdmin}
           meId={me.id}
+          onMakeJobCard={onMakeJobCard}
           history={sent.filter((x) => x.lead_id === open.id)}
           onSent={(row) => setSent((old) => [row, ...old])}
           assign={isAdmin ? <AssignBox api={api} ids={[open.id]} leads={leads} salespeople={salespeople} owners={owners} me={me} onAssigned={reload} onError={setError} /> : null}
@@ -259,6 +292,7 @@ function LeadList({
   const [query, setQuery] = useState('');
   const [owner, setOwner] = useState('');
   const [stage, setStage] = useState<'' | 'open' | Stage>('open');
+  const [enquiry, setEnquiry] = useState<'' | Enquiry>('');
   const [upload, setUpload] = useState<{ file: string; plan: UploadPlan } | null>(null);
   const [uploaded, setUploaded] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -268,7 +302,9 @@ function LeadList({
   const duplicate = !problem && mine.find((l) => l.phone === cleanLead(draft).phone);
   const stageOf = (l: Lead): Stage => l.stage ?? 'lead';
   const inStage = (l: Lead) => !stage || (stage === 'open' ? stageOf(l) !== 'customer' && stageOf(l) !== 'lost' : stageOf(l) === stage);
-  const shown = leads.filter((l) => (!owner || l.owner_id === owner) && inStage(l) && matchesLead(l, query));
+  const shown = leads.filter((l) => (!owner || l.owner_id === owner) && inStage(l) && (!enquiry || enquiriesOf(l).includes(enquiry)) && matchesLead(l, query));
+  // KAN-258: how many leads ask for each kind, before the enquiry filter
+  const enquiryCounts = countByEnquiry(leads.filter((l) => (!owner || l.owner_id === owner) && inStage(l) && matchesLead(l, query))).filter((c) => c.count > 0);
   const kwhOf = useMemo(() => new Map(leads.map((l) => [l.id, leadTotals(l.needs ?? [], packs, rates).kwh])), [leads, packs, rates]);
   const shownKwh = sumKwh(shown.map((l) => kwhOf.get(l.id) ?? 0));
   const shownWeighted = sumKwh(shown.map((l) => weighted(kwhOf.get(l.id) ?? 0, stageOf(l), chances)));
@@ -353,7 +389,7 @@ function LeadList({
       <section className="genie-card">
         <div>
           <h3 className="genie-card-title">Upload leads</h3>
-          <p className="text-xs text-genie-text-secondary">Excel (.xlsx, .xls) or .csv with a first row of headings: Name, Phone, Location; Company and Map are optional (Mobile, City, Place also work).</p>
+          <p className="text-xs text-genie-text-secondary">Excel (.xlsx, .xls) or .csv with a first row of headings: Name, Phone, Location; Company, Map and Enquiry for (Battery, XL, Scooter, Bike, New vehicle, Service) are optional (Mobile, City, Place also work). Without Enquiry for, a lead is a battery lead.</p>
         </div>
         {!upload && (
           <label className="genie-btn-secondary w-fit cursor-pointer">
@@ -394,6 +430,16 @@ function LeadList({
                 ))}
               </select>
             </Field>
+            <Field label="Enquiry for" className="basis-48">
+              <select className={field} value={enquiry} onChange={(e) => setEnquiry(e.target.value as '' | Enquiry)}>
+                <option value="">Everything</option>
+                {ENQUIRIES.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
             {isAdmin && ownerIds.length > 1 && (
               <Field label="Salesperson" className="basis-48">
                 <select className={field} value={owner} onChange={(e) => setOwner(e.target.value)}>
@@ -407,6 +453,9 @@ function LeadList({
               </Field>
             )}
           </div>
+        )}
+        {enquiryCounts.length > 0 && (
+          <p className="text-sm text-genie-text-secondary">{enquiryCounts.map((c) => `${c.label} ${c.count}`).join(' · ')}</p>
         )}
         {shown.length > 0 && (
           <p className="text-sm text-genie-text-secondary">
@@ -466,12 +515,13 @@ function LeadList({
                       {l.phone}
                       {` · ${l.location}`}
                       {l.source === 'expo' ? ' · from the expo' : ''}
+                      {` · ${enquiryText(enquiriesOf(l))}`}
                       {isAdmin ? ` · ${ownerName(l.owner_id)}` : ''}
                     </span>
                   </span>
                   <span className="flex flex-wrap items-center gap-2 text-sm text-genie-text-secondary">
                     <StagePill stage={stageOf(l)} />
-                    {(kwhOf.get(l.id) ?? 0) > 0 ? (
+                    {!enquiriesOf(l).includes('battery') ? null : (kwhOf.get(l.id) ?? 0) > 0 ? (
                       <span className="font-medium text-genie-text">
                         {kwhText(kwhOf.get(l.id) ?? 0)}
                         {l.lead_type === 'dealer' ? ' / month' : ''}
@@ -479,7 +529,7 @@ function LeadList({
                     ) : (
                       'no need yet'
                     )}
-                    {` · ${l.pack_ids.length === 0 ? 'no models' : `${l.pack_ids.length} ${l.pack_ids.length === 1 ? 'model' : 'models'}`} ›`}
+                    {enquiriesOf(l).includes('battery') ? ` · ${l.pack_ids.length === 0 ? 'no models' : `${l.pack_ids.length} ${l.pack_ids.length === 1 ? 'model' : 'models'}`} ›` : ' ›'}
                   </span>
                 </button>
               </li>
@@ -558,7 +608,9 @@ function LeadPage({
   onChanged,
   onDeleted,
   onError,
+  onMakeJobCard,
 }: {
+  onMakeJobCard?: (customer: { name: string; phone: string }) => void;
   api: LeadsApi;
   lead: Lead;
   packs: Pack[];
@@ -600,6 +652,8 @@ function LeadPage({
   const save = () => run(async () => onChanged(await api.updateLead(lead.id, cleanLead(draft))));
   // KAN-233: an order placed here or from a price list makes the lead a customer and reloads the orders
   const [ordersKey, setOrdersKey] = useState(0);
+  // KAN-258: battery models, need and price lists only for leads asking for a battery (or already having them)
+  const battery = enquiriesOf(lead).includes('battery');
   const markCustomer = () => onChanged({ ...lead, stage: 'customer', lost_reason: null, stage_changed_at: lead.stage === 'customer' ? lead.stage_changed_at : new Date().toISOString(), updated_at: new Date().toISOString() });
   return (
     <>
@@ -631,6 +685,19 @@ function LeadPage({
             <p className="whitespace-pre-wrap text-sm leading-[1.4] text-genie-text">{lead.source_note}</p>
           </div>
         )}
+        {enquiriesOf(lead).includes('vehicle_service') && (
+          <KindNotice
+            title="Vehicle service goes to the service team"
+            next={onMakeJobCard ? undefined : `Next: give ${lead.name} (${lead.phone}) to the service advisor; they make the job card.`}
+            actions={
+              onMakeJobCard ? (
+                <button type="button" className="genie-btn-secondary" onClick={() => onMakeJobCard({ name: lead.name, phone: lead.phone })}>
+                  Make job card
+                </button>
+              ) : undefined
+            }
+          />
+        )}
         <LeadFields draft={draft} setDraft={setDraft} idPrefix="lead" />
         <div>
           <button type="button" className="genie-btn-secondary" disabled={busy || !changed || !!problem} onClick={save}>
@@ -653,7 +720,7 @@ function LeadPage({
       <LeadStatusCard key={`${lead.id}-${lead.updated_at}`} api={api} lead={lead} chances={chances} onChanged={onChanged} onError={onError} />
       <LeadActivitiesCard key={`act-${lead.id}-${lead.stage}`} api={api} lead={lead} onError={onError} />
       <LeadChallengesCard api={api} lead={lead} isAdmin={isAdmin} me={meId} onError={onError} />
-      <NeedsCard api={api} lead={lead} packs={packs} rates={rates} chances={chances} onChanged={onChanged} onError={onError} />
+      {(battery || (lead.needs ?? []).length > 0) && <NeedsCard api={api} lead={lead} packs={packs} rates={rates} chances={chances} onChanged={onChanged} onError={onError} />}
       <LeadOrdersCard
         key={`orders-${ordersKey}`}
         api={api}
@@ -665,8 +732,8 @@ function LeadPage({
         onPlaced={markCustomer}
         onError={onError}
       />
-      <PriceListBuilder api={api} lead={lead} packs={packs} preparedBy={preparedBy} onChanged={onChanged} onSent={onSent} onError={onError} />
-      <PriceListHistory
+      {(battery || lead.pack_ids.length > 0) && <PriceListBuilder api={api} lead={lead} packs={packs} preparedBy={preparedBy} onChanged={onChanged} onSent={onSent} onError={onError} />}
+      {(battery || history.length > 0) && <PriceListHistory
         api={api}
         lists={history}
         preparedBy={preparedBy}
@@ -677,7 +744,7 @@ function LeadPage({
           markCustomer();
         }}
         onError={onError}
-      />
+      />}
     </>
   );
 }
