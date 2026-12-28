@@ -68,7 +68,7 @@ SELECT pg_temp.ok('delete of history does nothing', (SELECT count(*) FROM mk_exp
 SELECT pg_temp.ok('follow-up on someone else''s lead refused',
   pg_temp.error_of($q$SELECT mk_record_follow_up('30000000-0000-0000-0000-000000000229', 'call', 'x', 'contacted', NULL, NULL, NULL)$q$) LIKE '%not yours%');
 SELECT pg_temp.ok('member cannot assign own lead to Bala',
-  pg_temp.error_of($q$UPDATE mk_expo_leads SET owner_id = '00000000-0000-0000-0000-0000000227b2' WHERE id = '30000000-0000-0000-0000-000000000228'$q$) LIKE '%only the marketing admin%');
+  pg_temp.error_of($q$UPDATE mk_expo_leads SET owner_id = '00000000-0000-0000-0000-0000000227b2' WHERE id = '30000000-0000-0000-0000-000000000228'$q$) LIKE '%stays with its owner%');
 SELECT pg_temp.ok('member cannot merge', pg_temp.error_of($q$SELECT mk_merge_expo_leads('30000000-0000-0000-0000-000000000227', '30000000-0000-0000-0000-000000000229')$q$) LIKE '%Only the marketing admin%');
 
 -- Bala does not see Anu's follow-ups

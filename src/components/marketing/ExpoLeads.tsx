@@ -33,7 +33,7 @@ import { DueByMemberCard, DuplicatesCard, ExposCard, FollowUpPanel, HandOverPane
  * KAN-226: Expo leads (Marketing). Record each expo visitor: expo name (kept on this phone for the next lead),
  * name, mobile, customer segment, follow-up (date + how) and notes, with voice typing on the text fields.
  * A member sees their own leads; the marketing admin sees everyone's and downloads them.
- * KAN-227: status, follow-ups with history, due today / overdue; the marketing admin assigns leads to members,
+ * KAN-227: status, follow-ups with history, due today / overdue; the marketing admin assigns leads to members (KAN-257: a member gives own leads too),
  * sees follow-ups due per member and merges leads with the same mobile.
  * KAN-235: the expo is picked from the list the marketing admin keeps (Team tab); the choice stays for the next lead.
  */
@@ -337,6 +337,7 @@ function LeadRowView({
             {' '}
             · {lead.event_name} · {formatDateTime(lead.created_at)}
             {ownerName !== null && ` · ${ownerName}`}
+            {lead.assigned_by && lead.assigned_by !== lead.owner_id && ` · given by ${nameOf(lead.assigned_by)}${lead.assigned_at ? ` on ${showDate(lead.assigned_at.slice(0, 10))}` : ''}`}
           </span>
         </p>
         {lead.notes && (
@@ -530,7 +531,12 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
     try {
       const ids = [...ticked];
       const moved = await api.assignLeads(ids, assignTo);
-      setLeads((all) => (all ?? []).map((l) => (ticked.has(l.id) ? { ...l, owner_id: assignTo, assigned_by: me.id, assigned_at: new Date().toISOString() } : l)));
+      // KAN-257: a member who gives own leads no longer sees them; the admin still does
+      setLeads((all) =>
+        isAdmin
+          ? (all ?? []).map((l) => (ticked.has(l.id) ? { ...l, owner_id: assignTo, assigned_by: me.id, assigned_at: new Date().toISOString() } : l))
+          : (all ?? []).filter((l) => !ticked.has(l.id)),
+      );
       setTicked(new Set());
       setAssignNote(`${moved} lead${moved === 1 ? '' : 's'} given to ${ownerName(assignTo)}.`);
     } catch (e) {
@@ -707,22 +713,27 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
           )}
         </div>
         )}
-        {isAdmin && ticked.size > 0 && (
+        {ticked.size > 0 && (
           <div className="flex flex-wrap items-end gap-3 rounded-genie-md bg-genie-muted p-3">
             <p className="basis-full text-sm font-semibold text-genie-text">{ticked.size} ticked</p>
             <Field label="Give to" className="basis-56">
               <select className={field} value={assignTo} onChange={(e) => setAssignTo(e.target.value)}>
                 <option value="">Pick a member</option>
-                {members.map((m) => (
+                {members.filter((m) => isAdmin || m.user_id !== me.id).map((m) => (
                   <option key={m.user_id} value={m.user_id}>
                     {m.user_id === me.id ? `${m.name} (you)` : m.name}
                   </option>
                 ))}
               </select>
             </Field>
-            <button type="button" className="genie-btn-secondary" disabled={!assignTo || assigning} onClick={assign}>
+            <ConfirmButton
+              disabled={!assignTo || assigning}
+              question={`Give ${ticked.size} lead${ticked.size === 1 ? '' : 's'} to ${assignTo ? ownerName(assignTo) : ''}?${isAdmin ? '' : ' They leave your list.'}`}
+              confirmLabel="Give"
+              onConfirm={assign}
+            >
               {assigning ? 'Giving…' : 'Give ticked leads'}
-            </button>
+            </ConfirmButton>
             <button type="button" className="genie-btn-secondary" disabled={assigning} onClick={() => setTicked(new Set())}>
               Untick all
             </button>
@@ -761,7 +772,7 @@ export default function ExpoLeads({ api, me, isAdmin }: { api: ExpoLeadsApi; me:
                   ownerName={isAdmin ? ownerName(l.owner_id) : null}
                   ticked={ticked.has(l.id)}
                   onTick={
-                    isAdmin
+                    isAdmin || l.owner_id === me.id
                       ? (on) =>
                           setTicked((s) => {
                             const n = new Set(s);

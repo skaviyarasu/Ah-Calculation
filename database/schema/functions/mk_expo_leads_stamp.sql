@@ -9,8 +9,9 @@ BEGIN
     RAISE EXCEPTION 'This lead was handed to Sales and cannot be changed.' USING ERRCODE = 'check_violation';
   END IF;
   IF NEW.owner_id IS DISTINCT FROM OLD.owner_id THEN
-    IF NOT mk_can('admin_marketing') THEN
-      RAISE EXCEPTION 'An expo lead stays with the member who recorded it; only the marketing admin gives it to another member.' USING ERRCODE = 'check_violation';
+    -- KAN-257: the owner may give own leads, but only through mk_give_expo_leads (which sets mk.giving)
+    IF NOT (mk_can('admin_marketing') OR (coalesce(current_setting('mk.giving', true), '') = 'on' AND OLD.owner_id IS NOT DISTINCT FROM auth.uid())) THEN
+      RAISE EXCEPTION 'An expo lead stays with its owner; the owner or the marketing admin gives it to another member.' USING ERRCODE = 'check_violation';
     END IF;
     IF NOT mk_is_member(NEW.owner_id) THEN
       RAISE EXCEPTION 'An expo lead can only go to a marketing member.' USING ERRCODE = 'check_violation';
