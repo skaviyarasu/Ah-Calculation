@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { rbac, auth, organization } from '../lib/supabase';
+import { rbac, auth, organization, adminUsers } from '../lib/supabase';
+import ResetPassword from './admin/ResetPassword.tsx';
 import UserRegistration from './UserRegistration';
 import { KindNotice } from './vehicleService/ui.tsx';
 import { roleAccessWarnings } from '../lib/moduleAccess.ts';
@@ -1157,6 +1158,8 @@ export default function AdminPanel() {
                                   </button>
                                 </div>
                               </div>
+
+                              <ResetPassword api={adminUsers} userId={user.id} userLabel={displayName} />
                             </div>
                           )}
                         </div>
