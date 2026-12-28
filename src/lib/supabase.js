@@ -2474,6 +2474,25 @@ export const adminUsers = {
       throw new Error(message)
     }
     return data
+  },
+
+  /** KAN-254: the administrator sets a new password for a user (Edge Function admin-set-password). */
+  async setPassword(userId, password) {
+    const { data, error } = await supabase.functions.invoke('admin-set-password', { body: { userId, password } })
+    if (error) {
+      let message = error.message
+      try {
+        const body = await error.context?.json?.()
+        if (body?.error) message = body.error
+      } catch {
+        // not JSON
+      }
+      if (error.name === 'FunctionsFetchError' || /not found|404/i.test(message) && !/could not reset/i.test(message)) {
+        message = 'The admin-set-password function is not deployed yet. Until it is, reset the password in Supabase → Authentication → Users.'
+      }
+      throw new Error(message)
+    }
+    return data
   }
 }
 

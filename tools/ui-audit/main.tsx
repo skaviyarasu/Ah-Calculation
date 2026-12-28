@@ -33,6 +33,7 @@ import PriceLists from '../../src/components/sales/PriceLists.tsx';
 import { dashboardApi, goalsApi, leadsApi, salesApi, targetsApi, todayApi } from './salesFixtures.ts';
 import ExpoLeads from '../../src/components/marketing/ExpoLeads.tsx';
 import PackBalancing from '../../src/components/cellMatching/PackBalancing.tsx';
+import ResetPassword from '../../src/components/admin/ResetPassword.tsx';
 import { PACK_BALANCING_SAMPLE } from './packBalancingFixtures.ts';
 import { expoLeadsApi } from './marketingFixtures.ts';
 import ProductionLine from '../../src/components/production/ProductionLine.tsx';
@@ -84,6 +85,7 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'production-orders': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin nowMs={PRODUCTION_NOW} initialTab="orders" /> },
   'pack-balancing': { label: 'Pack balancing', render: () => <PackBalancing initial={PACK_BALANCING_SAMPLE} /> },
   'pack-balancing-result': { label: 'Pack balancing', render: () => <PackBalancing initial={PACK_BALANCING_SAMPLE} iterateOnOpen /> },
+  'admin-reset-password': { label: 'Admin Studio', render: () => <div className="bg-blue-50 p-4"><ResetPassword api={{ setPassword: async () => ({}) }} userId="3f2b8c1e-4a5d-4e6f-9a0b-1c2d3e4f5a6b" userLabel="Ravi" initialOpen /></div> },
   'production-output': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin nowMs={PRODUCTION_NOW} initialTab="output" /> },
   'production-times': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin nowMs={PRODUCTION_NOW} initialTab="times" /> },
   'production-flow': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin nowMs={PRODUCTION_NOW} initialTab="flow" /> },
