@@ -101,6 +101,8 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'sales-price-lists': { label: 'Price lists', render: () => <PriceLists api={leadsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} onOpenLead={() => undefined} /> },
   'sales-price-lists-lead': { label: 'Price lists', render: () => <PriceLists api={leadsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} onOpenLead={() => undefined} initial={{ leadId: 'ld1' }} /> },
   'sales-lead-admin': { label: 'Leads', render: () => <Leads api={leadsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin initial={{ openLeadId: 'ld3' }} /> },
+  // KAN-258: a vehicle service lead, for someone who may make job cards
+  'sales-lead-service': { label: 'Leads', render: () => <Leads api={leadsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} initial={{ openLeadId: 'ld3' }} onMakeJobCard={() => undefined} /> },
   'sales-dashboard': { label: 'Sales dashboard', render: () => <SalesDashboard api={dashboardApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} initial={{ month: '2026-12-01', today: '2026-12-16' }} /> },
   'sales-dashboard-admin': { label: 'Sales dashboard', render: () => <SalesDashboard api={dashboardApi} me={{ id: 'u-admin', name: 'Kavi' }} isAdmin initial={{ month: '2026-12-01', today: '2026-12-16' }} /> },
   'sales-today': { label: 'Today', render: () => <Today api={todayApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} today="2026-12-16" /> },

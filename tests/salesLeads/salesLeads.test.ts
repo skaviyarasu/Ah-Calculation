@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cleanLead, leadProblem, matchesLead, normalizePhone, planUpload, priceList, priceListFileName, rs } from '../../src/lib/salesLeads/index.ts';
+import type { Enquiry } from '../../src/lib/salesLeads/enquiry.ts';
 import { priceListPdf } from '../../src/lib/salesLeads/pdf.ts';
 import { rateMap } from '../../src/lib/priceCalculator/index.ts';
 import type { Pack, Rate } from '../../src/lib/priceCalculator/index.ts';
@@ -29,22 +30,28 @@ describe('phone', () => {
 const NO_MAP = { latitude: null, longitude: null, map_link: null };
 
 describe('lead input', () => {
+  const B: Enquiry[] = ['battery'];
   it('needs a name, a phone and a location; company and map are optional', () => {
-    expect(leadProblem({ name: 'Sri Balaji EV', phone: '9876543210', location: 'Madurai' })).toBeNull();
-    expect(leadProblem({ name: '  ', phone: '9876543210', location: 'Madurai' })).toBe('Type the name.');
-    expect(leadProblem({ name: 'A', phone: '98', location: 'Madurai' })).toMatch(/phone number/);
-    expect(leadProblem({ name: 'A', phone: '9876543210', location: '  ' })).toBe('Type the location (town or area).');
-    expect(leadProblem({ name: 'A', phone: '9876543210', location: 'x'.repeat(201) })).toMatch(/location/);
-    expect(leadProblem({ name: 'A', phone: '9876543210', location: 'X', company: 'c'.repeat(121) })).toMatch(/company/);
-    expect(leadProblem({ name: 'A', phone: '9876543210', location: 'X', map: 'near the bus stand' })).toMatch(/^Map location/);
+    expect(leadProblem({ name: 'Sri Balaji EV', phone: '9876543210', location: 'Madurai', enquiry_for: B })).toBeNull();
+    expect(leadProblem({ name: '  ', phone: '9876543210', location: 'Madurai', enquiry_for: B })).toBe('Type the name.');
+    expect(leadProblem({ name: 'A', phone: '98', location: 'Madurai', enquiry_for: B })).toMatch(/phone number/);
+    expect(leadProblem({ name: 'A', phone: '9876543210', location: '  ', enquiry_for: B })).toBe('Type the location (town or area).');
+    expect(leadProblem({ name: 'A', phone: '9876543210', location: 'x'.repeat(201), enquiry_for: B })).toMatch(/location/);
+    expect(leadProblem({ name: 'A', phone: '9876543210', location: 'X', company: 'c'.repeat(121), enquiry_for: B })).toMatch(/company/);
+    expect(leadProblem({ name: 'A', phone: '9876543210', location: 'X', map: 'near the bus stand', enquiry_for: B })).toMatch(/^Map location/);
+    // KAN-258: at least one kind ticked; note up to 500 letters
+    expect(leadProblem({ name: 'A', phone: '9876543210', location: 'X', enquiry_for: [] })).toMatch(/^Tick what the lead asks for/);
+    expect(leadProblem({ name: 'A', phone: '9876543210', location: 'X', enquiry_for: B, enquiry_note: 'n'.repeat(501) })).toMatch(/enquiry note/);
   });
   it('cleans before saving', () => {
-    expect(cleanLead({ name: ' Kumar Motors ', phone: '+91 98123 45678', location: ' Trichy ', company: ' ' })).toEqual({
+    expect(cleanLead({ name: ' Kumar Motors ', phone: '+91 98123 45678', location: ' Trichy ', company: ' ', enquiry_for: ['vehicle_service', 'battery'], enquiry_note: ' ' })).toEqual({
       name: 'Kumar Motors',
       phone: '+919812345678',
       location: 'Trichy',
       company: null,
       ...NO_MAP,
+      enquiry_for: ['battery', 'vehicle_service'],
+      enquiry_note: null,
     });
   });
 });
@@ -87,13 +94,28 @@ describe('upload', () => {
     const plan = planUpload(rows, ['9000000001']);
     expect(plan.missingColumns).toEqual([]);
     expect(plan.add).toEqual([
-      { row: 2, name: 'Sri Balaji', phone: '9876543210', location: 'Madurai', company: 'Sri Balaji EV', latitude: 9.9252, longitude: 78.1198, map_link: null },
-      { row: 3, name: 'Kumar', phone: '+919812345678', location: 'Trichy', company: null, ...NO_MAP },
+      { row: 2, name: 'Sri Balaji', phone: '9876543210', location: 'Madurai', company: 'Sri Balaji EV', latitude: 9.9252, longitude: 78.1198, map_link: null, enquiry_for: ['battery'], enquiry_note: null },
+      { row: 3, name: 'Kumar', phone: '+919812345678', location: 'Trichy', company: null, ...NO_MAP, enquiry_for: ['battery'], enquiry_note: null },
     ]);
     expect(plan.already.map((r) => r.row)).toEqual([5, 6]);
     expect(plan.problems.map((p) => p.row)).toEqual([7, 8, 9]);
     expect(plan.problems[0].text).toMatch(/^No name \(9000000002\): Type the name/);
     expect(plan.problems[2].text).toMatch(/location/);
+  });
+  it('reads an optional Enquiry for column (KAN-258)', () => {
+    const plan = planUpload(
+      [
+        ['Name', 'Phone', 'Place', 'Enquiry for'],
+        ['A', '9876543210', 'Erode', 'Service, battery'],
+        ['B', '9876543211', 'Erode', 'XL conversion'],
+        ['C', '9876543212', 'Erode', ''],
+        ['D', '9876543213', 'Erode', 'Solar'],
+      ],
+      [],
+    );
+    expect(plan.add.map((r) => r.enquiry_for)).toEqual([['battery', 'vehicle_service'], ['conversion_xl'], ['battery']]);
+    expect(plan.problems.map((p) => p.row)).toEqual([5]);
+    expect(plan.problems[0].text).toMatch(/Enquiry for "Solar" is not understood/);
   });
   it('says which columns are missing', () => {
     expect(planUpload([['Name', 'Place']], []).missingColumns).toEqual(['Phone']);
@@ -102,7 +124,7 @@ describe('upload', () => {
   });
   it('finds the header below empty rows', () => {
     const plan = planUpload([[], ['', ''], ['name', 'phone', 'place'], ['A', '9876543210', 'Erode']], []);
-    expect(plan.add).toEqual([{ row: 4, name: 'A', phone: '9876543210', location: 'Erode', company: null, ...NO_MAP }]);
+    expect(plan.add).toEqual([{ row: 4, name: 'A', phone: '9876543210', location: 'Erode', company: null, ...NO_MAP, enquiry_for: ['battery'], enquiry_note: null }]);
   });
 });
 

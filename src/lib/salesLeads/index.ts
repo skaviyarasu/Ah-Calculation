@@ -8,6 +8,8 @@ import { englishProblem } from '../speech/script.ts';
 import type { Chemistry, Pack, Rate, Warranty } from '../priceCalculator/index.ts';
 import { gstOn, packLabel, packPrice, packWh, sortPacks } from '../priceCalculator/index.ts';
 import type { LeadNeed, LeadType, Stage } from './needs.ts';
+import type { Enquiry } from './enquiry.ts';
+import { ENQUIRY_NOTE_MAX, parseEnquiries, sortEnquiries } from './enquiry.ts';
 
 export interface Lead {
   id: string;
@@ -40,6 +42,9 @@ export interface Lead {
   /** KAN-228: 'expo' when Marketing handed the lead over, with Marketing's note. */
   source?: string | null;
   source_note?: string | null;
+  /** KAN-258: what the lead asks for (one or more; older rows: battery) and an optional note. */
+  enquiry_for?: Enquiry[];
+  enquiry_note?: string | null;
 }
 
 export interface LeadInput {
@@ -50,6 +55,9 @@ export interface LeadInput {
   company?: string;
   /** Optional map location as typed: "9.9252, 78.1198" or a map link (KAN-142). */
   map?: string;
+  /** KAN-258: what the lead asks for (at least one) and an optional note. */
+  enquiry_for: Enquiry[];
+  enquiry_note?: string;
 }
 
 export interface MapPoint {
@@ -115,6 +123,8 @@ export function leadProblem(input: LeadInput): string | null {
   if (name.length > 120) return 'The name is longer than 120 letters.';
   const english = englishProblem(name, 'the name') ?? englishProblem(input.company, 'the company') ?? englishProblem(input.location, 'the location');
   if (english) return english;
+  if (!input.enquiry_for.length) return 'Tick what the lead asks for: Battery, a conversion, New vehicle or Vehicle service.';
+  if ((input.enquiry_note ?? '').trim().length > ENQUIRY_NOTE_MAX) return `The enquiry note is longer than ${ENQUIRY_NOTE_MAX} letters.`;
   if (!normalizePhone(input.phone)) return 'Type a phone number of 7 to 15 digits, for example 9876543210 or +91 98765 43210.';
   if (!input.location.trim()) return 'Type the location (town or area).';
   if (input.location.trim().length > 200) return 'The location is longer than 200 letters.';
@@ -130,6 +140,8 @@ export const cleanLead = (input: LeadInput) => ({
   location: input.location.trim(),
   company: (input.company ?? '').trim() || null,
   ...(parseMap(input.map) ?? NO_MAP),
+  enquiry_for: sortEnquiries(input.enquiry_for),
+  enquiry_note: (input.enquiry_note ?? '').trim() || null,
 });
 
 export type LeadRow = ReturnType<typeof cleanLead>;
@@ -146,6 +158,9 @@ export interface UploadRow {
   latitude: number | null;
   longitude: number | null;
   map_link: string | null;
+  /** KAN-258: from an optional "Enquiry for" column; battery when there is none. */
+  enquiry_for: Enquiry[];
+  enquiry_note: string | null;
 }
 
 export interface UploadProblem {
@@ -168,6 +183,7 @@ const PHONE_HEADERS = ['phone', 'phone number', 'mobile', 'mobile number', 'mobi
 const LOCATION_HEADERS = ['location', 'place', 'city', 'town', 'area', 'district', 'address'];
 const COMPANY_HEADERS = ['company', 'company name', 'firm', 'firm name', 'business', 'business name', 'shop', 'shop name', 'organisation', 'organization'];
 const MAP_HEADERS = ['map', 'map link', 'map location', 'google map', 'google maps', 'gps', 'coordinates', 'location link'];
+const ENQUIRY_HEADERS = ['enquiry', 'enquiry for', 'enquiry type', 'enquired for', 'interest', 'interested in', 'product', 'requirement', 'need'];
 
 const headerKey = (h: unknown) => String(h ?? '').trim().toLowerCase().replace(/[._:]/g, ' ').replace(/\s+/g, ' ');
 
@@ -189,6 +205,7 @@ export function planUpload(rows: unknown[][], existingPhones: Iterable<string>):
   const locationCol = col(LOCATION_HEADERS);
   const companyCol = col(COMPANY_HEADERS);
   const mapCol = col(MAP_HEADERS);
+  const enquiryCol = col(ENQUIRY_HEADERS);
   if (nameCol < 0) plan.missingColumns.push('Name');
   if (phoneCol < 0) plan.missingColumns.push('Phone');
   if (locationCol < 0) plan.missingColumns.push('Location');
@@ -205,7 +222,13 @@ export function planUpload(rows: unknown[][], existingPhones: Iterable<string>):
     const map = cell(mapCol);
     if (!name && !rawPhone && !location && !company) continue; // empty row
     const row = i + 1;
-    const input = { name, phone: rawPhone, location, company, map };
+    const enquiryCell = cell(enquiryCol);
+    const enquiry_for = parseEnquiries(enquiryCell);
+    if (!enquiry_for) {
+      plan.problems.push({ row, text: `${name || 'No name'}${rawPhone ? ` (${rawPhone})` : ''}: Enquiry for "${enquiryCell}" is not understood. Use Battery, XL, Scooter, Bike, New vehicle or Service.` });
+      continue;
+    }
+    const input = { name, phone: rawPhone, location, company, map, enquiry_for };
     const problem = leadProblem(input);
     if (problem) {
       plan.problems.push({ row, text: `${name || 'No name'}${rawPhone ? ` (${rawPhone})` : ''}: ${problem}` });

@@ -15,6 +15,7 @@ import { PlanStatusPill } from './GoalPlan.tsx';
 import { StagePill } from './LeadNeeds.tsx';
 import { dateText, todayIso } from './Orders.tsx';
 import { ErrorBox, KindNotice, errorText } from '../vehicleService/ui.tsx';
+import { countByEnquiry } from '../../lib/salesLeads/enquiry.ts';
 
 type Salesperson = { user_id: string; name: string };
 
@@ -179,6 +180,27 @@ function TopList({ title, rows, empty }: { title: string; rows: TopLead[]; empty
   );
 }
 
+/** KAN-258: open leads (not customer, not lost) by what they ask for; a lead asking for two kinds counts in both. */
+function EnquiryCard({ leads }: { leads: Lead[] }) {
+  const open = leads.filter((l) => l.stage !== 'customer' && l.stage !== 'lost');
+  const counts = countByEnquiry(open);
+  return (
+    <section className="genie-card">
+      <div>
+        <h3 className="genie-card-title">Open leads by enquiry</h3>
+        <p className="text-xs text-genie-text-secondary">
+          {open.length} open {open.length === 1 ? 'lead' : 'leads'}. A lead asking for two things counts in both.
+        </p>
+      </div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {counts.map((c) => (
+          <Kpi key={c.id} label={c.label} value={c.count} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function MixCard({ p }: { p: { achieved: PersonMonth['achieved']; deliveredKwh: number; paidKwh: number } }) {
   const a = p.achieved;
   return (
@@ -268,6 +290,7 @@ function MyView({ d, me }: { d: MonthData; me: string }) {
         </div>
       </section>
 
+      <EnquiryCard leads={myLeads} />
       <MixCard p={p} />
     </>
   );
@@ -353,6 +376,7 @@ function TeamView({ d }: { d: MonthData & { people: Salesperson[] } }) {
         <p className="text-xs text-genie-text-secondary">Team pipeline: {kwhText(t.pipeline.weightedKwh)} weighted from {t.pipeline.leads} open leads.</p>
       </section>
 
+      <EnquiryCard leads={d.leads} />
       <MixCard p={{ achieved: t.achieved, deliveredKwh: sumKwh(t.people.map((p) => p.deliveredKwh)), paidKwh: sumKwh(t.people.map((p) => p.paidKwh)) }} />
     </>
   );
