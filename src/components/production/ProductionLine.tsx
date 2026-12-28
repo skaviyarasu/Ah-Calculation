@@ -50,13 +50,30 @@ const store = (key: string, value: string) => {
   }
 };
 
-export default function ProductionLine({ api, isAdmin, nowMs, initialTab }: { api: ProductionApi; isAdmin: boolean; nowMs?: number; initialTab?: Tab }) {
+export default function ProductionLine({
+  api,
+  isAdmin,
+  canRecord = true,
+  canManageOrders = isAdmin,
+  nowMs,
+  initialTab,
+}: {
+  api: ProductionApi;
+  /** production admin: Set-up, time corrections */
+  isAdmin: boolean;
+  /** start and finish packs (Production team); without it the line is read-only (KAN-255) */
+  canRecord?: boolean;
+  /** KAN-255: production planner or admin: new, change and cancel work orders */
+  canManageOrders?: boolean;
+  nowMs?: number;
+  initialTab?: Tab;
+}) {
   const [data, setData] = useState<LineData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [tab, setTabState] = useState<Tab>(() => {
     const t = initialTab ?? (stored(TAB_KEY) as Tab | null);
-    return t && ['line', 'output', 'orders', 'flow', 'times', 'setup'].includes(t) && (t !== 'setup' || isAdmin) ? t : 'line';
+    return t && ['line', 'output', 'orders', 'flow', 'times', 'setup'].includes(t) && (t !== 'setup' || isAdmin) ? t : canRecord ? 'line' : 'orders';
   });
   const [ticker, setTicker] = useState(() => nowMs ?? Date.now());
   const now = nowMs ?? ticker;
@@ -125,9 +142,9 @@ export default function ProductionLine({ api, isAdmin, nowMs, initialTab }: { ap
     <div className="flex flex-col gap-4">
       <Tabs label="Production" tabs={tabs} value={tab} onPick={setTab} />
       <ErrorBox message={error} />
-      {tab === 'line' && <LineTab api={api} data={data} stats={stats} now={now} busy={busy} act={act} calendar={calendar} />}
+      {tab === 'line' && <LineTab api={api} data={data} stats={stats} now={now} busy={busy} act={act} calendar={calendar} readOnly={!canRecord} />}
       {tab === 'output' && <OutputTab data={data} now={now} calendar={calendar} />}
-      {tab === 'orders' && <WorkOrders api={api} data={data} views={views} isAdmin={isAdmin} busy={busy} act={act} now={now} calendar={calendar} />}
+      {tab === 'orders' && <WorkOrders api={api} data={data} views={views} isAdmin={isAdmin} canManage={canManageOrders} busy={busy} act={act} now={now} calendar={calendar} />}
       {tab === 'flow' && <FlowTab data={data} now={now} calendar={calendar} views={views} />}
       {tab === 'times' && <TimesTab data={data} now={now} calendar={calendar} />}
       {tab === 'setup' && isAdmin && <SetupTab api={api} data={data} stats={stats} busy={busy} act={act} />}
@@ -141,7 +158,7 @@ type Calendar = ReturnType<typeof calendarFor>;
 // ---------------------------------------------------------------------------------------------
 // Line: the packs at one stage, running first, then waiting oldest first.
 
-function LineTab({ api, data, stats, now, busy, act, calendar }: { api: ProductionApi; data: LineData; stats: StageStat[]; now: number; busy: boolean; act: Act; calendar: Calendar }) {
+function LineTab({ api, data, stats, now, busy, act, calendar, readOnly }: { api: ProductionApi; data: LineData; stats: StageStat[]; now: number; busy: boolean; act: Act; calendar: Calendar; readOnly?: boolean }) {
   const stages = useMemo(() => {
     const line = lineStages(data.stages);
     const dismantling = data.stages.find((s) => !s.on_line);
@@ -207,6 +224,7 @@ function LineTab({ api, data, stats, now, busy, act, calendar }: { api: Producti
           {stage.parallel > 1 ? ` · ${stage.parallel} at a time` : ''}
         </span>
       </div>
+      {readOnly && <p className="text-sm text-genie-text-secondary">You see the line; the Production team starts and finishes packs.</p>}
       {scanned && <KindNotice title={scanned} next="Check the label, or pick the pack from its stage." />}
       {scanning && <ScanPackDialog onPack={onPack} onClose={() => setScanning(false)} />}
 
@@ -214,7 +232,7 @@ function LineTab({ api, data, stats, now, busy, act, calendar }: { api: Producti
         <h3 className="genie-card-title">Working now · {working.length}</h3>
         {working.length === 0 && <p className="text-sm text-genie-text-secondary">No pack is started at this stage.</p>}
         {working.map((p) => (
-          <RunningRow key={p.id} api={api} pack={p} stage={stage} data={data} now={now} busy={busy} act={act} calendar={calendar} />
+          <RunningRow key={p.id} api={api} pack={p} stage={stage} data={data} now={now} busy={busy} act={act} calendar={calendar} readOnly={readOnly} />
         ))}
       </section>
 
@@ -227,7 +245,7 @@ function LineTab({ api, data, stats, now, busy, act, calendar }: { api: Producti
         {waiting.map((p, i) => (
           <PackLine key={p.id} pack={p} data={data}>
             <span className="text-xs text-genie-text-secondary">waiting {formatMinutes(workingMinutes(calendar, readySince(p, data.logs), now))}</span>
-            {i === 0 ? (
+            {readOnly ? null : i === 0 ? (
               <button type="button" className="genie-btn-primary" disabled={busy} onClick={() => act(() => api.startStage(p.id))}>
                 Start {p.number.slice(-2)}
               </button>
@@ -268,7 +286,7 @@ function PackLine({ pack, data, children }: { pack: Pack; data: LineData; childr
   );
 }
 
-function RunningRow({ api, pack, stage, data, now, busy, act, calendar }: { api: ProductionApi; pack: Pack; stage: Stage; data: LineData; now: number; busy: boolean; act: Act; calendar: Calendar }) {
+function RunningRow({ api, pack, stage, data, now, busy, act, calendar, readOnly }: { api: ProductionApi; pack: Pack; stage: Stage; data: LineData; now: number; busy: boolean; act: Act; calendar: Calendar; readOnly?: boolean }) {
   const log = runningByPack(data.logs).get(pack.id)!;
   const [note, setNote] = useState('');
   const [failing, setFailing] = useState(false);
@@ -281,16 +299,18 @@ function RunningRow({ api, pack, stage, data, now, busy, act, calendar }: { api:
           {formatMinutes(minutes)}
           {stage.budget_minutes ? ` of ${formatMinutes(stage.budget_minutes)}` : ''} · {data.names[log.started_by ?? ''] ?? 'team'}
         </span>
-        <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => act(() => api.finishStage(pack.id, note))}>
-          Finish
-        </button>
-        {stage.code === 'ageing' && !failing && (
+        {!readOnly && (
+          <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => act(() => api.finishStage(pack.id, note))}>
+            Finish
+          </button>
+        )}
+        {!readOnly && stage.code === 'ageing' && !failing && (
           <button type="button" className="genie-btn-secondary text-genie-danger-fg" disabled={busy} onClick={() => setFailing(true)}>
             Failed ageing
           </button>
         )}
       </PackLine>
-      {!failing && (
+      {!readOnly && !failing && (
         <Field label="Note (optional)" className="pb-3">
           <input className={field} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Anything the next stage should know" />
         </Field>

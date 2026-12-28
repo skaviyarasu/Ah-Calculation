@@ -133,7 +133,7 @@ function MainApp() {
   // KAN-226: Marketing (expo leads): members record their own leads; the marketing admin sees all.
   const { canRecord: canRecordExpoLeads, canAdmin: canAdminMarketing, loading: marketingLoading } = useMarketingAccess(isAdmin, loading);
   // KAN-231: Production line: the team starts and finishes packs at each stage; the production admin opens work orders.
-  const { canRecord: canRecordProduction, canAdmin: canAdminProduction, loading: productionLoading } = useProductionAccess(isAdmin, loading);
+  const { canRecord: canRecordProduction, canAdmin: canAdminProduction, canManageOrders: canManageWorkOrders, canView: canViewProduction, loading: productionLoading } = useProductionAccess(isAdmin, loading);
   // A scanned unit sticker opens the app at ?unit=TAG: show that unit under Job cards.
   const [scannedUnitTag] = useState(() => new URLSearchParams(window.location.search).get("unit"));
   useEffect(() => {
@@ -195,8 +195,8 @@ function MainApp() {
 
   // Redirect away from the production line without access (KAN-231)
   useEffect(() => {
-    if (!productionLoading && currentView === "production-line" && !canRecordProduction) setCurrentView("ah-balancer");
-  }, [currentView, canRecordProduction, productionLoading]);
+    if (!productionLoading && currentView === "production-line" && !canViewProduction) setCurrentView("ah-balancer");
+  }, [currentView, canViewProduction, productionLoading]);
 
   // Redirect away from inventory/accounting views if user doesn't have permission
   useEffect(() => {
@@ -213,7 +213,7 @@ function MainApp() {
         id: "production",
         label: "Production",
         breadcrumb: "Production",
-        items: canRecordProduction ? [{ id: "production-line", label: "Production line", description: "Packs at each stage, work orders against the promised date, the bottleneck (KAN-231)" }] : [],
+        items: canViewProduction ? [{ id: "production-line", label: "Production line", description: "Packs at each stage, work orders against the promised date, the bottleneck (KAN-231)" }] : [],
       },
       {
         id: "pack",
@@ -303,7 +303,7 @@ function MainApp() {
       },
     ].filter((group) => group.items.length > 0),
     touchOnly
-  ), [canViewInventory, isAdmin, canUseJobOptimizer, canAdminGrading, canUseCellGrouping, canViewJobCards, canManageJobCards, canManageServiceSetup, canRecordOwnWork, canSeeCost, canUsePriceCalculator, canManagePrices, canRecordExpoLeads, canRecordProduction, touchOnly]);
+  ), [canViewInventory, isAdmin, canUseJobOptimizer, canAdminGrading, canUseCellGrouping, canViewJobCards, canManageJobCards, canManageServiceSetup, canRecordOwnWork, canSeeCost, canUsePriceCalculator, canManagePrices, canRecordExpoLeads, canViewProduction, touchOnly]);
 
   // KAN-112: a page restored after a refresh that is not in the menu (any more) goes to the default page:
   // Job Optimizer when the person may use it (KAN-168), else the first page in their menu (on a phone or
@@ -512,7 +512,7 @@ function MainApp() {
             {currentView === "marketing-expo-leads" && canRecordExpoLeads && currentUser && (
               <ExpoLeads api={expoLeads} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={canAdminMarketing} />
             )}
-            {currentView === "production-line" && canRecordProduction && <ProductionLine api={production} isAdmin={canAdminProduction} />}
+            {currentView === "production-line" && canViewProduction && <ProductionLine api={production} isAdmin={canAdminProduction} canRecord={canRecordProduction} canManageOrders={canManageWorkOrders} />}
             {currentView === "inventory" && <InventoryManagement />}
             {currentView === "accounting" && <AccountingDashboard />}
             {currentView === "admin" && isAdmin ? (

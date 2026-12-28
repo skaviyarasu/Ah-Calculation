@@ -4352,7 +4352,7 @@ const MF_LOG_COLUMNS = 'id, pack_id, stage_id, started_at, started_by, ended_at,
 const MF_HISTORY_DAYS = 120
 
 export const production = {
-  /** canRecord: start and finish packs at the stages (Production team, production admin, admin); canAdmin: work orders and settings. */
+  /** canRecord: start and finish packs (Production team, production admin, admin); canManageOrders: work orders (Production planner, production admin); canAdmin: settings and time corrections; canView: any of them. */
   async getAccess() {
     const check = async (permission) => {
       const { data, error } = await supabase.rpc('mf_can', { p_permission: permission })
@@ -4362,8 +4362,9 @@ export const production = {
       }
       return Boolean(data)
     }
-    const [canRecord, canAdmin] = await Promise.all([check('record_production'), check('admin_production')])
-    return { canRecord: canRecord || canAdmin, canAdmin }
+    // KAN-255: manage_work_orders = Production planner (work orders, read-only line); admin_production counts as both.
+    const [canRecord, canAdmin, canManageOrders] = await Promise.all([check('record_production'), check('admin_production'), check('manage_work_orders')])
+    return { canRecord: canRecord || canAdmin, canAdmin, canManageOrders: canManageOrders || canAdmin, canView: canRecord || canAdmin || canManageOrders }
   },
 
   /** Stages, open and recent work orders with their lines, packs and stage times, the shop calendar and names. */

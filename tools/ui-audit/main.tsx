@@ -84,6 +84,8 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   // KAN-231: Production line, its four tabs (team on Line, production admin elsewhere).
   'production-line': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin={false} nowMs={PRODUCTION_NOW} initialTab="line" /> },
   'production-orders': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin nowMs={PRODUCTION_NOW} initialTab="orders" /> },
+  'production-planner': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin={false} canRecord={false} canManageOrders nowMs={PRODUCTION_NOW} initialTab="orders" /> },
+  'production-planner-line': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin={false} canRecord={false} canManageOrders nowMs={PRODUCTION_NOW} initialTab="line" /> },
   'pack-balancing': { label: 'Pack balancing', render: () => <PackBalancing initial={PACK_BALANCING_SAMPLE} /> },
   'pack-balancing-result': { label: 'Pack balancing', render: () => <PackBalancing initial={PACK_BALANCING_SAMPLE} iterateOnOpen /> },
   'admin-reset-password': { label: 'Admin Studio', render: () => <div className="bg-blue-50 p-4"><ResetPassword api={{ setPassword: async () => ({}) }} userId="3f2b8c1e-4a5d-4e6f-9a0b-1c2d3e4f5a6b" userLabel="Ravi" initialOpen /></div> },
