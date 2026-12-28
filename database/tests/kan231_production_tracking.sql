@@ -45,7 +45,7 @@ SELECT pg_temp.ok('five line stages in PR-MFG-01 order, dismantling off the line
   (SELECT string_agg(code, ',' ORDER BY seq) FROM mf_stages WHERE on_line) = 'assembly,welding,bms,ageing,packing'
   AND (SELECT NOT on_line FROM mf_stages WHERE code = 'dismantling'));
 SELECT pg_temp.ok('the production team cannot open a work order',
-  pg_temp.error_of($q$SELECT mf_create_work_order('stock', NULL, NULL, current_date + 5, NULL, '[{"pack_model_id":"40000000-0000-0000-0000-000000000231","quantity":1}]')$q$) LIKE 'Only the production admin%');
+  pg_temp.error_of($q$SELECT mf_create_work_order('stock', NULL, NULL, current_date + 5, NULL, '[{"pack_model_id":"40000000-0000-0000-0000-000000000231","quantity":1}]')$q$) LIKE 'Only the production planner or production admin%');
 SELECT pg_temp.ok('the team cannot change a stage budget',
   pg_temp.error_of($q$UPDATE mf_stages SET budget_minutes = 60 WHERE code = 'welding' RETURNING 1$q$) IS NULL
   AND (SELECT budget_minutes IS NULL FROM mf_stages WHERE code = 'welding'));

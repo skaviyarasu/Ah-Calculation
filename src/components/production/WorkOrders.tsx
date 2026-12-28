@@ -19,6 +19,7 @@ export default function WorkOrders({
   data,
   views,
   isAdmin,
+  canManage = isAdmin,
   busy,
   act,
   now,
@@ -27,7 +28,10 @@ export default function WorkOrders({
   api: ProductionApi;
   data: LineData;
   views: WorkOrderView[];
+  /** production admin: corrects stage times */
   isAdmin: boolean;
+  /** KAN-255: production planner or admin: new, change and cancel work orders */
+  canManage?: boolean;
   busy: boolean;
   act: Act;
   now: number;
@@ -47,7 +51,7 @@ export default function WorkOrders({
         {open.length} open · {formatKwh(open.reduce((s, v) => s + v.kwh, 0))}
         {late ? <span className="font-semibold text-genie-danger-fg"> · {late} will be late</span> : null}
       </p>
-      {isAdmin && !adding && (
+      {canManage && !adding && (
         <button type="button" className="genie-btn-primary self-start" onClick={() => setAdding(true)}>
           New work order
         </button>
@@ -86,6 +90,7 @@ export default function WorkOrders({
           data={data}
           api={api}
           isAdmin={isAdmin}
+          canManage={canManage}
           busy={busy}
           act={act}
           calendar={calendar}
@@ -185,6 +190,7 @@ function WorkOrderCard({
   data,
   api,
   isAdmin,
+  canManage,
   busy,
   act,
   calendar,
@@ -196,6 +202,7 @@ function WorkOrderCard({
   data: LineData;
   api: ProductionApi;
   isAdmin: boolean;
+  canManage: boolean;
   busy: boolean;
   act: Act;
   calendar: ShopCalendar | null;
@@ -249,12 +256,12 @@ function WorkOrderCard({
             >
               Print pack labels
             </button>
-            {isAdmin && o.status === 'open' && !editing && (
+            {canManage && o.status === 'open' && !editing && (
               <button type="button" className="genie-btn-secondary" onClick={() => setEditing(true)}>
                 Change
               </button>
             )}
-            {isAdmin && o.status === 'open' && !cancelling && (
+            {canManage && o.status === 'open' && !cancelling && (
               <button type="button" className="genie-btn-secondary" onClick={() => setCancelling(true)}>
                 Cancel work order
               </button>

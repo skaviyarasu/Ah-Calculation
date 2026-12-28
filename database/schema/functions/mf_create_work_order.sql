@@ -14,8 +14,8 @@ DECLARE
   v_qty integer;
   v_line_id uuid;
 BEGIN
-  IF NOT mf_can('admin_production') THEN
-    RAISE EXCEPTION 'Only the production admin creates work orders.' USING ERRCODE = 'insufficient_privilege';
+  IF NOT mf_can('manage_work_orders') THEN
+    RAISE EXCEPTION 'Only the production planner or production admin creates work orders.' USING ERRCODE = 'insufficient_privilege';
   END IF;
   IF p_lines IS NULL OR jsonb_typeof(p_lines) <> 'array' OR jsonb_array_length(p_lines) = 0 THEN
     RAISE EXCEPTION 'Add at least one battery.' USING ERRCODE = 'check_violation';
@@ -51,4 +51,4 @@ BEGIN
 END;
 $$;
 -- set comment to function: "mf_create_work_order"
-COMMENT ON FUNCTION "mf_create_work_order" IS 'KAN-231 production admin: new work order (customer or stock, promised date, lines [{pack_model_id, quantity}] from the pack list); one pack per battery released to the first line stage.';
+COMMENT ON FUNCTION "mf_create_work_order" IS 'KAN-231, KAN-255 production planner or admin (manage_work_orders): new work order (customer or stock, promised date, lines [{pack_model_id, quantity}] from the pack list); one pack per battery released to the first line stage.';
