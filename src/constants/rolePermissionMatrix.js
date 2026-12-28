@@ -47,6 +47,10 @@ export const ROLE_METADATA = {
     label: 'Production team',
     description: 'Starts and finishes packs at each stage of the pack line and sees the line, work orders and bottleneck (KAN-231).'
   },
+  production_planner: {
+    label: 'Production planner',
+    description: 'Creates, changes and cancels production work orders (customer, promised date, batteries) and sees the line, output, bottleneck and times. Does not start or finish packs (KAN-255).'
+  },
   operator: {
     label: 'Operator',
     description: 'Processes cell grading reports with the grouping rules published by an administrator.'
@@ -263,10 +267,17 @@ export const PERMISSION_MATRIX = [
         }
       },
       {
+        key: 'production_work_orders',
+        label: 'Work orders',
+        actions: {
+          create: [makeEntry('manage_work_orders', 'production', 'Manage work orders', 'Create, change and cancel work orders with the promised date; see the production pages. Does not start or finish packs (KAN-255).')]
+        }
+      },
+      {
         key: 'production_admin',
         label: 'Production admin',
         actions: {
-          others: [makeEntry('admin_production', 'production', 'Production admin', 'Work orders and promised dates, stage time budgets, time corrections. Also opens the pack line. Not users or roles.')]
+          others: [makeEntry('admin_production', 'production', 'Production admin', 'Work orders and promised dates, stage time budgets, time corrections. Also opens the pack line and manages work orders. Not users or roles.')]
         }
       }
     ]

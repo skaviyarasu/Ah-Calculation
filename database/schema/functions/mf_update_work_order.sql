@@ -4,8 +4,8 @@
 -- create "mf_update_work_order" function
 CREATE FUNCTION "mf_update_work_order" ("p_work_order" uuid, "p_customer" text, "p_phone" text, "p_promised" date, "p_note" text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET "search_path" = public AS $$
 BEGIN
-  IF NOT mf_can('admin_production') THEN
-    RAISE EXCEPTION 'Only the production admin changes work orders.' USING ERRCODE = 'insufficient_privilege';
+  IF NOT mf_can('manage_work_orders') THEN
+    RAISE EXCEPTION 'Only the production planner or production admin changes work orders.' USING ERRCODE = 'insufficient_privilege';
   END IF;
   IF p_promised IS NULL THEN
     RAISE EXCEPTION 'Give the promised date.' USING ERRCODE = 'check_violation';
@@ -23,4 +23,4 @@ BEGIN
 END;
 $$;
 -- set comment to function: "mf_update_work_order"
-COMMENT ON FUNCTION "mf_update_work_order" IS 'KAN-231 production admin: change customer, phone, promised date or note of an open work order; the original promised date stays for on-time.';
+COMMENT ON FUNCTION "mf_update_work_order" IS 'KAN-231, KAN-255 production planner or admin (manage_work_orders): change customer, phone, promised date or note of an open work order; the original promised date stays for on-time.';

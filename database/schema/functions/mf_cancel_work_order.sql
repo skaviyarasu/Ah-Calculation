@@ -6,8 +6,8 @@ CREATE FUNCTION "mf_cancel_work_order" ("p_work_order" uuid, "p_reason" text) RE
 DECLARE
   v_now timestamptz := timezone('utc'::text, now());
 BEGIN
-  IF NOT mf_can('admin_production') THEN
-    RAISE EXCEPTION 'Only the production admin cancels work orders.' USING ERRCODE = 'insufficient_privilege';
+  IF NOT mf_can('manage_work_orders') THEN
+    RAISE EXCEPTION 'Only the production planner or production admin cancels work orders.' USING ERRCODE = 'insufficient_privilege';
   END IF;
   IF p_reason IS NULL OR length(btrim(p_reason)) = 0 THEN
     RAISE EXCEPTION 'Say why the work order is cancelled.' USING ERRCODE = 'check_violation';
@@ -25,4 +25,4 @@ BEGIN
 END;
 $$;
 -- set comment to function: "mf_cancel_work_order"
-COMMENT ON FUNCTION "mf_cancel_work_order" IS 'KAN-231 production admin: cancel an open work order with a reason; its packs on the line are taken off (packs being dismantled stay).';
+COMMENT ON FUNCTION "mf_cancel_work_order" IS 'KAN-231, KAN-255 production planner or admin (manage_work_orders): cancel an open work order with a reason; its packs on the line are taken off (packs being dismantled stay).';
