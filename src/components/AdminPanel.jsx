@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion';
 import { rbac, auth, organization, adminUsers } from '../lib/supabase';
 import ResetPassword from './admin/ResetPassword.tsx';
+import ManageAccount from './admin/ManageAccount.tsx';
 import UserRegistration from './UserRegistration';
 import { KindNotice } from './vehicleService/ui.tsx';
 import { roleAccessWarnings } from '../lib/moduleAccess.ts';
@@ -37,6 +38,8 @@ export default function AdminPanel() {
   const [newRoleDescription, setNewRoleDescription] = useState('');
   const [assignRoleSelection, setAssignRoleSelection] = useState('user');
   const [usersLoading, setUsersLoading] = useState(false);
+  const [disabledUsers, setDisabledUsers] = useState(() => new Map()); // KAN-256
+  const [accountMessage, setAccountMessage] = useState('');
   const [organizationsList, setOrganizationsList] = useState([]);
   const [branchesList, setBranchesList] = useState([]);
   const [orgsLoading, setOrgsLoading] = useState(false);
@@ -136,8 +139,9 @@ export default function AdminPanel() {
     const previousScroll = typeof window !== 'undefined' ? window.scrollY : 0;
     setUsersLoading(true);
     try {
-      const usersData = await rbac.getAllUsersWithRoles();
+      const [usersData, disabled] = await Promise.all([rbac.getAllUsersWithRoles(), adminUsers.listDisabled()]);
       setUsers(usersData);
+      setDisabledUsers(disabled);
       updateUserStats(usersData);
     } catch (error) {
       console.error('Error loading users:', error);
@@ -923,6 +927,7 @@ export default function AdminPanel() {
                 </div>
 
                 {/* Users */}
+                {accountMessage && <p className="px-6 pt-4 text-sm text-genie-success-fg">{accountMessage}</p>}
                 {usersLoading ? (
                   <p className="text-gray-500 text-sm text-center py-8">Loading users…</p>
                 ) : filteredUsers.length === 0 ? (
@@ -938,8 +943,9 @@ export default function AdminPanel() {
                         ? user.full_name.split(' ').filter(Boolean).map(part => part[0]).join('').slice(0, 2).toUpperCase()
                         : (user.email ? user.email.slice(0, 2).toUpperCase() : 'US');
                       const truncatedId = user.id ? `${user.id.substring(0, 8)}...${user.id.substring(user.id.length - 4)}` : '';
-                      const isActive = !!user.last_sign_in_at;
-                      const statusLabel = isActive ? 'Active' : 'Inactive';
+                      const disabledInfo = disabledUsers.get(user.id) || null;
+                      const isActive = !!user.last_sign_in_at && !disabledInfo;
+                      const statusLabel = disabledInfo ? 'Disabled' : isActive ? 'Active' : 'Inactive';
                       const lastSignInLabel = formatDateTime(user.last_sign_in_at) || 'Never signed in';
                       const createdLabel = formatDate(user.created_at);
                       return (
@@ -1160,6 +1166,18 @@ export default function AdminPanel() {
                               </div>
 
                               <ResetPassword api={adminUsers} userId={user.id} userLabel={displayName} />
+
+                              <ManageAccount
+                                api={adminUsers}
+                                userId={user.id}
+                                userLabel={displayName}
+                                disabled={disabledInfo}
+                                isSelf={currentUser?.id === user.id}
+                                onChanged={async (message) => {
+                                  setAccountMessage(message);
+                                  await refreshUsersData();
+                                }}
+                              />
                             </div>
                           )}
                         </div>
