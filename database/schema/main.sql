@@ -660,3 +660,5 @@
 -- atlas:import functions/mf_cancel_work_order.sql
 -- atlas:import functions/mf_correct_log.sql
 -- atlas:import functions/mf_team_names.sql
+-- atlas:import functions/admin_user_usage.sql
+-- atlas:import functions/admin_disabled_users.sql

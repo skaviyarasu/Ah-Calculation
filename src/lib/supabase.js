@@ -2493,7 +2493,50 @@ export const adminUsers = {
       throw new Error(message)
     }
     return data
+  },
+
+  /** KAN-256: block sign-in and remove the roles (kept for Enable); history keeps the name. Not yourself. */
+  disable: (userId) => manageUser('disable', userId),
+  /** KAN-256: allow sign-in again and give the kept roles back. */
+  enable: (userId) => manageUser('enable', userId),
+  /** KAN-256: delete for good; refused when the account has any record (see usage). */
+  remove: (userId) => manageUser('delete', userId),
+
+  /** KAN-256: records that point to the user as [{ record: 'table.column', n }]; empty = never used, may be deleted. */
+  async usage(userId) {
+    const { data, error } = await supabase.rpc('admin_user_usage', { p_user: userId })
+    if (error) throw error
+    return (data || []).map((r) => ({ record: r.record, n: Number(r.n) }))
+  },
+
+  /** KAN-256: users disabled in Admin Studio: Map user_id -> { disabled_at, disabled_roles }. Empty before the migration. */
+  async listDisabled() {
+    const { data, error } = await supabase.rpc('admin_disabled_users')
+    if (error) {
+      console.warn('admin_disabled_users:', error.message)
+      return new Map()
+    }
+    return new Map((data || []).map((r) => [r.user_id, { disabled_at: r.disabled_at, disabled_roles: r.disabled_roles || [] }]))
   }
+}
+
+// KAN-256: Edge Function admin-manage-user (disable / enable / delete a user).
+async function manageUser(action, userId) {
+  const { data, error } = await supabase.functions.invoke('admin-manage-user', { body: { action, userId } })
+  if (error) {
+    let body = null
+    try {
+      body = await error.context?.json?.()
+    } catch {
+      // not JSON
+    }
+    if (body?.error) throw new Error(body.error)
+    if (error.name === 'FunctionsFetchError' || error.context?.status === 404) {
+      throw new Error('The admin-manage-user function is not deployed yet. Until it is, disable or delete users in Supabase → Authentication → Users.')
+    }
+    throw new Error(error.message)
+  }
+  return data
 }
 
 // Service job cards (vehicle / electronics / battery service types; database/schema, vs_* objects).

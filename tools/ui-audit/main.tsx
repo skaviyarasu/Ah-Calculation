@@ -34,6 +34,7 @@ import { dashboardApi, goalsApi, leadsApi, salesApi, targetsApi, todayApi } from
 import ExpoLeads from '../../src/components/marketing/ExpoLeads.tsx';
 import PackBalancing from '../../src/components/cellMatching/PackBalancing.tsx';
 import ResetPassword from '../../src/components/admin/ResetPassword.tsx';
+import ManageAccount from '../../src/components/admin/ManageAccount.tsx';
 import { PACK_BALANCING_SAMPLE } from './packBalancingFixtures.ts';
 import { expoLeadsApi } from './marketingFixtures.ts';
 import ProductionLine from '../../src/components/production/ProductionLine.tsx';
@@ -86,6 +87,9 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'pack-balancing': { label: 'Pack balancing', render: () => <PackBalancing initial={PACK_BALANCING_SAMPLE} /> },
   'pack-balancing-result': { label: 'Pack balancing', render: () => <PackBalancing initial={PACK_BALANCING_SAMPLE} iterateOnOpen /> },
   'admin-reset-password': { label: 'Admin Studio', render: () => <div className="bg-blue-50 p-4"><ResetPassword api={{ setPassword: async () => ({}) }} userId="3f2b8c1e-4a5d-4e6f-9a0b-1c2d3e4f5a6b" userLabel="Ravi" initialOpen /></div> },
+  'admin-account-used': { label: 'Admin Studio', render: () => <div className="bg-blue-50 p-4"><ManageAccount api={{ disable: async () => ({}), enable: async () => ({}), remove: async () => ({}), usage: async () => [{ record: 'vs_job_cards.created_by', n: 12 }, { record: 'mf_stage_logs.started_by', n: 40 }] }} userId="u1" userLabel="Ravi" disabled={null} isSelf={false} onChanged={() => undefined} /></div> },
+  'admin-account-unused': { label: 'Admin Studio', render: () => <div className="bg-blue-50 p-4"><ManageAccount api={{ disable: async () => ({}), enable: async () => ({}), remove: async () => ({}), usage: async () => [] }} userId="u2" userLabel="Test user" disabled={null} isSelf={false} onChanged={() => undefined} /></div> },
+  'admin-account-disabled': { label: 'Admin Studio', render: () => <div className="bg-blue-50 p-4"><ManageAccount api={{ disable: async () => ({}), enable: async () => ({}), remove: async () => ({}), usage: async () => [{ record: 'sp_leads.owner_id', n: 30 }] }} userId="u3" userLabel="Meena" disabled={{ disabled_at: '2026-12-28T06:00:00Z', disabled_roles: ['sales'] }} isSelf={false} onChanged={() => undefined} /></div> },
   'production-output': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin nowMs={PRODUCTION_NOW} initialTab="output" /> },
   'production-times': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin nowMs={PRODUCTION_NOW} initialTab="times" /> },
   'production-flow': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin nowMs={PRODUCTION_NOW} initialTab="flow" /> },
