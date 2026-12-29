@@ -86,6 +86,13 @@ preprocess:
 #   Z band (new): ZA / ZB / ZC = 14600 - 14799.99 mAh with resistance band A / B / C.
 #   Cells below 14400 mAh stay NA.
 #   R4 band (KAN-163): AD / BD / CD / ZD / YD = resistance 6.51 - 7.5 mOhm in capacity band A / B / C / Z / Y.
+#   More resistance bands, 1 mOhm wide, same letter for the same band (added from the NA page, 18 Dec 2026):
+#     E = 7.51 - 8.5   F = 8.51 - 9.5   G = 9.51 - 10.5   H = 10.51 - 11.5   I = 11.51 - 12.5
+#     J = 12.51 - 13.5   K = 13.51 - 14.5 (KAN-268, 29 Dec 2026: the gap between I and L)
+#     L = 14.51 - 15.5   M = 15.51 - 16.5; above 16.5 stays NA.
+#   Each band in every capacity band, also as low CC ratio (3rd letter L, e.g. AEL).
+#   Since KAN-267 (29 Dec 2026) 4Fast_R(mOhm) of new uploads is read the fixed-timing way (reads higher than before,
+#   median about +1 mOhm); cells graded before keep their saved values.
 #
 # Old (provisional C/R names) -> new code, for relabelling cells graded before this change:
 #   C1R1 -> AA    C1R2 -> AB    (C1R3 -> AC, new)
@@ -458,6 +465,816 @@ steps:
       all:
         - { col: "3Capacity(mAh)",   between: [15100, 15249.99] }
         - { col: "4Fast_R(mOhm)",    between: [6.51, 7.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "BE"   # suggested from BD: 4Fast_R(mOhm) 7.51 - 8.5 (5 NA cells)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14950, 15099.99] }
+        - { col: "4Fast_R(mOhm)", between: [7.51, 8.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "BG"   # suggested from BD: 4Fast_R(mOhm) 9.51 - 10.5 (3 NA cells)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14950, 15099.99] }
+        - { col: "4Fast_R(mOhm)", between: [9.51, 10.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "BF"   # suggested from BD: 4Fast_R(mOhm) 8.51 - 9.5 (1 NA cell)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14950, 15099.99] }
+        - { col: "4Fast_R(mOhm)", between: [8.51, 9.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "AG"   # suggested from AD: 4Fast_R(mOhm) 9.51 - 10.5 (1 NA cell)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14800, 14949.99] }
+        - { col: "4Fast_R(mOhm)", between: [9.51, 10.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "AL"   # suggested from AD: 4Fast_R(mOhm) 14.51 - 15.5 (1 NA cell)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14800, 14949.99] }
+        - { col: "4Fast_R(mOhm)", between: [14.51, 15.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "AH"   # suggested from AD: 4Fast_R(mOhm) 10.51 - 11.5 (1 NA cell)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14800, 14949.99] }
+        - { col: "4Fast_R(mOhm)", between: [10.51, 11.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "AE"   # new band of BE, from AD: 4Fast_R(mOhm) 7.51 - 8.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14800, 14949.99] }
+        - { col: "4Fast_R(mOhm)", between: [7.51, 8.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "CE"   # new band of BE, from CD: 4Fast_R(mOhm) 7.51 - 8.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [15100, 15249.99] }
+        - { col: "4Fast_R(mOhm)", between: [7.51, 8.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "ZE"   # new band of BE, from ZD: 4Fast_R(mOhm) 7.51 - 8.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14600, 14799.99] }
+        - { col: "4Fast_R(mOhm)", between: [7.51, 8.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "YE"   # new band of BE, from YD: 4Fast_R(mOhm) 7.51 - 8.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14400, 14599.99] }
+        - { col: "4Fast_R(mOhm)", between: [7.51, 8.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "YEL"   # new band of BE, from YDL: 4Fast_R(mOhm) 7.51 - 8.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14400, 14599.99] }
+        - { col: "4Fast_R(mOhm)", between: [7.51, 8.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "ZEL"   # new band of BE, from ZDL: 4Fast_R(mOhm) 7.51 - 8.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14600, 14799.99] }
+        - { col: "4Fast_R(mOhm)", between: [7.51, 8.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "AEL"   # new band of BE, from ADL: 4Fast_R(mOhm) 7.51 - 8.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14800, 14949.99] }
+        - { col: "4Fast_R(mOhm)", between: [7.51, 8.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "BEL"   # new band of BE, from BDL: 4Fast_R(mOhm) 7.51 - 8.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14950, 15099.99] }
+        - { col: "4Fast_R(mOhm)", between: [7.51, 8.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "CEL"   # new band of BE, from CDL: 4Fast_R(mOhm) 7.51 - 8.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [15100, 15249.99] }
+        - { col: "4Fast_R(mOhm)", between: [7.51, 8.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "CG"   # new band of BG, from CD: 4Fast_R(mOhm) 9.51 - 10.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [15100, 15249.99] }
+        - { col: "4Fast_R(mOhm)", between: [9.51, 10.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "ZG"   # new band of BG, from ZD: 4Fast_R(mOhm) 9.51 - 10.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14600, 14799.99] }
+        - { col: "4Fast_R(mOhm)", between: [9.51, 10.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "YG"   # new band of BG, from YD: 4Fast_R(mOhm) 9.51 - 10.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14400, 14599.99] }
+        - { col: "4Fast_R(mOhm)", between: [9.51, 10.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "YGL"   # new band of BG, from YDL: 4Fast_R(mOhm) 9.51 - 10.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14400, 14599.99] }
+        - { col: "4Fast_R(mOhm)", between: [9.51, 10.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "ZGL"   # new band of BG, from ZDL: 4Fast_R(mOhm) 9.51 - 10.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14600, 14799.99] }
+        - { col: "4Fast_R(mOhm)", between: [9.51, 10.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "AGL"   # new band of BG, from ADL: 4Fast_R(mOhm) 9.51 - 10.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14800, 14949.99] }
+        - { col: "4Fast_R(mOhm)", between: [9.51, 10.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "BGL"   # new band of BG, from BDL: 4Fast_R(mOhm) 9.51 - 10.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14950, 15099.99] }
+        - { col: "4Fast_R(mOhm)", between: [9.51, 10.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "CGL"   # new band of BG, from CDL: 4Fast_R(mOhm) 9.51 - 10.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [15100, 15249.99] }
+        - { col: "4Fast_R(mOhm)", between: [9.51, 10.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "AF"   # new band of BF, from AD: 4Fast_R(mOhm) 8.51 - 9.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14800, 14949.99] }
+        - { col: "4Fast_R(mOhm)", between: [8.51, 9.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "CF"   # new band of BF, from CD: 4Fast_R(mOhm) 8.51 - 9.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [15100, 15249.99] }
+        - { col: "4Fast_R(mOhm)", between: [8.51, 9.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "ZF"   # new band of BF, from ZD: 4Fast_R(mOhm) 8.51 - 9.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14600, 14799.99] }
+        - { col: "4Fast_R(mOhm)", between: [8.51, 9.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "YF"   # new band of BF, from YD: 4Fast_R(mOhm) 8.51 - 9.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14400, 14599.99] }
+        - { col: "4Fast_R(mOhm)", between: [8.51, 9.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "YFL"   # new band of BF, from YDL: 4Fast_R(mOhm) 8.51 - 9.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14400, 14599.99] }
+        - { col: "4Fast_R(mOhm)", between: [8.51, 9.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "ZFL"   # new band of BF, from ZDL: 4Fast_R(mOhm) 8.51 - 9.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14600, 14799.99] }
+        - { col: "4Fast_R(mOhm)", between: [8.51, 9.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "AFL"   # new band of BF, from ADL: 4Fast_R(mOhm) 8.51 - 9.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14800, 14949.99] }
+        - { col: "4Fast_R(mOhm)", between: [8.51, 9.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "BFL"   # new band of BF, from BDL: 4Fast_R(mOhm) 8.51 - 9.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14950, 15099.99] }
+        - { col: "4Fast_R(mOhm)", between: [8.51, 9.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "CFL"   # new band of BF, from CDL: 4Fast_R(mOhm) 8.51 - 9.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [15100, 15249.99] }
+        - { col: "4Fast_R(mOhm)", between: [8.51, 9.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "BL"   # new band of AL, from BD: 4Fast_R(mOhm) 14.51 - 15.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14950, 15099.99] }
+        - { col: "4Fast_R(mOhm)", between: [14.51, 15.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "CL"   # new band of AL, from CD: 4Fast_R(mOhm) 14.51 - 15.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [15100, 15249.99] }
+        - { col: "4Fast_R(mOhm)", between: [14.51, 15.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "ZL"   # new band of AL, from ZD: 4Fast_R(mOhm) 14.51 - 15.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14600, 14799.99] }
+        - { col: "4Fast_R(mOhm)", between: [14.51, 15.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "YL"   # new band of AL, from YD: 4Fast_R(mOhm) 14.51 - 15.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14400, 14599.99] }
+        - { col: "4Fast_R(mOhm)", between: [14.51, 15.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "YLL"   # new band of AL, from YDL: 4Fast_R(mOhm) 14.51 - 15.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14400, 14599.99] }
+        - { col: "4Fast_R(mOhm)", between: [14.51, 15.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "ZLL"   # new band of AL, from ZDL: 4Fast_R(mOhm) 14.51 - 15.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14600, 14799.99] }
+        - { col: "4Fast_R(mOhm)", between: [14.51, 15.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "ALL"   # new band of AL, from ADL: 4Fast_R(mOhm) 14.51 - 15.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14800, 14949.99] }
+        - { col: "4Fast_R(mOhm)", between: [14.51, 15.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "BLL"   # new band of AL, from BDL: 4Fast_R(mOhm) 14.51 - 15.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14950, 15099.99] }
+        - { col: "4Fast_R(mOhm)", between: [14.51, 15.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "CLL"   # new band of AL, from CDL: 4Fast_R(mOhm) 14.51 - 15.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [15100, 15249.99] }
+        - { col: "4Fast_R(mOhm)", between: [14.51, 15.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "BH"   # new band of AH, from BD: 4Fast_R(mOhm) 10.51 - 11.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14950, 15099.99] }
+        - { col: "4Fast_R(mOhm)", between: [10.51, 11.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "CH"   # new band of AH, from CD: 4Fast_R(mOhm) 10.51 - 11.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [15100, 15249.99] }
+        - { col: "4Fast_R(mOhm)", between: [10.51, 11.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "ZH"   # new band of AH, from ZD: 4Fast_R(mOhm) 10.51 - 11.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14600, 14799.99] }
+        - { col: "4Fast_R(mOhm)", between: [10.51, 11.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "YH"   # new band of AH, from YD: 4Fast_R(mOhm) 10.51 - 11.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14400, 14599.99] }
+        - { col: "4Fast_R(mOhm)", between: [10.51, 11.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "YHL"   # new band of AH, from YDL: 4Fast_R(mOhm) 10.51 - 11.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14400, 14599.99] }
+        - { col: "4Fast_R(mOhm)", between: [10.51, 11.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "ZHL"   # new band of AH, from ZDL: 4Fast_R(mOhm) 10.51 - 11.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14600, 14799.99] }
+        - { col: "4Fast_R(mOhm)", between: [10.51, 11.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "AHL"   # new band of AH, from ADL: 4Fast_R(mOhm) 10.51 - 11.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14800, 14949.99] }
+        - { col: "4Fast_R(mOhm)", between: [10.51, 11.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "BHL"   # new band of AH, from BDL: 4Fast_R(mOhm) 10.51 - 11.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14950, 15099.99] }
+        - { col: "4Fast_R(mOhm)", between: [10.51, 11.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "CHL"   # new band of AH, from CDL: 4Fast_R(mOhm) 10.51 - 11.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [15100, 15249.99] }
+        - { col: "4Fast_R(mOhm)", between: [10.51, 11.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "BI"   # suggested from BH: 4Fast_R(mOhm) 11.51 - 12.5 (1 NA cell)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14950, 15099.99] }
+        - { col: "4Fast_R(mOhm)", between: [11.51, 12.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "AM"   # suggested from AL: 4Fast_R(mOhm) 15.51 - 16.5 (1 NA cell)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14800, 14949.99] }
+        - { col: "4Fast_R(mOhm)", between: [15.51, 16.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "AI"   # new band of BI, from AH: 4Fast_R(mOhm) 11.51 - 12.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14800, 14949.99] }
+        - { col: "4Fast_R(mOhm)", between: [11.51, 12.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "CI"   # new band of BI, from CH: 4Fast_R(mOhm) 11.51 - 12.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [15100, 15249.99] }
+        - { col: "4Fast_R(mOhm)", between: [11.51, 12.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "ZI"   # new band of BI, from ZH: 4Fast_R(mOhm) 11.51 - 12.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14600, 14799.99] }
+        - { col: "4Fast_R(mOhm)", between: [11.51, 12.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "YI"   # new band of BI, from YH: 4Fast_R(mOhm) 11.51 - 12.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14400, 14599.99] }
+        - { col: "4Fast_R(mOhm)", between: [11.51, 12.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "YIL"   # new band of BI, from YHL: 4Fast_R(mOhm) 11.51 - 12.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14400, 14599.99] }
+        - { col: "4Fast_R(mOhm)", between: [11.51, 12.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "ZIL"   # new band of BI, from ZHL: 4Fast_R(mOhm) 11.51 - 12.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14600, 14799.99] }
+        - { col: "4Fast_R(mOhm)", between: [11.51, 12.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "AIL"   # new band of BI, from AHL: 4Fast_R(mOhm) 11.51 - 12.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14800, 14949.99] }
+        - { col: "4Fast_R(mOhm)", between: [11.51, 12.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "BIL"   # new band of BI, from BHL: 4Fast_R(mOhm) 11.51 - 12.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14950, 15099.99] }
+        - { col: "4Fast_R(mOhm)", between: [11.51, 12.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "CIL"   # new band of BI, from CHL: 4Fast_R(mOhm) 11.51 - 12.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [15100, 15249.99] }
+        - { col: "4Fast_R(mOhm)", between: [11.51, 12.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "BM"   # new band of AM, from BL: 4Fast_R(mOhm) 15.51 - 16.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14950, 15099.99] }
+        - { col: "4Fast_R(mOhm)", between: [15.51, 16.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "CM"   # new band of AM, from CL: 4Fast_R(mOhm) 15.51 - 16.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [15100, 15249.99] }
+        - { col: "4Fast_R(mOhm)", between: [15.51, 16.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "ZM"   # new band of AM, from ZL: 4Fast_R(mOhm) 15.51 - 16.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14600, 14799.99] }
+        - { col: "4Fast_R(mOhm)", between: [15.51, 16.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "YM"   # new band of AM, from YL: 4Fast_R(mOhm) 15.51 - 16.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14400, 14599.99] }
+        - { col: "4Fast_R(mOhm)", between: [15.51, 16.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "YML"   # new band of AM, from YLL: 4Fast_R(mOhm) 15.51 - 16.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14400, 14599.99] }
+        - { col: "4Fast_R(mOhm)", between: [15.51, 16.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "ZML"   # new band of AM, from ZLL: 4Fast_R(mOhm) 15.51 - 16.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14600, 14799.99] }
+        - { col: "4Fast_R(mOhm)", between: [15.51, 16.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "AML"   # new band of AM, from ALL: 4Fast_R(mOhm) 15.51 - 16.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14800, 14949.99] }
+        - { col: "4Fast_R(mOhm)", between: [15.51, 16.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "BML"   # new band of AM, from BLL: 4Fast_R(mOhm) 15.51 - 16.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14950, 15099.99] }
+        - { col: "4Fast_R(mOhm)", between: [15.51, 16.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "CML"   # new band of AM, from CLL: 4Fast_R(mOhm) 15.51 - 16.5
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [15100, 15249.99] }
+        - { col: "4Fast_R(mOhm)", between: [15.51, 16.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "YJ"   # KAN-268: C-1 with 4Fast_R(mOhm) 12.51 - 13.5 (gap between I and L)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14400, 14599.99] }
+        - { col: "4Fast_R(mOhm)", between: [12.51, 13.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "ZJ"   # KAN-268: C0 with 4Fast_R(mOhm) 12.51 - 13.5 (gap between I and L)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14600, 14799.99] }
+        - { col: "4Fast_R(mOhm)", between: [12.51, 13.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "AJ"   # KAN-268: C1 with 4Fast_R(mOhm) 12.51 - 13.5 (gap between I and L)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14800, 14949.99] }
+        - { col: "4Fast_R(mOhm)", between: [12.51, 13.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "BJ"   # KAN-268: C2 with 4Fast_R(mOhm) 12.51 - 13.5 (gap between I and L)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14950, 15099.99] }
+        - { col: "4Fast_R(mOhm)", between: [12.51, 13.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "CJ"   # KAN-268: C3 with 4Fast_R(mOhm) 12.51 - 13.5 (gap between I and L)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [15100, 15249.99] }
+        - { col: "4Fast_R(mOhm)", between: [12.51, 13.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "YK"   # KAN-268: C-1 with 4Fast_R(mOhm) 13.51 - 14.5 (gap between I and L)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14400, 14599.99] }
+        - { col: "4Fast_R(mOhm)", between: [13.51, 14.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "ZK"   # KAN-268: C0 with 4Fast_R(mOhm) 13.51 - 14.5 (gap between I and L)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14600, 14799.99] }
+        - { col: "4Fast_R(mOhm)", between: [13.51, 14.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "AK"   # KAN-268: C1 with 4Fast_R(mOhm) 13.51 - 14.5 (gap between I and L)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14800, 14949.99] }
+        - { col: "4Fast_R(mOhm)", between: [13.51, 14.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "BK"   # KAN-268: C2 with 4Fast_R(mOhm) 13.51 - 14.5 (gap between I and L)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14950, 15099.99] }
+        - { col: "4Fast_R(mOhm)", between: [13.51, 14.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "CK"   # KAN-268: C3 with 4Fast_R(mOhm) 13.51 - 14.5 (gap between I and L)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [15100, 15249.99] }
+        - { col: "4Fast_R(mOhm)", between: [13.51, 14.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [98, 100] }
+    then:
+      action: keep
+
+  - name: "YJL"   # KAN-268: C-1 with 4Fast_R(mOhm) 12.51 - 13.5 low CC ratio (gap between I and L)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14400, 14599.99] }
+        - { col: "4Fast_R(mOhm)", between: [12.51, 13.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "ZJL"   # KAN-268: C0 with 4Fast_R(mOhm) 12.51 - 13.5 low CC ratio (gap between I and L)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14600, 14799.99] }
+        - { col: "4Fast_R(mOhm)", between: [12.51, 13.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "AJL"   # KAN-268: C1 with 4Fast_R(mOhm) 12.51 - 13.5 low CC ratio (gap between I and L)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14800, 14949.99] }
+        - { col: "4Fast_R(mOhm)", between: [12.51, 13.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "BJL"   # KAN-268: C2 with 4Fast_R(mOhm) 12.51 - 13.5 low CC ratio (gap between I and L)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14950, 15099.99] }
+        - { col: "4Fast_R(mOhm)", between: [12.51, 13.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "CJL"   # KAN-268: C3 with 4Fast_R(mOhm) 12.51 - 13.5 low CC ratio (gap between I and L)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [15100, 15249.99] }
+        - { col: "4Fast_R(mOhm)", between: [12.51, 13.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "YKL"   # KAN-268: C-1 with 4Fast_R(mOhm) 13.51 - 14.5 low CC ratio (gap between I and L)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14400, 14599.99] }
+        - { col: "4Fast_R(mOhm)", between: [13.51, 14.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "ZKL"   # KAN-268: C0 with 4Fast_R(mOhm) 13.51 - 14.5 low CC ratio (gap between I and L)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14600, 14799.99] }
+        - { col: "4Fast_R(mOhm)", between: [13.51, 14.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "AKL"   # KAN-268: C1 with 4Fast_R(mOhm) 13.51 - 14.5 low CC ratio (gap between I and L)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14800, 14949.99] }
+        - { col: "4Fast_R(mOhm)", between: [13.51, 14.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "BKL"   # KAN-268: C2 with 4Fast_R(mOhm) 13.51 - 14.5 low CC ratio (gap between I and L)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [14950, 15099.99] }
+        - { col: "4Fast_R(mOhm)", between: [13.51, 14.5] }
+        - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
+    then:
+      action: keep
+
+  - name: "CKL"   # KAN-268: C3 with 4Fast_R(mOhm) 13.51 - 14.5 low CC ratio (gap between I and L)
+    filter:
+      all:
+        - { col: "3Capacity(mAh)", between: [15100, 15249.99] }
+        - { col: "4Fast_R(mOhm)", between: [13.51, 14.5] }
         - { col: "CC_Ratio_Corr(%)", between: [95, 97.99] }
     then:
       action: keep

@@ -55,6 +55,13 @@ X-L-high-edge,14500,6.0,97.99,NA
 X-L-ZB,14700,5.0,96,NA
 X-below-95,15000,4.0,94.99,NA
 X-L-high-resistance,15000,7.51,96,NA
+X-J-low-edge,14800,12.51,99,NA
+X-J-high-edge,15100,13.5,99,NA
+X-K-low-edge,14400,13.51,99,NA
+X-K-high-edge,14950,14.5,99,NA
+X-K-low-cc,14600,14.0,96,NA
+X-J-real,15000,12.8,100,NA
+X-above-M,15000,16.51,99,NA
 `;
 
 describe('LFP grouping rules with NMC-style codes', () => {
@@ -64,8 +71,13 @@ describe('LFP grouping rules with NMC-style codes', () => {
     expect(parsed.errors).toEqual([]);
     expect(parsed.rules!.steps.map((s) => s.name)).toEqual(['AA', 'AB', 'AC', 'AD', 'BA', 'BB', 'BC', 'BD', 'CA', 'CB', 'CC', 'CD', 'ZA', 'ZB', 'ZC', 'ZD', 'YA', 'YB', 'YC', 'YD',
       // L series (KAN-166): low CC ratio, after every other group
-      'YAL', 'YBL', 'YCL', 'YDL', 'ZAL', 'ZBL', 'ZCL', 'ZDL', 'AAL', 'ABL', 'ACL', 'ADL', 'BAL', 'BBL', 'BCL', 'BDL', 'CAL', 'CBL', 'CCL', 'CDL',
-      'NA']);
+      'YAL', 'YBL', 'YCL', 'YDL', 'ZAL', 'ZBL', 'ZCL', 'ZDL', 'AAL', 'ABL', 'ACL', 'ADL', 'BAL', 'BBL', 'BCL', 'BDL', 'CAL', 'CBL', 'CCL', 'CDL'].concat(
+      parsed.rules!.steps.slice(40).map((s) => s.name)));
+    // resistance bands E - M added from the NA page (18 Dec 2026), J and K (KAN-268), NA last
+    const names = parsed.rules!.steps.map((s) => s.name);
+    for (const r of 'EFGHIJKLM') for (const c of 'YZABC') for (const l of ['', 'L']) expect(names, `${c}${r}${l}`).toContain(`${c}${r}${l}`);
+    expect(names).toHaveLength(131);
+    expect(names[names.length - 1]).toBe('NA');
     expect(parsed.rules!.preprocess!.header).toHaveLength(62);
     expect(parsed.rules!.preprocess!.header!.slice(-3)).toEqual(['4Fast_R(mOhm)', 'CC_Ratio_Corr(%)', '5SOC_set(%)']);
   });
@@ -87,7 +99,7 @@ describe('LFP grouping rules with NMC-style codes', () => {
   });
 
   it('keeps NA for an incomplete test and for values outside every band', () => {
-    for (const cell of ['0-8-18', 'X-low-capacity', 'X-high-resistance', 'X-below-Y']) expect(category[cell], cell).toBe('NA');
+    for (const cell of ['0-8-18', 'X-low-capacity', 'X-above-M', 'X-below-Y']) expect(category[cell], cell).toBe('NA');
   });
 
   it('groups 14600 - 14799.99 mAh cells (was NA) in the new capacity band Z', () => {
@@ -116,8 +128,20 @@ describe('LFP grouping rules with NMC-style codes', () => {
     expect(category['X-YD']).toBe('YD');
   });
 
-  it('keeps NA above 7.5 mOhm', () => {
-    for (const cell of ['0-5-19-dec17', '0-5-23-dec17', 'X-high-resistance']) expect(category[cell], cell).toBe('NA');
+  it('groups above 7.5 mOhm in the 1 mOhm bands E - M (added from the NA page, 18 Dec 2026)', () => {
+    expect(category['0-5-19-dec17']).toBe('BE');
+    expect(category['0-5-23-dec17']).toBe('AG');
+    expect(category['X-high-resistance']).toBe('CE');
+  });
+
+  it('fills the gap 12.51 - 14.5 mOhm with bands J and K (KAN-268); above 16.5 stays NA', () => {
+    expect(category['X-J-low-edge']).toBe('AJ');
+    expect(category['X-J-high-edge']).toBe('CJ');
+    expect(category['X-K-low-edge']).toBe('YK');
+    expect(category['X-K-high-edge']).toBe('BK');
+    expect(category['X-K-low-cc']).toBe('ZKL');
+    expect(category['X-J-real']).toBe('BJ');
+    expect(category['X-above-M']).toBe('NA');
   });
 
   it('groups CC_Ratio_Corr 95 - 97.99 in the L series with the same capacity and resistance bands (KAN-166)', () => {
@@ -126,9 +150,9 @@ describe('LFP grouping rules with NMC-style codes', () => {
     expect(category['X-L-low-edge']).toBe('AAL');
     expect(category['X-L-high-edge']).toBe('YCL');
     expect(category['X-L-ZB']).toBe('ZBL');
-    // below 95, or outside the resistance bands: still NA
+    // below 95: still NA
     expect(category['X-below-95']).toBe('NA');
-    expect(category['X-L-high-resistance']).toBe('NA');
+    expect(category['X-L-high-resistance']).toBe('BEL');
     // a CC ratio of 98 or more keeps its 2-letter group
     expect(category['X-C2-R2']).toBe('BB');
   });
