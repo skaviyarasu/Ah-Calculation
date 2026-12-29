@@ -451,11 +451,21 @@ export function LeadActivitiesCard({
 
 // ---------------------------------------------------------------- challenges
 
-export function ChallengeItem({ api, challenge, isAdmin, mine, showLead, onChanged, onRemoved, onError }: { api: ChallengeApi; challenge: Challenge; isAdmin: boolean; mine: boolean; showLead?: boolean; onChanged: (c: Challenge) => void; onRemoved: () => void; onError: (m: string | null) => void }) {
+export function ChallengeItem({ api, challenge, isAdmin, mine, showLead, firstReplyElsewhere, onChanged, onRemoved, onError }: { api: ChallengeApi; challenge: Challenge; isAdmin: boolean; mine: boolean; showLead?: boolean; /** KAN-264: the first reply is given in "Waiting for your reply" */ firstReplyElsewhere?: boolean; onChanged: (c: Challenge) => void; onRemoved: () => void; onError: (m: string | null) => void }) {
   const c = challenge;
-  const [reply, setReply] = useState(c.admin_reply ?? '');
+  // KAN-264: the reply box is empty and shows for a challenge waiting for a reply, or after "Change reply"
+  const [reply, setReply] = useState('');
+  const [changing, setChanging] = useState(false);
   const { busy, run } = useRun(onError);
   const update = (change: Parameters<ChallengeApi['updateChallenge']>[1]) => run(async () => onChanged(await api.updateChallenge(c.id, change)));
+  const sendReply = () =>
+    run(async () => {
+      const x = await api.updateChallenge(c.id, { admin_reply: reply.trim() });
+      setReply('');
+      setChanging(false);
+      onChanged(x);
+    });
+  const replying = c.status === 'open' && isAdmin && c.raised && (c.admin_reply ? changing : !firstReplyElsewhere);
   return (
     <li className="flex flex-col gap-2 py-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -469,18 +479,20 @@ export function ChallengeItem({ api, challenge, isAdmin, mine, showLead, onChang
       </div>
       <p className="text-sm text-genie-text">{c.detail}</p>
       {c.admin_reply && <p className="text-sm text-genie-text-secondary">Admin: {c.admin_reply}</p>}
-      {c.status === 'open' && isAdmin && c.raised && (
+      {replying && (
         <div className="flex flex-wrap items-end gap-3">
-          <Field label="Your reply" className="basis-64 grow">
+          <Field label={c.admin_reply ? 'New reply' : 'Your reply'} className="basis-64 grow">
             <VoiceInput voiceLabel="Reply" maxLength={500} autoComplete="off" value={reply} onValueChange={(v) => setReply(v)} />
           </Field>
-          <button type="button" className="genie-btn-secondary" disabled={busy || !reply.trim() || reply.trim() === (c.admin_reply ?? '')} onClick={() => update({ admin_reply: reply.trim() })}>
+          <button type="button" className="genie-btn-secondary" disabled={busy || !reply.trim() || reply.trim() === (c.admin_reply ?? '')} onClick={sendReply}>
             Send reply
           </button>
+          {changing && <LinkButton onClick={() => { setChanging(false); setReply(''); }}>Back</LinkButton>}
         </div>
       )}
       {c.status === 'open' && (mine || isAdmin) && (
         <div className="flex flex-wrap items-center gap-x-4">
+          {isAdmin && c.raised && c.admin_reply && !changing && <LinkButton onClick={() => setChanging(true)}>Change reply</LinkButton>}
           {mine && !c.raised && <LinkButton onClick={() => update({ raised: true })}>Raise to the admin</LinkButton>}
           <LinkButton onClick={() => update({ status: 'resolved' })}>Mark resolved</LinkButton>
           {mine && !c.raised && (
@@ -747,7 +759,8 @@ function MyToday({ api, data, me, today, onActs, onChallenges, onError }: { api:
 function TeamToday({ api, data, today, onChallenges, onError }: { api: TodayApi; data: TodayData; today: string; onChallenges: (c: Challenge[]) => void; onError: (m: string | null) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   const raised = data.challenges.filter((c) => c.raised && c.status === 'open');
-  const waiting = raised.filter((c) => !c.admin_reply).length;
+  // KAN-264: only the challenges still waiting for a reply; a replied one leaves this list
+  const waitingList = raised.filter((c) => !c.admin_reply);
   const reached = reachedBy(data.orders);
   const names = new Map(data.people.map((p) => [p.user_id, p.name]));
   const leads = new Map(data.leads.map((l) => [l.id, l]));
@@ -761,14 +774,14 @@ function TeamToday({ api, data, today, onChallenges, onError }: { api: TodayApi;
     <>
       <section className="genie-card">
         <div>
-          <h3 className="genie-card-title">Challenges raised to you ({raised.length})</h3>
-          <p className="text-xs text-genie-text-secondary">{waiting ? `${waiting} waiting for your reply.` : 'All replied.'}</p>
+          <h3 className="genie-card-title">Waiting for your reply ({waitingList.length})</h3>
+          <p className="text-xs text-genie-text-secondary">Challenges raised to you. Once replied, they move to the daily meeting list below.</p>
         </div>
-        {raised.length === 0 ? (
-          <p className="text-sm text-genie-text-secondary">None open.</p>
+        {waitingList.length === 0 ? (
+          <p className="text-sm text-genie-text-secondary">All replied.</p>
         ) : (
           <ul className="flex flex-col divide-y divide-genie-border">
-            {raised.map((c) => (
+            {waitingList.map((c) => (
               <React.Fragment key={c.id}>
                 <ChallengeItem
                   api={api}
@@ -785,6 +798,7 @@ function TeamToday({ api, data, today, onChallenges, onError }: { api: TodayApi;
           </ul>
         )}
       </section>
+      <MeetingChallenges api={api} data={data} today={today} names={names} onChallenges={onChallenges} onError={onError} />
       <section className="genie-card">
         <div>
           <h3 className="genie-card-title">By salesperson</h3>
@@ -826,5 +840,76 @@ function TeamToday({ api, data, today, onChallenges, onError }: { api: TodayApi;
         )}
       </section>
     </>
+  );
+}
+
+// ---------------------------------------------------------------- KAN-264: challenges for the daily meeting
+
+const daysOpen = (createdAt: string, today: string): number =>
+  Math.max(0, Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${todayIso(new Date(createdAt))}T00:00:00Z`)) / 86400000));
+
+/** Every open challenge of the team, by salesperson, oldest first, with how many of each kind. */
+function MeetingChallenges({
+  api,
+  data,
+  today,
+  names,
+  onChallenges,
+  onError,
+}: {
+  api: ChallengeApi;
+  data: TodayData;
+  today: string;
+  names: Map<string, string>;
+  onChallenges: (c: Challenge[]) => void;
+  onError: (m: string | null) => void;
+}) {
+  const open = data.challenges.filter((c) => c.status === 'open').sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const kinds = CHALLENGE_KINDS.map((k) => ({ label: k.label, n: open.filter((c) => c.kind === k.id).length })).filter((k) => k.n > 0);
+  const owners = [...new Set(open.map((c) => c.owner_id))].sort((a, b) => (names.get(a) ?? '').localeCompare(names.get(b) ?? ''));
+  return (
+    <section className="genie-card">
+      <div>
+        <h3 className="genie-card-title">Open challenges: daily meeting ({open.length})</h3>
+        <p className="text-xs text-genie-text-secondary">Every open challenge of the team, by salesperson, oldest first. Mark it resolved once it no longer stands in the way.</p>
+      </div>
+      {open.length === 0 ? (
+        <p className="text-sm text-genie-text-secondary">No open challenges.</p>
+      ) : (
+        <>
+          <p className="text-sm text-genie-text">{kinds.map((k) => `${k.label} ${k.n}`).join(' · ')}</p>
+          {owners.map((o) => {
+            const list = open.filter((c) => c.owner_id === o);
+            return (
+              <div key={o} className="flex flex-col">
+                <p className="border-t border-genie-border pt-3 text-sm font-semibold text-genie-text">
+                  {names.get(o) ?? 'Salesperson'} ({list.length})
+                </p>
+                <ul className="flex flex-col divide-y divide-genie-border">
+                  {list.map((c) => {
+                    const d = daysOpen(c.created_at, today);
+                    const state = !c.raised ? 'not raised' : c.admin_reply ? 'replied' : 'waiting for your reply';
+                    return (
+                      <ChallengeItem
+                        key={c.id}
+                        api={api}
+                        challenge={{ ...c, lead_name: `${c.lead_name ?? 'Lead'} · open ${d === 0 ? 'since today' : `${d} ${d === 1 ? 'day' : 'days'}`} · ${state}` }}
+                        isAdmin
+                        mine={false}
+                        showLead
+                        firstReplyElsewhere
+                        onChanged={(x) => onChallenges(data.challenges.map((y) => (y.id === x.id ? x : y)).filter((y) => y.status === 'open'))}
+                        onRemoved={() => onChallenges(data.challenges.filter((y) => y.id !== c.id))}
+                        onError={onError}
+                      />
+                    );
+                  })}
+                </ul>
+              </div>
+            );
+          })}
+        </>
+      )}
+    </section>
   );
 }
