@@ -24,13 +24,13 @@ import TechnicianSkills from '../../src/components/vehicleService/TechnicianSkil
 import TechnicianTime from '../../src/components/vehicleService/TechnicianTime.tsx';
 import PriceCalculator from '../../src/components/sales/PriceCalculator.tsx';
 import PriceRates from '../../src/components/sales/PriceRates.tsx';
-import Leads from '../../src/components/sales/Leads.tsx';
+import Leads, { LeadGoalCard } from '../../src/components/sales/Leads.tsx';
 import Targets from '../../src/components/sales/Targets.tsx';
 import GoalPlan from '../../src/components/sales/GoalPlan.tsx';
 import Today from '../../src/components/sales/Activities.tsx';
 import SalesDashboard from '../../src/components/sales/Dashboard.tsx';
 import PriceLists from '../../src/components/sales/PriceLists.tsx';
-import { dashboardApi, goalsApi, leadsApi, salesApi, targetsApi, todayApi } from './salesFixtures.ts';
+import { dashboardApi, goalCardData, goalsApi, leadsApi, salesApi, targetsApi, todayApi } from './salesFixtures.ts';
 import ExpoLeads from '../../src/components/marketing/ExpoLeads.tsx';
 import PackBalancing from '../../src/components/cellMatching/PackBalancing.tsx';
 import ResetPassword from '../../src/components/admin/ResetPassword.tsx';
@@ -111,6 +111,12 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   // KAN-259: from a lead's "Set a goal" (lead chosen in Add a goal); a lead page without a goal this month
   'sales-plan-start': { label: 'Plan my month', render: () => <GoalPlan api={goalsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} initial={{ month: '2026-12-01', leadId: 'ld4' }} /> },
   'sales-lead-goal': { label: 'Leads', render: () => <Leads api={leadsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} initial={{ openLeadId: 'ld4' }} onSetGoal={() => undefined} /> },
+  // KAN-260: the admin on a salesperson's lead (goal shown, Open Anu's plan)
+  'sales-lead-goal-admin': { label: 'Leads', render: () => <Leads api={leadsApi} me={{ id: 'u-admin', name: 'Kavi' }} isAdmin initial={{ openLeadId: 'ld1' }} onReviewPlan={() => undefined} /> },
+  // KAN-260: the goal card alone: my lead without a goal; my lead with a goal; the admin on Anu's lead
+  'sales-goal-card-new': { label: 'Leads', render: () => <div className="flex flex-col gap-4"><LeadGoalCard api={leadsApi} lead={goalCardData.leads.find((l) => l.id === 'ld4')!} meId="u-me" ownerName={null} packs={goalCardData.packs} rates={goalCardData.rates} onOpenPlan={() => undefined} onError={() => undefined} /></div> },
+  'sales-goal-card-mine': { label: 'Leads', render: () => <div className="flex flex-col gap-4"><LeadGoalCard api={leadsApi} lead={goalCardData.leads.find((l) => l.id === 'ld1')!} meId="u-me" ownerName={null} packs={goalCardData.packs} rates={goalCardData.rates} onOpenPlan={() => undefined} onError={() => undefined} /></div> },
+  'sales-goal-card-admin': { label: 'Leads', render: () => <div className="flex flex-col gap-4"><LeadGoalCard api={leadsApi} lead={goalCardData.leads.find((l) => l.id === 'ld1')!} meId="u-admin" ownerName="Anu" packs={goalCardData.packs} rates={goalCardData.rates} onReviewPlan={() => undefined} onError={() => undefined} /></div> },
   'sales-plan-team': { label: 'Plan my month', render: () => <GoalPlan api={goalsApi} me={{ id: 'u-admin', name: 'Kavi' }} isAdmin initial={{ month: '2026-12-01' }} /> },
   'sales-plan-review': { label: 'Plan my month', render: () => <GoalPlan api={goalsApi} me={{ id: 'u-admin', name: 'Kavi' }} isAdmin initial={{ month: '2026-12-01', review: 'u-other' }} /> },
   'sales-targets': { label: 'Targets', render: () => <Targets api={targetsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} initial={{ month: '2026-12-01' }} /> },
