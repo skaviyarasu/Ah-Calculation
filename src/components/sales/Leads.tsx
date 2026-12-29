@@ -741,7 +741,7 @@ function LeadPage({
       </section>
 
       <LeadStatusCard key={`${lead.id}-${lead.updated_at}`} api={api} lead={lead} chances={chances} onChanged={onChanged} onError={onError} />
-      <LeadActivitiesCard key={`act-${lead.id}-${lead.stage}`} api={api} lead={lead} onError={onError} />
+      <LeadActivitiesCard key={`act-${lead.id}-${lead.stage}`} api={api} lead={lead} ownerName={isAdmin && lead.owner_id !== meId ? ownerName : null} onError={onError} />
       <LeadChallengesCard api={api} lead={lead} isAdmin={isAdmin} me={meId} onError={onError} />
       {(battery || (lead.needs ?? []).length > 0) && <NeedsCard api={api} lead={lead} packs={packs} rates={rates} chances={chances} onChanged={onChanged} onError={onError} />}
       {battery && lead.stage !== 'lost' && (

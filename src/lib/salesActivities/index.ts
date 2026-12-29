@@ -6,7 +6,8 @@
 import { englishProblem } from '../speech/script.ts';
 import type { Stage } from '../salesLeads/needs.ts';
 
-export type ActivityKind = 'call' | 'visit' | 'demo' | 'price_list' | 'follow_up' | 'negotiation' | 'order';
+/** admin_comment (KAN-262): the sales admin's comment on the lead, sent to its salesperson; made only by the admin. */
+export type ActivityKind = 'call' | 'visit' | 'demo' | 'price_list' | 'follow_up' | 'negotiation' | 'order' | 'admin_comment';
 export type ActivityStatus = 'planned' | 'done' | 'cancelled';
 
 export interface Activity {
@@ -22,6 +23,9 @@ export interface Activity {
   closed_at: string | null;
   reschedules: number;
   created_at: string;
+  /** KAN-262: who sent the admin's comment, and its text (admin_comment only). */
+  sent_by?: string | null;
+  comment?: string | null;
   /** Filled by the API for lists across leads. */
   lead_name?: string | null;
   lead_phone?: string | null;
@@ -63,7 +67,10 @@ export const ACTIVITY_KINDS: { id: ActivityKind; label: string }[] = [
   { id: 'negotiation', label: 'Negotiation' },
   { id: 'order', label: 'Take the order' },
 ];
-export const kindLabel = (k: ActivityKind): string => ACTIVITY_KINDS.find((x) => x.id === k)?.label ?? k;
+export const kindLabel = (k: ActivityKind): string => (k === 'admin_comment' ? "Admin's comment" : ACTIVITY_KINDS.find((x) => x.id === k)?.label ?? k);
+
+/** KAN-262: the admin's comment is answered, not a step toward the order. */
+export const isAdminComment = (a: Pick<Activity, 'kind'>): boolean => a.kind === 'admin_comment';
 
 export const CHALLENGE_KINDS: { id: ChallengeKind; label: string }[] = [
   { id: 'price', label: 'Price' },
@@ -154,7 +161,7 @@ export type NextState = { state: 'none' } | { state: 'overdue'; next: Activity }
 
 /** Next activity on a goal's lead: one tied to the goal, or else any planned on the lead. */
 export function nextForGoal(goal: { id: string; lead_id: string }, acts: Activity[], today: string): NextState {
-  const onLead = plannedOf(acts.filter((a) => a.lead_id === goal.lead_id));
+  const onLead = plannedOf(acts.filter((a) => a.lead_id === goal.lead_id && !isAdminComment(a)));
   const next = onLead.find((a) => a.goal_id === goal.id) ?? onLead[0];
   if (!next) return { state: 'none' };
   return isOverdue(next, today) ? { state: 'overdue', next } : { state: 'ok', next };

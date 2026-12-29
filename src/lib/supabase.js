@@ -3893,6 +3893,7 @@ export const salesLeads = {
   closeActivity: (...a) => salesActivities.closeActivity(...a),
   rescheduleActivity: (...a) => salesActivities.rescheduleActivity(...a),
   removeActivity: (...a) => salesActivities.removeActivity(...a),
+  sendLeadComment: (...a) => salesActivities.sendLeadComment(...a),
   listChallenges: (...a) => salesActivities.listChallenges(...a),
   addChallenge: (...a) => salesActivities.addChallenge(...a),
   updateChallenge: (...a) => salesActivities.updateChallenge(...a),
@@ -4165,7 +4166,7 @@ export const salesGoals = {
 
 // KAN-147: activities toward goals (sp_activities, moves kept in sp_activity_reschedules), challenges raised to the
 // admin (sp_challenges). Row-level security: own; admin reads all and replies to challenges.
-const ACTIVITY_COLUMNS = 'id, owner_id, lead_id, goal_id, kind, title, due_on, status, outcome, closed_at, reschedules, created_at'
+const ACTIVITY_COLUMNS = 'id, owner_id, lead_id, goal_id, kind, title, due_on, status, outcome, closed_at, reschedules, created_at, sent_by, comment'
 const CHALLENGE_COLUMNS = 'id, owner_id, lead_id, kind, detail, raised, raised_at, admin_reply, replied_at, status, resolved_at, created_at'
 
 const withLeads = async (rows) => {
@@ -4212,6 +4213,12 @@ export const salesActivities = {
 
   async removeActivity(id) {
     spData(await supabase.from('sp_activities').delete().eq('id', id))
+  },
+
+  /** KAN-262: the sales admin's comment on a lead becomes its salesperson's activity due today. */
+  async sendLeadComment(leadId, comment) {
+    const id = spData(await supabase.rpc('sp_send_lead_comment', { p_lead_id: leadId, p_comment: comment }))
+    return spData(await supabase.from('sp_activities').select(ACTIVITY_COLUMNS).eq('id', id).single())
   },
 
   /** Open challenges (own; admin all), or every challenge of one lead. */

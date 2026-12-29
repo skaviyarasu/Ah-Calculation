@@ -9,6 +9,9 @@ DECLARE
 BEGIN
   IF TG_OP = 'DELETE' THEN
     -- a lead deleted with its activities (cascade) is not refused
+    IF pg_trigger_depth() = 1 AND OLD.kind = 'admin_comment' THEN
+      RAISE EXCEPTION 'The admin''s comment stays: reply to it (Done) to close it.' USING ERRCODE = 'check_violation';
+    END IF;
     IF pg_trigger_depth() = 1 AND (OLD.status <> 'planned' OR OLD.reschedules > 0) THEN
       RAISE EXCEPTION 'Only a planned activity that was never moved can be removed: mark it done or cancelled instead.' USING ERRCODE = 'check_violation';
     END IF;
@@ -25,12 +28,23 @@ BEGIN
     IF NEW.status <> 'planned' THEN
       RAISE EXCEPTION 'A new activity starts as planned.' USING ERRCODE = 'check_violation';
     END IF;
+    -- KAN-262: only sp_send_lead_comment makes an admin's comment
+    IF (NEW.kind = 'admin_comment' OR NEW.sent_by IS NOT NULL OR NEW.comment IS NOT NULL) AND coalesce(current_setting('sp.sending_comment', true), '') <> 'on' THEN
+      RAISE EXCEPTION 'Only the sales admin sends a comment on a lead.' USING ERRCODE = 'insufficient_privilege';
+    END IF;
     NEW.reschedules := 0;
     NEW.closed_at := NULL;
     RETURN NEW;
   END IF;
   IF (NEW.owner_id, NEW.lead_id, NEW.created_at) IS DISTINCT FROM (OLD.owner_id, OLD.lead_id, OLD.created_at) THEN
     RAISE EXCEPTION 'The salesperson and lead of an activity cannot be changed.' USING ERRCODE = 'check_violation';
+  END IF;
+  -- KAN-262: an admin's comment keeps its kind, text and sender, and is closed only by a reply
+  IF (NEW.kind = 'admin_comment') <> (OLD.kind = 'admin_comment') OR (NEW.sent_by, NEW.comment) IS DISTINCT FROM (OLD.sent_by, OLD.comment) THEN
+    RAISE EXCEPTION 'The admin''s comment cannot be changed.' USING ERRCODE = 'check_violation';
+  END IF;
+  IF OLD.kind = 'admin_comment' AND OLD.status = 'planned' AND NEW.status = 'cancelled' THEN
+    RAISE EXCEPTION 'The admin''s comment cannot be cancelled: reply to it (Done).' USING ERRCODE = 'check_violation';
   END IF;
   -- a closed activity keeps everything; only its goal link may be cleared (goal removed)
   IF OLD.status <> 'planned' AND ((NEW.status, NEW.outcome, NEW.due_on, NEW.kind, NEW.title) IS DISTINCT FROM (OLD.status, OLD.outcome, OLD.due_on, OLD.kind, OLD.title)
