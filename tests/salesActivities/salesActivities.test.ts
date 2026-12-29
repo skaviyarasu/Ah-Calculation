@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Activity } from '../../src/lib/salesActivities/index.ts';
-import { activityProblem, addDays, challengeProblem, goalsNeedingActivity, isOverdue, nextForGoal, proposeActivities, reasonProblem, todayBuckets } from '../../src/lib/salesActivities/index.ts';
+import { activityProblem, addDays, challengeProblem, goalsNeedingActivity, isOverdue, kindLabel, nextForGoal, proposeActivities, reasonProblem, todayBuckets } from '../../src/lib/salesActivities/index.ts';
 
 const act = (a: Partial<Activity>): Activity => ({
   id: 'a', owner_id: 'anu', lead_id: 'l1', goal_id: null, kind: 'call', title: null, due_on: '2026-12-16', status: 'planned', outcome: null, closed_at: null, reschedules: 0, created_at: '', ...a,
@@ -48,6 +48,12 @@ describe('today list and next activity', () => {
     expect(nextForGoal({ id: 'g1', lead_id: 'l1' }, acts, '2026-12-16')).toMatchObject({ state: 'ok', next: { id: 'w' } });
     expect(nextForGoal({ id: 'g2', lead_id: 'l1' }, acts, '2026-12-16')).toMatchObject({ state: 'overdue', next: { id: 'o' } });
     expect(nextForGoal({ id: 'g3', lead_id: 'l9' }, acts, '2026-12-16')).toEqual({ state: 'none' });
+  });
+  it("KAN-262: the admin's comment is not a goal's next step, but is due and can be overdue", () => {
+    const c = act({ id: 'ac', lead_id: 'l7', kind: 'admin_comment', due_on: '2026-12-15', sent_by: 'u-admin', comment: 'Call him' });
+    expect(nextForGoal({ id: 'g7', lead_id: 'l7' }, [c], '2026-12-16')).toEqual({ state: 'none' });
+    expect(todayBuckets([c], '2026-12-16').overdue.map((a) => a.id)).toEqual(['ac']);
+    expect(kindLabel('admin_comment')).toBe("Admin's comment");
   });
   it('goals needing a next activity leave out reached goals', () => {
     const goals = [{ id: 'g2', lead_id: 'l1' }, { id: 'g3', lead_id: 'l9' }, { id: 'g4', lead_id: 'l8' }];

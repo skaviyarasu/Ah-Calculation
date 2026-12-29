@@ -13,6 +13,7 @@ import {
   challengeLabel,
   challengeProblem,
   goalsNeedingActivity,
+  isAdminComment,
   isOverdue,
   kindLabel,
   nextForGoal,
@@ -44,6 +45,8 @@ export interface ChallengeApi {
 }
 
 export interface LeadActivitiesApi extends ActivityWriteApi, ChallengeApi {
+  /** KAN-262: the sales admin's comment on a lead, due today for its salesperson. */
+  sendLeadComment(leadId: string, comment: string): Promise<Activity>;
   listLeadActivities(leadId: string): Promise<Activity[]>;
   listLeadReschedules(leadId: string): Promise<Reschedule[]>;
   listGoals(month: string): Promise<Goal[]>;
@@ -102,10 +105,11 @@ export function ActivityItem({
   const [tried, setTried] = useState(false);
   const { busy, run } = useRun(onError);
   const a = activity;
+  const comment = isAdminComment(a);
   const overdue = isOverdue(a, today);
   const problem =
     mode === 'done'
-      ? reasonProblem(text, 'the outcome')
+      ? reasonProblem(text, comment ? 'your reply' : 'the outcome')
       : mode === 'cancel'
         ? reasonProblem(text, 'why it is cancelled')
         : mode === 'move'
@@ -146,7 +150,8 @@ export function ActivityItem({
           )}
         </p>
       )}
-      {a.outcome && <p className="text-sm text-genie-text-secondary">{a.status === 'done' ? 'Outcome' : 'Reason'}: {a.outcome}</p>}
+      {comment && a.comment && <p className="whitespace-pre-wrap rounded-genie-md border border-genie-info-border bg-genie-info-bg px-3 py-2 text-sm text-genie-text">{a.comment}</p>}
+      {a.outcome && <p className="text-sm text-genie-text-secondary">{a.status === 'done' ? (comment ? 'Reply' : 'Outcome') : 'Reason'}: {a.outcome}</p>}
       {a.reschedules > 0 && (
         <p className="text-sm text-genie-text-secondary">
           Moved {a.reschedules} {a.reschedules === 1 ? 'time' : 'times'}
@@ -155,10 +160,10 @@ export function ActivityItem({
       )}
       {!readOnly && a.status === 'planned' && !mode && (
         <div className="flex flex-wrap items-center gap-x-4">
-          <LinkButton onClick={() => open('done')}>Done</LinkButton>
+          <LinkButton onClick={() => open('done')}>{comment ? 'Reply' : 'Done'}</LinkButton>
           <LinkButton onClick={() => open('move')}>Move date</LinkButton>
-          <LinkButton onClick={() => open('cancel')}>Cancel</LinkButton>
-          {a.reschedules === 0 && (
+          {!comment && <LinkButton onClick={() => open('cancel')}>Cancel</LinkButton>}
+          {a.reschedules === 0 && !comment && (
             <ConfirmButton link danger question={`Remove ${kindLabel(a.kind).toLowerCase()} on ${dateText(a.due_on)}?`} confirmLabel="Remove" disabled={busy} onConfirm={() => run(async () => { await api.removeActivity(a.id); onRemoved(); })}>
               Remove
             </ConfirmButton>
@@ -173,13 +178,13 @@ export function ActivityItem({
                 <input className={field} type="date" min={today} value={date} onChange={(e) => setDate(e.target.value)} />
               </Field>
             )}
-            <Field label={mode === 'done' ? 'Outcome' : mode === 'move' ? 'Why it moves' : 'Why it is cancelled'} className="basis-64 grow">
-              <VoiceInput voiceLabel="Outcome or reason" maxLength={300} autoComplete="off" value={text} placeholder={mode === 'done' ? 'What happened, what is next' : ''} onValueChange={(v) => setText(v)} />
+            <Field label={mode === 'done' ? (comment ? 'Your reply' : 'Outcome') : mode === 'move' ? 'Why it moves' : 'Why it is cancelled'} className="basis-64 grow">
+              <VoiceInput voiceLabel="Outcome or reason" maxLength={300} autoComplete="off" value={text} placeholder={mode === 'done' ? (comment ? 'What you did about it' : 'What happened, what is next') : ''} onValueChange={(v) => setText(v)} />
             </Field>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" className="genie-btn-secondary" disabled={busy} onClick={save}>
-              {mode === 'done' ? 'Mark done' : mode === 'move' ? 'Move' : 'Cancel activity'}
+              {mode === 'done' ? (comment ? 'Send reply' : 'Mark done') : mode === 'move' ? 'Move' : 'Cancel activity'}
             </button>
             <LinkButton onClick={() => setMode(null)}>Back</LinkButton>
           </div>
@@ -278,8 +283,22 @@ export function GoalNext({ api, goal, lead, activities, today, editable, onAdded
 
 // ---------------------------------------------------------------- lead page: activities
 
-export function LeadActivitiesCard({ api, lead, onError }: { api: LeadActivitiesApi; lead: Lead; onError: (m: string | null) => void }) {
+export function LeadActivitiesCard({
+  api,
+  lead,
+  ownerName,
+  onError,
+}: {
+  api: LeadActivitiesApi;
+  lead: Lead;
+  /** KAN-262: set when the sales admin looks at another salesperson's lead: they comment, the salesperson acts. */
+  ownerName?: string | null;
+  onError: (m: string | null) => void;
+}) {
   const today = todayIso();
+  const viewer = !!ownerName;
+  const [comment, setComment] = useState('');
+  const [commentTried, setCommentTried] = useState(false);
   const [acts, setActs] = useState<Activity[] | null>(null);
   const [moves, setMoves] = useState<Reschedule[]>([]);
   const [goal, setGoal] = useState<Goal | null>(null);
@@ -315,8 +334,20 @@ export function LeadActivitiesCard({ api, lead, onError }: { api: LeadActivities
 
   if (!acts) return null;
   const planned = plannedOf(acts);
+  const steps = planned.filter((a) => !isAdminComment(a));
   const closed = acts.filter((a) => a.status !== 'planned');
   const problem = activityProblem(draft);
+  const commentProblem = reasonProblem(comment, 'the comment', 500);
+  const send = () => {
+    setCommentTried(true);
+    if (commentProblem) return;
+    void run(async () => {
+      const a = await api.sendLeadComment(lead.id, comment.trim());
+      setActs([...acts, a]);
+      setComment('');
+      setCommentTried(false);
+    });
+  };
   const replace = (a: Activity) => setActs(acts.map((x) => (x.id === a.id ? a : x)));
   const reloadMoves = () => void api.listLeadReschedules(lead.id).then(setMoves, () => undefined);
   const add = () => {
@@ -336,6 +367,7 @@ export function LeadActivitiesCard({ api, lead, onError }: { api: LeadActivities
       api={api}
       activity={a}
       today={today}
+      readOnly={viewer}
       lastReason={lastReason.get(a.id)}
       onChanged={(x) => {
         replace(x);
@@ -354,12 +386,25 @@ export function LeadActivitiesCard({ api, lead, onError }: { api: LeadActivities
           {goal ? `Goal this month: ${kwhText(goal.goal_kwh)} by ${dateText(goal.close_by)}. ` : ''}Every open lead needs a next activity.
         </p>
       </div>
-      {planned.length === 0 ? (
-        <KindNotice title="No next activity planned" next="Plan the standard activities for this stage, or add one." />
-      ) : (
-        <ul className="flex flex-col divide-y divide-genie-border">{planned.map(item)}</ul>
+      {viewer && (
+        <div className="flex flex-col gap-3 rounded-genie-md border border-genie-border p-3">
+          <Field label={`Comment to ${ownerName}`} className="w-full">
+            <VoiceInput voiceLabel="Comment" maxLength={500} autoComplete="off" placeholder="What to do on this lead" value={comment} onValueChange={(v) => setComment(v)} />
+          </Field>
+          <p className="text-xs text-genie-text-secondary">It goes to {ownerName}'s activities, due today; overdue if not answered today. {ownerName} closes it with a reply.</p>
+          <div>
+            <button type="button" className="genie-btn-secondary" disabled={busy} onClick={send}>
+              Send to {ownerName}
+            </button>
+          </div>
+          {commentTried && commentProblem && <KindNotice title="Not sent yet" next={commentProblem} />}
+        </div>
       )}
-      {adding === null && (
+      {steps.length === 0 && (
+        <KindNotice title="No next activity planned" next={viewer ? `${ownerName} has no next step on this lead.` : 'Plan the standard activities for this stage, or add one.'} />
+      )}
+      {planned.length > 0 && <ul className="flex flex-col divide-y divide-genie-border">{planned.map(item)}</ul>}
+      {!viewer && adding === null && (
         <div className="flex flex-wrap items-center gap-x-4">
           <LinkButton onClick={() => setAdding('plan')}>Plan standard activities</LinkButton>
           <LinkButton onClick={() => setAdding('one')}>Add an activity</LinkButton>
