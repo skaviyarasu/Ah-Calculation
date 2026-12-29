@@ -40,3 +40,93 @@ NA,NA,-,-,not graded: incomplete / not converted test or outside every band
 (none; was NA),CBL,C3 15100 - 15249.99,R2 4.51 - 5.5,low CC ratio 95 - 97.99 (KAN-166)
 (none; was NA),CCL,C3 15100 - 15249.99,R3 5.51 - 6.5,low CC ratio 95 - 97.99 (KAN-166)
 (none; was NA),CDL,C3 15100 - 15249.99,R4 6.51 - 7.5,low CC ratio 95 - 97.99 (KAN-166)
+(none; was NA),BE,C2 14950 - 15099.99,R5 7.51 - 8.5,added from the NA page 18 Dec 2026
+(none; was NA),BG,C2 14950 - 15099.99,R7 9.51 - 10.5,added from the NA page 18 Dec 2026
+(none; was NA),BF,C2 14950 - 15099.99,R6 8.51 - 9.5,added from the NA page 18 Dec 2026
+(none; was NA),AG,C1 14800 - 14949.99,R7 9.51 - 10.5,added from the NA page 18 Dec 2026
+(none; was NA),AL,C1 14800 - 14949.99,R12 14.51 - 15.5,added from the NA page 18 Dec 2026
+(none; was NA),AH,C1 14800 - 14949.99,R8 10.51 - 11.5,added from the NA page 18 Dec 2026
+(none; was NA),AE,C1 14800 - 14949.99,R5 7.51 - 8.5,added from the NA page 18 Dec 2026
+(none; was NA),CE,C3 15100 - 15249.99,R5 7.51 - 8.5,added from the NA page 18 Dec 2026
+(none; was NA),ZE,C0 14600 - 14799.99,R5 7.51 - 8.5,added from the NA page 18 Dec 2026
+(none; was NA),YE,C-1 14400 - 14599.99,R5 7.51 - 8.5,added from the NA page 18 Dec 2026
+(none; was NA),YEL,C-1 14400 - 14599.99,R5 7.51 - 8.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),ZEL,C0 14600 - 14799.99,R5 7.51 - 8.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),AEL,C1 14800 - 14949.99,R5 7.51 - 8.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),BEL,C2 14950 - 15099.99,R5 7.51 - 8.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),CEL,C3 15100 - 15249.99,R5 7.51 - 8.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),CG,C3 15100 - 15249.99,R7 9.51 - 10.5,added from the NA page 18 Dec 2026
+(none; was NA),ZG,C0 14600 - 14799.99,R7 9.51 - 10.5,added from the NA page 18 Dec 2026
+(none; was NA),YG,C-1 14400 - 14599.99,R7 9.51 - 10.5,added from the NA page 18 Dec 2026
+(none; was NA),YGL,C-1 14400 - 14599.99,R7 9.51 - 10.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),ZGL,C0 14600 - 14799.99,R7 9.51 - 10.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),AGL,C1 14800 - 14949.99,R7 9.51 - 10.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),BGL,C2 14950 - 15099.99,R7 9.51 - 10.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),CGL,C3 15100 - 15249.99,R7 9.51 - 10.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),AF,C1 14800 - 14949.99,R6 8.51 - 9.5,added from the NA page 18 Dec 2026
+(none; was NA),CF,C3 15100 - 15249.99,R6 8.51 - 9.5,added from the NA page 18 Dec 2026
+(none; was NA),ZF,C0 14600 - 14799.99,R6 8.51 - 9.5,added from the NA page 18 Dec 2026
+(none; was NA),YF,C-1 14400 - 14599.99,R6 8.51 - 9.5,added from the NA page 18 Dec 2026
+(none; was NA),YFL,C-1 14400 - 14599.99,R6 8.51 - 9.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),ZFL,C0 14600 - 14799.99,R6 8.51 - 9.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),AFL,C1 14800 - 14949.99,R6 8.51 - 9.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),BFL,C2 14950 - 15099.99,R6 8.51 - 9.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),CFL,C3 15100 - 15249.99,R6 8.51 - 9.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),BL,C2 14950 - 15099.99,R12 14.51 - 15.5,added from the NA page 18 Dec 2026
+(none; was NA),CL,C3 15100 - 15249.99,R12 14.51 - 15.5,added from the NA page 18 Dec 2026
+(none; was NA),ZL,C0 14600 - 14799.99,R12 14.51 - 15.5,added from the NA page 18 Dec 2026
+(none; was NA),YL,C-1 14400 - 14599.99,R12 14.51 - 15.5,added from the NA page 18 Dec 2026
+(none; was NA),YLL,C-1 14400 - 14599.99,R12 14.51 - 15.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),ZLL,C0 14600 - 14799.99,R12 14.51 - 15.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),ALL,C1 14800 - 14949.99,R12 14.51 - 15.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),BLL,C2 14950 - 15099.99,R12 14.51 - 15.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),CLL,C3 15100 - 15249.99,R12 14.51 - 15.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),BH,C2 14950 - 15099.99,R8 10.51 - 11.5,added from the NA page 18 Dec 2026
+(none; was NA),CH,C3 15100 - 15249.99,R8 10.51 - 11.5,added from the NA page 18 Dec 2026
+(none; was NA),ZH,C0 14600 - 14799.99,R8 10.51 - 11.5,added from the NA page 18 Dec 2026
+(none; was NA),YH,C-1 14400 - 14599.99,R8 10.51 - 11.5,added from the NA page 18 Dec 2026
+(none; was NA),YHL,C-1 14400 - 14599.99,R8 10.51 - 11.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),ZHL,C0 14600 - 14799.99,R8 10.51 - 11.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),AHL,C1 14800 - 14949.99,R8 10.51 - 11.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),BHL,C2 14950 - 15099.99,R8 10.51 - 11.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),CHL,C3 15100 - 15249.99,R8 10.51 - 11.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),BI,C2 14950 - 15099.99,R9 11.51 - 12.5,added from the NA page 18 Dec 2026
+(none; was NA),AM,C1 14800 - 14949.99,R13 15.51 - 16.5,added from the NA page 18 Dec 2026
+(none; was NA),AI,C1 14800 - 14949.99,R9 11.51 - 12.5,added from the NA page 18 Dec 2026
+(none; was NA),CI,C3 15100 - 15249.99,R9 11.51 - 12.5,added from the NA page 18 Dec 2026
+(none; was NA),ZI,C0 14600 - 14799.99,R9 11.51 - 12.5,added from the NA page 18 Dec 2026
+(none; was NA),YI,C-1 14400 - 14599.99,R9 11.51 - 12.5,added from the NA page 18 Dec 2026
+(none; was NA),YIL,C-1 14400 - 14599.99,R9 11.51 - 12.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),ZIL,C0 14600 - 14799.99,R9 11.51 - 12.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),AIL,C1 14800 - 14949.99,R9 11.51 - 12.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),BIL,C2 14950 - 15099.99,R9 11.51 - 12.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),CIL,C3 15100 - 15249.99,R9 11.51 - 12.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),BM,C2 14950 - 15099.99,R13 15.51 - 16.5,added from the NA page 18 Dec 2026
+(none; was NA),CM,C3 15100 - 15249.99,R13 15.51 - 16.5,added from the NA page 18 Dec 2026
+(none; was NA),ZM,C0 14600 - 14799.99,R13 15.51 - 16.5,added from the NA page 18 Dec 2026
+(none; was NA),YM,C-1 14400 - 14599.99,R13 15.51 - 16.5,added from the NA page 18 Dec 2026
+(none; was NA),YML,C-1 14400 - 14599.99,R13 15.51 - 16.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),ZML,C0 14600 - 14799.99,R13 15.51 - 16.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),AML,C1 14800 - 14949.99,R13 15.51 - 16.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),BML,C2 14950 - 15099.99,R13 15.51 - 16.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),CML,C3 15100 - 15249.99,R13 15.51 - 16.5,low CC ratio 95 - 97.99; added from the NA page 18 Dec 2026
+(none; was NA),YJ,C-1 14400 - 14599.99,R10 12.51 - 13.5,KAN-268
+(none; was NA),ZJ,C0 14600 - 14799.99,R10 12.51 - 13.5,KAN-268
+(none; was NA),AJ,C1 14800 - 14949.99,R10 12.51 - 13.5,KAN-268
+(none; was NA),BJ,C2 14950 - 15099.99,R10 12.51 - 13.5,KAN-268
+(none; was NA),CJ,C3 15100 - 15249.99,R10 12.51 - 13.5,KAN-268
+(none; was NA),YK,C-1 14400 - 14599.99,R11 13.51 - 14.5,KAN-268
+(none; was NA),ZK,C0 14600 - 14799.99,R11 13.51 - 14.5,KAN-268
+(none; was NA),AK,C1 14800 - 14949.99,R11 13.51 - 14.5,KAN-268
+(none; was NA),BK,C2 14950 - 15099.99,R11 13.51 - 14.5,KAN-268
+(none; was NA),CK,C3 15100 - 15249.99,R11 13.51 - 14.5,KAN-268
+(none; was NA),YJL,C-1 14400 - 14599.99,R10 12.51 - 13.5,low CC ratio 95 - 97.99; KAN-268
+(none; was NA),ZJL,C0 14600 - 14799.99,R10 12.51 - 13.5,low CC ratio 95 - 97.99; KAN-268
+(none; was NA),AJL,C1 14800 - 14949.99,R10 12.51 - 13.5,low CC ratio 95 - 97.99; KAN-268
+(none; was NA),BJL,C2 14950 - 15099.99,R10 12.51 - 13.5,low CC ratio 95 - 97.99; KAN-268
+(none; was NA),CJL,C3 15100 - 15249.99,R10 12.51 - 13.5,low CC ratio 95 - 97.99; KAN-268
+(none; was NA),YKL,C-1 14400 - 14599.99,R11 13.51 - 14.5,low CC ratio 95 - 97.99; KAN-268
+(none; was NA),ZKL,C0 14600 - 14799.99,R11 13.51 - 14.5,low CC ratio 95 - 97.99; KAN-268
+(none; was NA),AKL,C1 14800 - 14949.99,R11 13.51 - 14.5,low CC ratio 95 - 97.99; KAN-268
+(none; was NA),BKL,C2 14950 - 15099.99,R11 13.51 - 14.5,low CC ratio 95 - 97.99; KAN-268
+(none; was NA),CKL,C3 15100 - 15249.99,R11 13.51 - 14.5,low CC ratio 95 - 97.99; KAN-268

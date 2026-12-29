@@ -23,7 +23,8 @@ import {
 import { stepLines } from '../../src/lib/cellGrouping/rerun.ts';
 import { groupFilesForTry } from '../../src/lib/cellGrouping/tryFiles.ts';
 
-const NOW = readFileSync(new URL('../../rules/GroupingRules-LFP.yaml', import.meta.url), 'utf8');
+/** The LFP rules these cases were written against (rules/GroupingRules-LFP.yaml before KAN-268 added the bands E - M). */
+const NOW = readFileSync(new URL('../fixtures/rules/GroupingRules-LFP-2026-12-18-repo.yaml', import.meta.url), 'utf8');
 /** The LFP rules without the L series (KAN-166): its groups and their comment line removed. */
 const WITHOUT_L = NOW.replace(/\r\n/g, '\n').replace(/ {2}# L series.*?\n/, '').replace(/ {2}- name: "[ABCZY][A-D]L".*?\n\n/gs, '');
 /** The LFP rules before KAN-163: also without the R4 groups (AD, BD, CD, ZD, YD). */
