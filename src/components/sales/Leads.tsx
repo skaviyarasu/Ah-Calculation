@@ -10,8 +10,8 @@ import { LeadOrdersCard } from './Orders.tsx';
 import type { LeadActivitiesApi } from './Activities.tsx';
 import { LeadActivitiesCard, LeadChallengesCard } from './Activities.tsx';
 import { LeadStatusCard, NeedsCard, StageChancesCard, StagePill } from './LeadNeeds.tsx';
-import type { Chances, Stage } from '../../lib/salesLeads/needs.ts';
-import { DEFAULT_CHANCES, STAGES, chanceMap, leadTotals, weighted } from '../../lib/salesLeads/needs.ts';
+import type { Chances, LeadType, Stage } from '../../lib/salesLeads/needs.ts';
+import { DEFAULT_CHANCES, LEAD_TYPES, STAGES, chanceMap, leadTotals, weighted } from '../../lib/salesLeads/needs.ts';
 import { kwhText, sumKwh } from '../../lib/energy/index.ts';
 import { ConfirmButton, ErrorBox, Field, KindNotice, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
 import VoiceInput from '../VoiceInput.tsx';
@@ -20,6 +20,9 @@ import { PLAN_STATUS_LABELS, canEditGoals, cleanGoal, goalPreview, goalProblem, 
 import { GoalFields, GoalSummary, PlanStatusPill } from './GoalPlan.tsx';
 import { useWarranties } from './Orders.tsx';
 import { monthName, thisMonth } from '../../lib/salesTargets/index.ts';
+import type { Activity } from '../../lib/salesActivities/index.ts';
+import type { Attention } from '../../lib/salesActivities/meeting.ts';
+import { ATTENTION, hasAttention, leadGaps } from '../../lib/salesActivities/meeting.ts';
 import { inr } from '../../lib/priceCalculator/index.ts';
 import { dateText } from './Orders.tsx';
 import type { Enquiry } from '../../lib/salesLeads/enquiry.ts';
@@ -47,6 +50,9 @@ export interface LeadsApi extends PriceListsApi, LeadNeedsApi, OrdersApi, LeadAc
   ensurePlan(month: string): Promise<GoalPlanRow>;
   addGoal(row: GoalRow): Promise<Goal>;
   updateGoal(id: string, change: Omit<GoalRow, 'month' | 'lead_id'>): Promise<Goal>;
+  /** KAN-266: leads without a goal or a next activity (list filter). */
+  listGoals(month: string): Promise<Goal[]>;
+  listPlannedActivities(): Promise<Activity[]>;
 }
 
 type Salesperson = { user_id: string; name: string };
@@ -174,6 +180,8 @@ export default function Leads({
   const [salespeople, setSalespeople] = useState<Salesperson[]>([]);
   const [sent, setSent] = useState<SentPriceList[]>([]);
   const [chances, setChances] = useState<Chances>(DEFAULT_CHANCES);
+  const [monthGoals, setMonthGoals] = useState<Goal[]>([]);
+  const [planned, setPlanned] = useState<Activity[]>([]);
   const [openId, setOpenId] = useState<string | null>(initial?.openLeadId ?? null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -182,7 +190,7 @@ export default function Leads({
     let cancelled = false;
     (async () => {
       try {
-        const [p, r, l, o, sp, pl, ch] = await Promise.all([
+        const [p, r, l, o, sp, pl, ch, gs, ac] = await Promise.all([
           api.listPacks(),
           api.listRates(),
           api.listLeads(),
@@ -190,8 +198,12 @@ export default function Leads({
           isAdmin ? api.listSalespeople() : Promise.resolve([] as Salesperson[]),
           api.listPriceLists(),
           api.listStageChances(),
+          api.listGoals(thisMonth()).catch(() => [] as Goal[]),
+          api.listPlannedActivities().catch(() => [] as Activity[]),
         ]);
         if (cancelled) return;
+        setMonthGoals(gs);
+        setPlanned(ac);
         setChances(chanceMap(ch));
         setSent(pl);
         setSalespeople(sp);
@@ -211,6 +223,21 @@ export default function Leads({
   }, [api, isAdmin]);
 
   const reload = async () => setLeads(await api.listLeads());
+  // KAN-266: goals and next activities change on the lead page; refresh them when coming back to the list
+  useEffect(() => {
+    if (openId || loading) return;
+    let cancelled = false;
+    Promise.all([api.listGoals(thisMonth()), api.listPlannedActivities()])
+      .then(([gs, ac]) => {
+        if (cancelled) return;
+        setMonthGoals(gs);
+        setPlanned(ac);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [api, openId, loading]);
   const replace = (lead: Lead) => setLeads((old) => old.map((l) => (l.id === lead.id ? lead : l)));
   const open = leads.find((l) => l.id === openId) ?? null;
 
@@ -258,6 +285,8 @@ export default function Leads({
           isAdmin={isAdmin}
           owners={owners}
           salespeople={salespeople}
+          goals={monthGoals}
+          planned={planned}
           onAssigned={reload}
           onOpen={(id) => {
             setError(null);
@@ -285,6 +314,8 @@ function LeadList({
   isAdmin,
   owners,
   salespeople,
+  goals,
+  planned,
   onAssigned,
   onOpen,
   onAdded,
@@ -300,6 +331,8 @@ function LeadList({
   isAdmin: boolean;
   owners: Record<string, string>;
   salespeople: Salesperson[];
+  goals: Goal[];
+  planned: Activity[];
   onAssigned: () => Promise<void>;
   onOpen: (id: string) => void;
   onAdded: (lead: Lead) => void;
@@ -313,6 +346,8 @@ function LeadList({
   const [owner, setOwner] = useState('');
   const [stage, setStage] = useState<'' | 'open' | Stage>('open');
   const [enquiry, setEnquiry] = useState<'' | Enquiry>('');
+  const [leadType, setLeadType] = useState<'' | LeadType>('');
+  const [attention, setAttention] = useState<'' | Attention>('');
   const [upload, setUpload] = useState<{ file: string; plan: UploadPlan } | null>(null);
   const [uploaded, setUploaded] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -322,7 +357,13 @@ function LeadList({
   const duplicate = !problem && mine.find((l) => l.phone === cleanLead(draft).phone);
   const stageOf = (l: Lead): Stage => l.stage ?? 'lead';
   const inStage = (l: Lead) => !stage || (stage === 'open' ? stageOf(l) !== 'customer' && stageOf(l) !== 'lost' : stageOf(l) === stage);
-  const shown = leads.filter((l) => (!owner || l.owner_id === owner) && inStage(l) && (!enquiry || enquiriesOf(l).includes(enquiry)) && matchesLead(l, query));
+  // KAN-266: dealer / end customer, and leads without a goal this month or a next activity
+  const gapsOf = useMemo(() => new Map(leads.map((l) => [l.id, leadGaps(l, goals, planned)])), [leads, goals, planned]);
+  const typeOf = (l: Lead): LeadType => l.lead_type ?? 'end_customer';
+  const beforeAttention = leads.filter((l) => (!owner || l.owner_id === owner) && inStage(l) && (!enquiry || enquiriesOf(l).includes(enquiry)) && (!leadType || typeOf(l) === leadType) && matchesLead(l, query));
+  const shown = beforeAttention.filter((l) => !attention || hasAttention(gapsOf.get(l.id) ?? null, attention));
+  const attentionCount = (a: Attention) => beforeAttention.filter((l) => hasAttention(gapsOf.get(l.id) ?? null, a)).length;
+  const typeCount = (t: LeadType) => leads.filter((l) => (!owner || l.owner_id === owner) && inStage(l) && typeOf(l) === t).length;
   // KAN-258: how many leads ask for each kind, before the enquiry filter
   const enquiryCounts = countByEnquiry(leads.filter((l) => (!owner || l.owner_id === owner) && inStage(l) && matchesLead(l, query))).filter((c) => c.count > 0);
   const kwhOf = useMemo(() => new Map(leads.map((l) => [l.id, leadTotals(l.needs ?? [], packs, rates).kwh])), [leads, packs, rates]);
@@ -450,6 +491,26 @@ function LeadList({
                 ))}
               </select>
             </Field>
+            <Field label="Lead type" className="basis-44">
+              <select className={field} value={leadType} onChange={(e) => setLeadType(e.target.value as '' | LeadType)}>
+                <option value="">All types</option>
+                {LEAD_TYPES.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.label === 'Dealer' ? 'Dealers' : 'End customers'} ({typeCount(x.id)})
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Needs attention" className="basis-56">
+              <select className={field} value={attention} onChange={(e) => setAttention(e.target.value as '' | Attention)}>
+                <option value="">Everything</option>
+                {ATTENTION.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.label} ({attentionCount(x.id)})
+                  </option>
+                ))}
+              </select>
+            </Field>
             <Field label="Enquiry for" className="basis-48">
               <select className={field} value={enquiry} onChange={(e) => setEnquiry(e.target.value as '' | Enquiry)}>
                 <option value="">Everything</option>
@@ -541,6 +602,8 @@ function LeadList({
                   </span>
                   <span className="flex flex-wrap items-center gap-2 text-sm text-genie-text-secondary">
                     <StagePill stage={stageOf(l)} />
+                    {gapsOf.get(l.id)?.noGoal && <span className="rounded-full bg-genie-warning-bg px-2 py-0.5 text-xs font-medium text-genie-warning-fg">no goal</span>}
+                    {gapsOf.get(l.id)?.noActivity && <span className="rounded-full bg-genie-warning-bg px-2 py-0.5 text-xs font-medium text-genie-warning-fg">no next activity</span>}
                     {!enquiriesOf(l).includes('battery') ? null : (kwhOf.get(l.id) ?? 0) > 0 ? (
                       <span className="font-medium text-genie-text">
                         {kwhText(kwhOf.get(l.id) ?? 0)}
