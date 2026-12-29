@@ -16,8 +16,9 @@ import { kwhText, sumKwh } from '../../lib/energy/index.ts';
 import { ConfirmButton, ErrorBox, Field, KindNotice, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
 import VoiceInput from '../VoiceInput.tsx';
 import type { Goal, GoalInput, GoalPlan as GoalPlanRow, GoalRow } from '../../lib/salesGoals/index.ts';
-import { PLAN_STATUS_LABELS, canEditGoals, cleanGoal, goalProblem, suggestGoal, toGoalInput } from '../../lib/salesGoals/index.ts';
-import { GoalFields, PlanStatusPill } from './GoalPlan.tsx';
+import { PLAN_STATUS_LABELS, canEditGoals, cleanGoal, goalPreview, goalProblem, suggestGoal, toGoalInput } from '../../lib/salesGoals/index.ts';
+import { GoalFields, GoalSummary, PlanStatusPill } from './GoalPlan.tsx';
+import { useWarranties } from './Orders.tsx';
 import { monthName, thisMonth } from '../../lib/salesTargets/index.ts';
 import { inr } from '../../lib/priceCalculator/index.ts';
 import { dateText } from './Orders.tsx';
@@ -811,6 +812,7 @@ export function LeadGoalCard({
   const [draft, setDraft] = useState<GoalInput | null>(null);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
+  const warranties = useWarranties(api, onError);
   useEffect(() => {
     let cancelled = false;
     Promise.all([api.listGoals(month), api.listPlans(month)])
@@ -824,23 +826,24 @@ export function LeadGoalCard({
       cancelled = true;
     };
   }, [api, lead.id, lead.owner_id, month]);
-  if (goal === undefined) return null;
+  if (goal === undefined || warranties === null) return null;
 
   const editable = mine && canEditGoals(plan);
-  const problem = draft ? goalProblem(draft, month) : null;
+  const preview = draft ? goalPreview(draft, packs, warranties, rates) : null;
+  const problem = draft && preview ? goalProblem(draft, month, preview) : null;
   const save = async () => {
-    if (!draft) return;
+    if (!draft || !preview) return;
     setTried(true);
     if (problem) return;
     setBusy(true);
     onError(null);
     try {
       if (goal) {
-        const { month: _m, lead_id: _l, ...change } = cleanGoal(month, draft);
+        const { month: _m, lead_id: _l, ...change } = cleanGoal(month, draft, preview, packs);
         setGoal(await api.updateGoal(goal.id, change));
       } else {
         setPlan(await api.ensurePlan(month));
-        setGoal(await api.addGoal(cleanGoal(month, draft)));
+        setGoal(await api.addGoal(cleanGoal(month, draft, preview, packs)));
       }
       setDraft(null);
       setTried(false);
@@ -866,17 +869,16 @@ export function LeadGoalCard({
       </div>
 
       {goal && !draft && (
-        <p className="text-sm text-genie-text">
-          <span className="font-semibold">{kwhText(goal.goal_kwh)}</span> · {inr(goal.goal_revenue)} · by {dateText(goal.close_by)}
-          {goal.note ? <span className="text-genie-text-secondary"> · {goal.note}</span> : null}
-        </p>
+        <div>
+          <GoalSummary goal={goal} />
+          {goal.note && <p className="text-sm text-genie-text-secondary">Note: {goal.note}</p>}
+        </div>
       )}
       {!goal && !draft && <p className="text-sm text-genie-text-secondary">No goal for {monthName(month)} yet.</p>}
 
-      {draft && (
+      {draft && preview && (
         <div className="flex flex-col gap-3">
-          {Number(draft.kwh || 0) === 0 && <p className="text-sm text-genie-warning-fg">No need recorded above: type the kWh and revenue, or add the need first so they fill in.</p>}
-          <GoalFields draft={draft} setDraft={setDraft} month={month} />
+          <GoalFields draft={draft} setDraft={setDraft} month={month} packs={packs} warranties={warranties} preview={preview} />
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" className="genie-btn-secondary" disabled={busy} onClick={save}>
               {goal ? 'Save goal' : 'Add goal'}
@@ -889,7 +891,7 @@ export function LeadGoalCard({
 
       {mine && !draft && editable && (
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className="genie-btn-secondary" onClick={() => setDraft(goal ? toGoalInput(goal) : suggestGoal(lead, packs, rates, month))}>
+          <button type="button" className="genie-btn-secondary" onClick={() => setDraft(goal ? toGoalInput(goal, lead) : suggestGoal(lead, month))}>
             {goal ? 'Change goal' : 'Set a goal for this month'}
           </button>
           {goal && onOpenPlan && <LinkButton onClick={() => onOpenPlan(lead.id)}>Submit in Plan my month</LinkButton>}

@@ -4126,12 +4126,15 @@ export const salesGoals = {
   rescheduleActivity: (...a) => salesActivities.rescheduleActivity(...a),
   removeActivity: (...a) => salesActivities.removeActivity(...a),
 
+  // KAN-263: the goal's price follows the warranty
+  listWarranties: (...a) => priceCalculator.listWarranties(...a),
+
   async listPlans(month) {
     return spData(await supabase.from('sp_goal_plans').select('owner_id, month, status, admin_comment, submitted_at, decided_by, decided_at, updated_at').eq('month', month)) || []
   },
 
   async listGoals(month) {
-    return (spData(await supabase.from('sp_goals').select('id, owner_id, month, lead_id, goal_kwh, goal_revenue, close_by, note').eq('month', month).order('close_by')) || []).map(toGoal)
+    return (spData(await supabase.from('sp_goals').select('id, owner_id, month, lead_id, goal_kwh, goal_revenue, close_by, note, lines, warranty_id, warranty_name').eq('month', month).order('close_by')) || []).map(toGoal)
   },
 
   async listPlanEvents(month) {

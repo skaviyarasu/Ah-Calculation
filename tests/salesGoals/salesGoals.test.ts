@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import type { Pack, Rate } from '../../src/lib/priceCalculator/index.ts';
+import type { Pack, Rate, Warranty } from '../../src/lib/priceCalculator/index.ts';
 import type { Lead } from '../../src/lib/salesLeads/index.ts';
 import { DEFAULT_CHANCES } from '../../src/lib/salesLeads/needs.ts';
 import type { Order } from '../../src/lib/salesTargets/index.ts';
-import { canEditGoals, checkGoal, cleanGoal, goalProblem, lastDay, plannableLeads, suggestGoal, summarize } from '../../src/lib/salesGoals/index.ts';
+import { canEditGoals, checkGoal, cleanGoal, goalLinesText, goalPreview, goalProblem, lastDay, plannableLeads, suggestGoal, summarize, toGoalInput } from '../../src/lib/salesGoals/index.ts';
 
 const packs: Pack[] = [{ id: 'a', chemistry: 'LFP', voltage_v: 48, capacity_ah: 30, active: true }];
 const rates: Rate[] = [{ chemistry: 'LFP', rate_per_wh: 10, gst_pct: 18, updated_at: '' }];
+const warranties: Warranty[] = [
+  { id: 'w1', name: '2 years', months: 24, terms: null, is_default: true, active: true, seq: 1, rates: [{ chemistry: 'LFP', rate_per_wh: 12, gst_pct: 18, updated_at: '' }] },
+  { id: 'w2', name: '1 year', months: 12, terms: null, is_default: false, active: true, seq: 2, rates },
+];
 const lead = (over: Partial<Lead>): Lead => ({
   id: 'l1', owner_id: 'anu', name: 'Ravi', phone: '9', location: 'Madurai', created_at: '', updated_at: '', pack_ids: [], stage: 'prospect',
   needs: [{ id: 'n', lead_id: 'l1', voltage_v: 48, capacity_ah: 30, quantity: 10, chemistry: 'LFP', use_for: null, pack_id: 'a', created_at: '' }], ...over,
@@ -22,17 +26,36 @@ describe('goal input', () => {
     expect(lastDay('2026-12-01')).toBe('2026-12-31');
     expect(lastDay('2027-02-01')).toBe('2027-02-28');
   });
-  it('checks each field and the close-by date in the month', () => {
-    const ok = { lead_id: 'l1', kwh: '14.4', revenue: '144000', close_by: '2026-12-20', note: '' };
-    expect(goalProblem(ok, '2026-12-01')).toBeNull();
-    expect(goalProblem({ ...ok, lead_id: '' }, '2026-12-01')).toMatch(/lead/);
-    expect(goalProblem({ ...ok, kwh: '0' }, '2026-12-01')).toMatch(/kWh/);
-    expect(goalProblem({ ...ok, revenue: 'abc' }, '2026-12-01')).toMatch(/revenue/);
-    expect(goalProblem({ ...ok, close_by: '2027-01-02' }, '2026-12-01')).toMatch(/close-by/);
-    expect(cleanGoal('2026-12-01', { ...ok, note: '  ' })).toEqual({ month: '2026-12-01', lead_id: 'l1', goal_kwh: 14.4, goal_revenue: 144000, close_by: '2026-12-20', note: null });
+  it('KAN-263: kWh and price come from the batteries and the warranty', () => {
+    const ok = { lead_id: 'l1', lines: [{ pack_id: 'a', quantity: '10' }], warranty_id: '', revenue: '', close_by: '2026-12-20', note: '' };
+    const p = goalPreview(ok, packs, warranties, rates);
+    expect(p).toMatchObject({ kwh: 14.4, listValue: 172800, count: 10, warranty: { id: 'w1' } });
+    expect(goalPreview({ ...ok, warranty_id: 'w2' }, packs, warranties, rates).listValue).toBe(144000);
+    expect(goalPreview(ok, packs, [], rates).listValue).toBe(144000);
+    expect(goalProblem(ok, '2026-12-01', p)).toBeNull();
+    expect(goalProblem({ ...ok, lead_id: '' }, '2026-12-01', p)).toMatch(/lead/);
+    expect(goalProblem({ ...ok, lines: [{ pack_id: '', quantity: '' }] }, '2026-12-01', p)).toMatch(/battery/);
+    expect(goalProblem({ ...ok, lines: [{ pack_id: 'a', quantity: '0' }] }, '2026-12-01', p)).toMatch(/how many/);
+    expect(goalProblem({ ...ok, lines: [{ pack_id: 'a', quantity: '1' }, { pack_id: 'a', quantity: '2' }] }, '2026-12-01', p)).toMatch(/twice/);
+    expect(goalProblem({ ...ok, revenue: 'abc' }, '2026-12-01', p)).toMatch(/revenue/);
+    expect(goalProblem(ok, '2026-12-01', { ...p, listValue: null })).toMatch(/price per Wh/);
+    expect(goalProblem({ ...ok, close_by: '2027-01-02' }, '2026-12-01', p)).toMatch(/close-by/);
+    expect(cleanGoal('2026-12-01', { ...ok, note: '  ' }, p, packs)).toEqual({
+      month: '2026-12-01', lead_id: 'l1', goal_kwh: 14.4, goal_revenue: 172800, close_by: '2026-12-20', note: null,
+      lines: [{ pack_id: 'a', chemistry: 'LFP', voltage_v: 48, capacity_ah: 30, quantity: 10 }], warranty_id: 'w1', warranty_name: '2 years',
+    });
+    expect(cleanGoal('2026-12-01', { ...ok, revenue: '150000' }, p, packs).goal_revenue).toBe(150000);
+    expect(goalLinesText({ lines: [{ pack_id: 'a', chemistry: 'LFP', voltage_v: 48, capacity_ah: 30, quantity: 10 }] })).toBe('10 × LFP 48 V 30 Ah');
+    expect(goalLinesText({ lines: null })).toBeNull();
   });
-  it('suggests the lead need and its expected revenue, closing at month end', () => {
-    expect(suggestGoal(lead({}), packs, rates, '2026-12-01')).toEqual({ lead_id: 'l1', kwh: '14.4', revenue: '144000', close_by: '2026-12-31', note: '' });
+  it('suggests the need lines with our batteries, closing at month end', () => {
+    expect(suggestGoal(lead({}), '2026-12-01')).toEqual({ lead_id: 'l1', lines: [{ pack_id: 'a', quantity: '10' }], warranty_id: '', revenue: '', close_by: '2026-12-31', note: '' });
+    expect(suggestGoal(lead({ needs: [] }), '2026-12-01').lines).toEqual([{ pack_id: '', quantity: '' }]);
+  });
+  it('a goal with typed kWh starts from the need when changed', () => {
+    const g = { id: 'g', ...goal, note: null };
+    expect(toGoalInput(g, lead({}))).toMatchObject({ lines: [{ pack_id: 'a', quantity: '10' }], revenue: '' });
+    expect(toGoalInput({ ...g, lines: [{ pack_id: 'a', chemistry: 'LFP', voltage_v: 48, capacity_ah: 30, quantity: 5 }], warranty_id: 'w2' })).toMatchObject({ lines: [{ pack_id: 'a', quantity: '5' }], warranty_id: 'w2', revenue: '144000' });
   });
   it('goals change only in draft or sent back', () => {
     expect(canEditGoals(null)).toBe(true);
