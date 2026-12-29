@@ -1,14 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { Pack, Rate } from '../../lib/priceCalculator/index.ts';
-import { inr } from '../../lib/priceCalculator/index.ts';
+import type { Pack, Rate, Warranty } from '../../lib/priceCalculator/index.ts';
+import { inr, offeredWarranties, packLabel, sortPacks, warrantyText } from '../../lib/priceCalculator/index.ts';
 import { kwhText } from '../../lib/energy/index.ts';
 import type { Lead } from '../../lib/salesLeads/index.ts';
 import type { Chances, StageChance } from '../../lib/salesLeads/needs.ts';
 import { DEFAULT_CHANCES, chanceMap, leadTypeLabel } from '../../lib/salesLeads/needs.ts';
-import type { Order, Target } from '../../lib/salesTargets/index.ts';
+import type { Order, OrderLineInput, Target } from '../../lib/salesTargets/index.ts';
 import { addMonths, monthEnd, monthName, thisMonth } from '../../lib/salesTargets/index.ts';
-import type { Goal, GoalInput, GoalPlan as Plan, GoalRow, PlanEvent, PlanStatus } from '../../lib/salesGoals/index.ts';
-import { PLAN_STATUS_LABELS, canEditGoals, checkGoal, cleanGoal, goalProblem, lastDay, plannableLeads, suggestGoal, summarize, toGoalInput } from '../../lib/salesGoals/index.ts';
+import type { Goal, GoalInput, GoalPlan as Plan, GoalPreview, GoalRow, PlanEvent, PlanStatus } from '../../lib/salesGoals/index.ts';
+import { PLAN_STATUS_LABELS, canEditGoals, checkGoal, cleanGoal, goalLinesText, goalPreview, goalProblem, lastDay, plannableLeads, suggestGoal, summarize, toGoalInput } from '../../lib/salesGoals/index.ts';
 import { StagePill } from './LeadNeeds.tsx';
 import type { ActivityWriteApi } from './Activities.tsx';
 import { GoalNext } from './Activities.tsx';
@@ -23,6 +23,8 @@ export interface GoalsApi extends ActivityWriteApi {
   listPlannedActivities(): Promise<Activity[]>;
   listPacks(): Promise<Pack[]>;
   listRates(): Promise<Rate[]>;
+  /** KAN-263: warranty options with their prices (the goal's price follows the warranty). */
+  listWarranties(): Promise<Warranty[]>;
   listLeads(): Promise<Lead[]>;
   listStageChances(): Promise<StageChance[]>;
   listSalespeople(): Promise<Salesperson[]>;
@@ -54,6 +56,7 @@ interface Data {
   leads: Lead[];
   packs: Pack[];
   rates: Rate[];
+  warranties: Warranty[];
   chances: Chances;
   targets: Target[];
   orders: Order[];
@@ -81,10 +84,11 @@ export default function GoalPlan({ api, me, isAdmin, initial }: { api: GoalsApi;
     setData(null);
     (async () => {
       try {
-        const [leads, packs, rates, ch, targets, orders, plans, goals, events, people, acts] = await Promise.all([
+        const [leads, packs, rates, warranties, ch, targets, orders, plans, goals, events, people, acts] = await Promise.all([
           api.listLeads(),
           api.listPacks(),
           api.listRates(),
+          api.listWarranties(),
           api.listStageChances(),
           api.listTargets(month),
           api.listOrders(month, monthEnd(month)),
@@ -94,7 +98,7 @@ export default function GoalPlan({ api, me, isAdmin, initial }: { api: GoalsApi;
           isAdmin ? api.listSalespeople() : Promise.resolve([] as Salesperson[]),
           api.listPlannedActivities(),
         ]);
-        if (!cancelled) setData({ leads, packs, rates, chances: ch.length ? chanceMap(ch) : DEFAULT_CHANCES, targets, orders, plans, goals, events, people, acts });
+        if (!cancelled) setData({ leads, packs, rates, warranties, chances: ch.length ? chanceMap(ch) : DEFAULT_CHANCES, targets, orders, plans, goals, events, people, acts });
       } catch (e) {
         if (!cancelled) setError(errorText(e));
       }
@@ -404,6 +408,7 @@ function PlanView({
                 goal={goal}
                 check={check}
                 lead={leads.get(goal.lead_id)}
+                data={data}
                 month={month}
                 editable={editable}
                 next={<GoalNext api={api} goal={goal} lead={leads.get(goal.lead_id)} activities={data.acts} today={today} editable={mine && check.wonKwh < Number(goal.goal_kwh)} onAdded={(rows) => onActs([...data.acts, ...rows])} onError={onError} />}
@@ -462,22 +467,106 @@ function PlanView({
   );
 }
 
-export function GoalFields({ draft, setDraft, month }: { draft: GoalInput; setDraft: (g: GoalInput) => void; month: string }) {
+/**
+ * KAN-263: the goal is set from battery models and the warranty sold, like an order; kWh and the price-list value
+ * are worked out. Revenue left empty = the price-list value.
+ */
+export function GoalFields({
+  draft,
+  setDraft,
+  month,
+  packs,
+  warranties,
+  preview,
+}: {
+  draft: GoalInput;
+  setDraft: (g: GoalInput) => void;
+  month: string;
+  packs: Pack[];
+  warranties: Warranty[];
+  preview: GoalPreview;
+}) {
+  const offered = sortPacks(packs.filter((p) => p.active || draft.lines.some((l) => l.pack_id === p.id)));
+  const offeredW = offeredWarranties(warranties);
+  const setLine = (i: number, line: OrderLineInput) => setDraft({ ...draft, lines: draft.lines.map((l, j) => (j === i ? line : l)) });
+  const w = preview.warranty;
   return (
-    <div className="flex flex-wrap items-end gap-3">
-      <Field label="Goal kWh" className="basis-28 grow">
-        <input className={field} inputMode="decimal" autoComplete="off" value={draft.kwh} onChange={(e) => setDraft({ ...draft, kwh: e.target.value })} />
-      </Field>
-      <Field label="Revenue before GST (₹)" className="basis-40 grow">
-        <input className={field} inputMode="decimal" autoComplete="off" value={draft.revenue} onChange={(e) => setDraft({ ...draft, revenue: e.target.value })} />
-      </Field>
-      <Field label="Close by" className="basis-44">
-        <input className={field} type="date" min={month} max={lastDay(month)} value={draft.close_by} onChange={(e) => setDraft({ ...draft, close_by: e.target.value })} />
-      </Field>
-      <Field label="Note (optional)" className="basis-56 grow">
-        <VoiceInput voiceLabel="Note" maxLength={300} autoComplete="off" placeholder="How you will win it" value={draft.note} onValueChange={(v) => setDraft({ ...draft, note: v })} />
-      </Field>
+    <div className="flex flex-col gap-3">
+      {draft.lines.map((l, i) => (
+        <div key={i} className="flex flex-wrap items-end gap-3">
+          <Field label="Battery" className="basis-56 grow">
+            <select className={field} value={l.pack_id} onChange={(e) => setLine(i, { ...l, pack_id: e.target.value })}>
+              <option value="">Choose…</option>
+              {offered.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {packLabel(p)}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="How many" className="basis-28">
+            <input className={field} inputMode="numeric" autoComplete="off" value={l.quantity} onChange={(e) => setLine(i, { ...l, quantity: e.target.value })} />
+          </Field>
+          {draft.lines.length > 1 && (
+            <LinkButton danger onClick={() => setDraft({ ...draft, lines: draft.lines.filter((_, j) => j !== i) })}>
+              Remove
+            </LinkButton>
+          )}
+        </div>
+      ))}
+      <div>
+        <LinkButton onClick={() => setDraft({ ...draft, lines: [...draft.lines, { pack_id: '', quantity: '' }] })}>+ Another battery</LinkButton>
+      </div>
+      {offeredW.length > 1 ? (
+        <Field label="Warranty" className="w-full max-w-md">
+          <select className={field} value={w?.id ?? ''} onChange={(e) => setDraft({ ...draft, warranty_id: e.target.value })}>
+            {offeredW.map((x) => (
+              <option key={x.id} value={x.id}>
+                {warrantyText(x)}
+              </option>
+            ))}
+          </select>
+        </Field>
+      ) : w ? (
+        <p className="text-sm text-genie-text-secondary">Warranty: {warrantyText(w)}</p>
+      ) : null}
+      <p className="text-sm text-genie-text-secondary">
+        {preview.count} {preview.count === 1 ? 'battery' : 'batteries'} · <span className="font-semibold text-genie-text">{kwhText(preview.kwh)}</span>
+        {preview.listValue !== null ? ` · price list ${inr(preview.listValue)} before GST` : ' · no price per Wh for one of the batteries'}
+        {w ? ` · ${w.name}` : ''}
+      </p>
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Revenue before GST (₹)" className="basis-48 grow">
+          <input
+            className={field}
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder={preview.listValue !== null ? `${Number(preview.listValue)} (price list)` : 'Agreed value'}
+            value={draft.revenue}
+            onChange={(e) => setDraft({ ...draft, revenue: e.target.value })}
+          />
+        </Field>
+        <Field label="Close by" className="basis-44">
+          <input className={field} type="date" min={month} max={lastDay(month)} value={draft.close_by} onChange={(e) => setDraft({ ...draft, close_by: e.target.value })} />
+        </Field>
+        <Field label="Note (optional)" className="basis-56 grow">
+          <VoiceInput voiceLabel="Note" maxLength={300} autoComplete="off" placeholder="How you will win it" value={draft.note} onValueChange={(v) => setDraft({ ...draft, note: v })} />
+        </Field>
+      </div>
     </div>
+  );
+}
+
+/** KAN-263: "Goal 14.4 kWh · ₹1,71,360 · by 31 Dec", then the batteries and warranty (or "kWh typed" on older goals). */
+export function GoalSummary({ goal }: { goal: Goal }) {
+  const lines = goalLinesText(goal);
+  return (
+    <>
+      <p className="text-sm text-genie-text">
+        Goal <span className="font-semibold">{kwhText(goal.goal_kwh)}</span> · {inr(goal.goal_revenue)} · by {dateText(goal.close_by)}
+      </p>
+      <p className="text-sm text-genie-text-secondary">{lines ? `${lines}${goal.warranty_name ? ` · ${goal.warranty_name}` : ''}` : 'kWh typed by hand; Change to choose the batteries.'}</p>
+    </>
   );
 }
 
@@ -486,6 +575,7 @@ function GoalItem({
   goal,
   check,
   lead,
+  data,
   month,
   editable,
   next,
@@ -494,6 +584,7 @@ function GoalItem({
   onError,
 }: {
   api: GoalsApi;
+  data: Data;
   goal: Goal;
   check: ReturnType<typeof checkGoal>;
   lead: Lead | undefined;
@@ -506,7 +597,8 @@ function GoalItem({
 }) {
   const [draft, setDraft] = useState<GoalInput | null>(null);
   const [busy, setBusy] = useState(false);
-  const problem = draft ? goalProblem(draft, month) : null;
+  const preview = draft ? goalPreview(draft, data.packs, data.warranties, data.rates) : null;
+  const problem = draft && preview ? goalProblem(draft, month, preview) : null;
   const run = async (f: () => Promise<void>) => {
     setBusy(true);
     onError(null);
@@ -520,9 +612,10 @@ function GoalItem({
   };
   const save = () =>
     draft &&
+    preview &&
     !problem &&
     run(async () => {
-      const { month: _m, lead_id: _l, ...change } = cleanGoal(month, draft);
+      const { month: _m, lead_id: _l, ...change } = cleanGoal(month, draft, preview, data.packs);
       onSaved(await api.updateGoal(goal.id, change));
       setDraft(null);
     });
@@ -535,9 +628,7 @@ function GoalItem({
         <StagePill stage={check.stage} />
         {dealer && <span className="text-sm font-normal text-genie-text-secondary">Dealer, per month</span>}
       </span>
-      <p className="text-sm text-genie-text">
-        Goal <span className="font-semibold">{kwhText(goal.goal_kwh)}</span> · {inr(goal.goal_revenue)} · by {dateText(goal.close_by)}
-      </p>
+      <GoalSummary goal={goal} />
       <p className="text-sm text-genie-text-secondary">
         Counts {kwhText(check.weightedKwh)} ({check.chance} %){check.wonKwh > 0 ? ` · won ${kwhText(check.wonKwh)}` : ''}
       </p>
@@ -550,15 +641,15 @@ function GoalItem({
       ))}
       {editable && !draft && (
         <div className="flex flex-wrap items-center gap-x-4">
-          <LinkButton onClick={() => setDraft(toGoalInput(goal))}>Change</LinkButton>
+          <LinkButton onClick={() => setDraft(toGoalInput(goal, lead))}>Change</LinkButton>
           <ConfirmButton link danger question={`Remove the goal for ${lead?.name ?? 'this lead'}?`} confirmLabel="Remove goal" disabled={busy} onConfirm={() => run(async () => { await api.removeGoal(goal.id); onRemoved(); })}>
             Remove
           </ConfirmButton>
         </div>
       )}
-      {draft && (
+      {draft && preview && (
         <div className="flex flex-col gap-3 rounded-genie-md border border-genie-border p-3">
-          <GoalFields draft={draft} setDraft={setDraft} month={month} />
+          <GoalFields draft={draft} setDraft={setDraft} month={month} packs={data.packs} warranties={data.warranties} preview={preview} />
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" className="genie-btn-secondary" disabled={busy || !!problem} onClick={save}>
               Save goal
@@ -572,18 +663,21 @@ function GoalItem({
   );
 }
 
+const emptyGoal = (month: string): GoalInput => ({ lead_id: '', lines: [{ pack_id: '', quantity: '' }], warranty_id: '', revenue: '', close_by: lastDay(month), note: '' });
+
 function AddGoal({ api, data, month, ownerId, goals, startLead, onAdded, onError }: { api: GoalsApi; data: Data; month: string; ownerId: string; goals: Goal[]; startLead?: string; onAdded: (g: Goal, p: Plan) => void; onError: (m: string | null) => void }) {
   const options = plannableLeads(data.leads, ownerId, goals);
   const [draft, setDraft] = useState<GoalInput>(() => {
     const lead = startLead ? options.find((l) => l.id === startLead) : undefined;
-    return lead ? suggestGoal(lead, data.packs, data.rates, month) : { lead_id: '', kwh: '', revenue: '', close_by: lastDay(month), note: '' };
+    return lead ? suggestGoal(lead, month) : emptyGoal(month);
   });
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
-  const problem = goalProblem(draft, month);
+  const preview = goalPreview(draft, data.packs, data.warranties, data.rates);
+  const problem = goalProblem(draft, month, preview);
   const pick = (id: string) => {
     const lead = data.leads.find((l) => l.id === id);
-    setDraft(lead ? suggestGoal(lead, data.packs, data.rates, month) : { ...draft, lead_id: '' });
+    setDraft(lead ? suggestGoal(lead, month) : emptyGoal(month));
   };
   const add = async () => {
     setTried(true);
@@ -592,9 +686,9 @@ function AddGoal({ api, data, month, ownerId, goals, startLead, onAdded, onError
     onError(null);
     try {
       const plan = await api.ensurePlan(month);
-      const goal = await api.addGoal(cleanGoal(month, draft));
+      const goal = await api.addGoal(cleanGoal(month, draft, preview, data.packs));
       onAdded(goal, plan);
-      setDraft({ lead_id: '', kwh: '', revenue: '', close_by: lastDay(month), note: '' });
+      setDraft(emptyGoal(month));
       setTried(false);
     } catch (e) {
       onError(errorText(e));
@@ -614,7 +708,7 @@ function AddGoal({ api, data, month, ownerId, goals, startLead, onAdded, onError
     <section className="genie-card">
       <div>
         <h3 className="genie-card-title">Add a goal</h3>
-        <p className="text-sm text-genie-text-secondary">Choose a lead you expect to close this month. kWh and revenue come from what the lead needs; lower them if you expect less this month.</p>
+        <p className="text-sm text-genie-text-secondary">Choose a lead you expect to close this month, then the batteries and warranty you expect to sell. kWh and price come from them.</p>
       </div>
       <Field label="Lead" className="w-full">
         <select className={field} value={draft.lead_id} onChange={(e) => pick(e.target.value)}>
@@ -627,8 +721,8 @@ function AddGoal({ api, data, month, ownerId, goals, startLead, onAdded, onError
           ))}
         </select>
       </Field>
-      {chosen && Number(draft.kwh || 0) === 0 && <p className="text-sm text-genie-warning-fg">{chosen.name} has no need recorded yet: type the kWh, or add the need on the lead first.</p>}
-      {draft.lead_id && <GoalFields draft={draft} setDraft={setDraft} month={month} />}
+      {chosen && !(chosen.needs ?? []).some((n) => n.pack_id) && <p className="text-sm text-genie-text-secondary">{chosen.name}'s need has none of our batteries chosen: pick them here.</p>}
+      {draft.lead_id && <GoalFields draft={draft} setDraft={setDraft} month={month} packs={data.packs} warranties={data.warranties} preview={preview} />}
       {draft.lead_id && (
         <div>
           <button type="button" className="genie-btn-secondary" disabled={busy} onClick={add}>

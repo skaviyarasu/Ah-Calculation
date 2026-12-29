@@ -5,13 +5,13 @@
  * The plan is submitted to the admin, who approves it or sends it back with a comment.
  */
 import { sumKwh } from '../energy/index.ts';
-import type { Pack, Rate } from '../priceCalculator/index.ts';
-import { parsePrice } from '../priceCalculator/index.ts';
+import type { Chemistry, Pack, Rate, Warranty } from '../priceCalculator/index.ts';
+import { defaultWarranty, packLabel, parsePrice } from '../priceCalculator/index.ts';
 import type { Lead } from '../salesLeads/index.ts';
 import type { Chances, Stage } from '../salesLeads/needs.ts';
 import { leadTotals } from '../salesLeads/needs.ts';
-import type { Order } from '../salesTargets/index.ts';
-import { inMonth, monthEnd, parseKwh } from '../salesTargets/index.ts';
+import type { Order, OrderLineInput } from '../salesTargets/index.ts';
+import { inMonth, monthEnd, orderPreview, startLines } from '../salesTargets/index.ts';
 
 export type PlanStatus = 'draft' | 'submitted' | 'approved' | 'sent_back';
 
@@ -35,6 +35,10 @@ export interface Goal {
   goal_revenue: number;
   close_by: string;
   note: string | null;
+  /** KAN-263: the batteries and warranty the goal was set from (null on goals with typed kWh). */
+  lines?: GoalLine[] | null;
+  warranty_id?: string | null;
+  warranty_name?: string | null;
 }
 
 export interface PlanEvent {
@@ -63,45 +67,97 @@ export const lastDay = (month: string): string => {
 
 // ---- Goal input ----
 
+/** KAN-263: a battery on a goal, as it was chosen. */
+export interface GoalLine {
+  pack_id: string;
+  chemistry: Chemistry;
+  voltage_v: number;
+  capacity_ah: number;
+  quantity: number;
+}
+
+/**
+ * KAN-263: the goal is set from battery models and the warranty sold, like an order: kWh and the price-list
+ * value are worked out from them. Revenue left empty = the price-list value.
+ */
 export interface GoalInput {
   lead_id: string;
-  kwh: string;
+  lines: OrderLineInput[];
+  /** Empty = the default warranty. */
+  warranty_id: string;
   revenue: string;
   close_by: string;
   note: string;
 }
 
-export function goalProblem(g: GoalInput, month: string): string | null {
+export interface GoalPreview {
+  kwh: number;
+  /** Price-list value before GST at the warranty's price per Wh; null when a chemistry has no price. */
+  listValue: number | null;
+  count: number;
+  warranty: Warranty | null;
+}
+
+/** The warranty chosen, or the default one. */
+export const goalWarranty = (g: Pick<GoalInput, 'warranty_id'>, warranties: Warranty[]): Warranty | null =>
+  (g.warranty_id ? warranties.find((w) => w.id === g.warranty_id) : null) ?? defaultWarranty(warranties);
+
+/** kWh and price-list value of the chosen batteries; without warranty options, the plain price per Wh. */
+export function goalPreview(g: Pick<GoalInput, 'lines' | 'warranty_id'>, packs: Pack[], warranties: Warranty[], rates: Rate[]): GoalPreview {
+  const warranty = goalWarranty(g, warranties);
+  return { ...orderPreview(g.lines, packs, warranties.length ? warranty?.rates ?? [] : rates), warranty };
+}
+
+export function goalProblem(g: GoalInput, month: string, preview: Pick<GoalPreview, 'kwh' | 'listValue'>): string | null {
   if (!g.lead_id) return 'Choose the lead.';
-  const k = parseKwh(g.kwh);
-  if (k === null || k <= 0) return 'Type the kWh you aim to win from this lead this month, for example 30.24.';
-  if (parsePrice(g.revenue) === null) return 'Type the revenue before GST you aim for, in rupees.';
+  const used = g.lines.filter((l) => l.pack_id);
+  if (used.length === 0) return 'Choose at least one battery.';
+  if (new Set(used.map((l) => l.pack_id)).size !== used.length) return 'A battery is chosen twice; add the quantities together.';
+  for (const l of used) if (!/^\d+$/.test(l.quantity.trim()) || Number(l.quantity) < 1) return 'Type how many of each battery (1 or more).';
+  if (!(preview.kwh > 0)) return 'Choose at least one battery.';
+  if (g.revenue.trim() !== '' && parsePrice(g.revenue) === null) return 'Type the revenue before GST in rupees, or leave it empty to use the price list.';
+  if (g.revenue.trim() === '' && preview.listValue === null) return 'There is no price per Wh for one of the batteries with this warranty: type the revenue before GST.';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(g.close_by) || !inMonth(g.close_by, month)) return 'Choose a close-by date in this month.';
   if (g.note.trim().length > 300) return 'The note is longer than 300 letters.';
   return null;
 }
 
 /** Ready to save. Call after goalProblem. */
-export const cleanGoal = (month: string, g: GoalInput) => ({
-  month,
-  lead_id: g.lead_id,
-  goal_kwh: parseKwh(g.kwh) as number,
-  goal_revenue: parsePrice(g.revenue) as number,
-  close_by: g.close_by,
-  note: g.note.trim() || null,
-});
+export function cleanGoal(month: string, g: GoalInput, preview: GoalPreview, packs: Pack[]) {
+  const lines: GoalLine[] = g.lines
+    .filter((l) => l.pack_id)
+    .map((l) => {
+      const p = packs.find((x) => x.id === l.pack_id) as Pack;
+      return { pack_id: l.pack_id, chemistry: p.chemistry, voltage_v: Number(p.voltage_v), capacity_ah: Number(p.capacity_ah), quantity: Number(l.quantity.trim()) };
+    });
+  return {
+    month,
+    lead_id: g.lead_id,
+    goal_kwh: preview.kwh,
+    goal_revenue: (g.revenue.trim() === '' ? preview.listValue : parsePrice(g.revenue)) as number,
+    close_by: g.close_by,
+    note: g.note.trim() || null,
+    lines,
+    warranty_id: preview.warranty?.id ?? null,
+    warranty_name: preview.warranty?.name ?? null,
+  };
+}
 export type GoalRow = ReturnType<typeof cleanGoal>;
 
-export const toGoalInput = (g: Goal): GoalInput => ({ lead_id: g.lead_id, kwh: String(Number(g.goal_kwh)), revenue: String(Number(g.goal_revenue)), close_by: g.close_by, note: g.note ?? '' });
-
-/**
- * A first goal for a lead: what the lead said it needs (a dealer's monthly need) in kWh and its expected revenue,
- * to be closed by the end of the month.
- */
-export function suggestGoal(lead: Lead, packs: Pack[], rates: Rate[], month: string): GoalInput {
-  const t = leadTotals(lead.needs ?? [], packs, rates);
-  return { lead_id: lead.id, kwh: t.kwh > 0 ? String(t.kwh) : '', revenue: t.revenue > 0 ? String(t.revenue) : '', close_by: lastDay(month), note: '' };
+/** A goal to change: its batteries, or (a goal with typed kWh) the lead's need lines. */
+export function toGoalInput(g: Goal, lead?: Lead): GoalInput {
+  const lines = g.lines?.length ? g.lines.map((l) => ({ pack_id: l.pack_id, quantity: String(l.quantity) })) : startLines(lead?.needs ?? [], []);
+  return { lead_id: g.lead_id, lines, warranty_id: g.warranty_id ?? '', revenue: g.lines?.length ? String(Number(g.goal_revenue)) : '', close_by: g.close_by, note: g.note ?? '' };
 }
+
+/** A first goal for a lead: the need lines that have one of our batteries, closing at the end of the month. */
+export function suggestGoal(lead: Lead, month: string): GoalInput {
+  return { lead_id: lead.id, lines: startLines(lead.needs ?? [], []), warranty_id: '', revenue: '', close_by: lastDay(month), note: '' };
+}
+
+/** "8 × LFP 60 V 30 Ah, 2 × NMC 48 V 24 Ah"; null for a goal with typed kWh. */
+export const goalLinesText = (g: Pick<Goal, 'lines'>): string | null =>
+  g.lines?.length ? g.lines.map((l) => `${l.quantity} × ${packLabel(l)}`).join(', ') : null;
 
 // ---- Checks ----
 

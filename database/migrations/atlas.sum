@@ -1,4 +1,4 @@
-h1:xyjm9hR1lBpB2dTDmO4rIIvil/vat6ViOZw4uWKOaq0=
+h1:QSk7fg4p/cSlcR1gdJqGJqyXcdRuWOh7DmCXgkCblaE=
 20261207113121_baseline.sql h1:4MPvfJVF34sxPbj3B5957a5EBvwDEpdtRRNfJRJCMS4=
 20261209082929_function_privileges.sql h1:t8c5i3m83bm+o3wn6BkXYhjtXIDoHkA8pLrNyyLjMF8=
 20261209092601_vehicle_service.sql h1:fKc/qzeBJIRWBGAk35bL1tE+qkIu2R8Wr6MXP7Mn3R0=
@@ -60,3 +60,4 @@ h1:xyjm9hR1lBpB2dTDmO4rIIvil/vat6ViOZw4uWKOaq0=
 20261228110000_disable_delete_user.sql h1:KYlGX6cbGz/E8SQkx18EPUjdTYImH9Tnzgm4CRT1O1o=
 20261228120000_give_expo_leads.sql h1:47x8LmKmaiebMsSIvA3lsd293kVnazuKoBld42xEUL8=
 20261228130000_lead_enquiry_for.sql h1:jdi+JLssbtHb6ANcbSeI9DasQpJnLLvxcT5UvQ5PKjs=
+20261229100000_goal_from_models.sql h1:qvNWDMFFnUP5BtAo/1MIvY2smEmXJ0bp544taQKEZYc=

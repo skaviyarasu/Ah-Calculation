@@ -158,7 +158,7 @@ const plans: Plan[] = [
   { owner_id: 'u-other', month: '2026-12-01', status: 'submitted', admin_comment: null, submitted_at: '2026-12-03T05:00:00Z', decided_by: null, decided_at: null, updated_at: '2026-12-03T05:00:00Z' },
 ];
 const goals: Goal[] = [
-  { id: 'g1', owner_id: 'u-me', month: '2026-12-01', lead_id: 'ld1', goal_kwh: 51.84, goal_revenue: 600000, close_by: '2026-12-20', note: 'Dealer reorder after demo' },
+  { id: 'g1', owner_id: 'u-me', month: '2026-12-01', lead_id: 'ld1', goal_kwh: 36, goal_revenue: 420000, close_by: '2026-12-20', note: 'Dealer reorder after demo', lines: [{ pack_id: 'sp2', chemistry: 'LFP', voltage_v: 48, capacity_ah: 30, quantity: 25 }], warranty_id: 'w3', warranty_name: '3 years' },
   { id: 'g2', owner_id: 'u-me', month: '2026-12-01', lead_id: 'ld2', goal_kwh: 10, goal_revenue: 120000, close_by: '2026-12-31', note: null },
   { id: 'g3', owner_id: 'u-other', month: '2026-12-01', lead_id: 'ld3', goal_kwh: 6, goal_revenue: 70000, close_by: '2026-12-10', note: null },
 ];
@@ -169,6 +169,7 @@ const planEvents: PlanEvent[] = [
 export const goalsApi: GoalsApi = {
   listPacks: async () => structuredClone(packs),
   listRates: async () => structuredClone(rates),
+  listWarranties: async () => structuredClone(warranties),
   listLeads: leadsApi.listLeads,
   listStageChances: leadsApi.listStageChances,
   listSalespeople: targetsApi.listSalespeople,
@@ -244,4 +245,4 @@ export const dashboardApi: DashboardApi = {
   listPriceLists: async (from, to) => structuredClone(sentLists.filter((p) => p.list_date >= from && p.list_date < to)),
 };
 // KAN-260: the goal card on its own
-export const goalCardData = { packs, rates, leads };
+export const goalCardData = { packs, rates, leads, warranties };

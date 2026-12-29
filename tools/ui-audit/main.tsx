@@ -25,6 +25,21 @@ import TechnicianTime from '../../src/components/vehicleService/TechnicianTime.t
 import PriceCalculator from '../../src/components/sales/PriceCalculator.tsx';
 import PriceRates from '../../src/components/sales/PriceRates.tsx';
 import Leads, { LeadGoalCard } from '../../src/components/sales/Leads.tsx';
+import { GoalFields } from '../../src/components/sales/GoalPlan.tsx';
+import { goalPreview } from '../../src/lib/salesGoals/index.ts';
+import type { GoalInput } from '../../src/lib/salesGoals/index.ts';
+
+/** KAN-263: the goal form as the salesperson fills it (two batteries, 3-year warranty). */
+function GoalFormDemo() {
+  const [draft, setDraft] = React.useState<GoalInput>({ lead_id: 'ld1', lines: [{ pack_id: 'sp2', quantity: '20' }, { pack_id: 'sp3', quantity: '2' }], warranty_id: 'w3', revenue: '', close_by: '2026-12-31', note: '' });
+  const preview = goalPreview(draft, goalCardData.packs, goalCardData.warranties, goalCardData.rates);
+  return (
+    <section className="genie-card">
+      <h3 className="genie-card-title">Goal for December 2026</h3>
+      <GoalFields draft={draft} setDraft={setDraft} month="2026-12-01" packs={goalCardData.packs} warranties={goalCardData.warranties} preview={preview} />
+    </section>
+  );
+}
 import Targets from '../../src/components/sales/Targets.tsx';
 import GoalPlan from '../../src/components/sales/GoalPlan.tsx';
 import Today from '../../src/components/sales/Activities.tsx';
@@ -119,6 +134,8 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'sales-goal-card-admin': { label: 'Leads', render: () => <div className="flex flex-col gap-4"><LeadGoalCard api={leadsApi} lead={goalCardData.leads.find((l) => l.id === 'ld1')!} meId="u-admin" ownerName="Anu" packs={goalCardData.packs} rates={goalCardData.rates} onReviewPlan={() => undefined} onError={() => undefined} /></div> },
   // KAN-261: an admin's own plan (My plan tab)
   'sales-plan-admin-mine': { label: 'Plan my month', render: () => <GoalPlan api={goalsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin initial={{ month: '2026-12-01', mine: true }} /> },
+  // KAN-263: the goal form: batteries, warranty, kWh and price worked out
+  'sales-goal-form': { label: 'Leads', render: () => <GoalFormDemo /> },
   'sales-plan-team': { label: 'Plan my month', render: () => <GoalPlan api={goalsApi} me={{ id: 'u-admin', name: 'Kavi' }} isAdmin initial={{ month: '2026-12-01' }} /> },
   'sales-plan-review': { label: 'Plan my month', render: () => <GoalPlan api={goalsApi} me={{ id: 'u-admin', name: 'Kavi' }} isAdmin initial={{ month: '2026-12-01', review: 'u-other' }} /> },
   'sales-targets': { label: 'Targets', render: () => <Targets api={targetsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} initial={{ month: '2026-12-01' }} /> },
