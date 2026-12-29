@@ -231,6 +231,8 @@ export const todayApi: TodayApi = {
   listGoals: goalsApi.listGoals,
   listOrders: targetsApi.listOrders,
   listPlannedActivities: async () => structuredClone(activities.filter((a) => a.status === 'planned')),
+  listTargets: targetsApi.listTargets,
+  listPlans: goalsApi.listPlans,
 };
 
 // KAN-148

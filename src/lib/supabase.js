@@ -4181,6 +4181,9 @@ const withLeads = async (rows) => {
 
 export const salesActivities = {
   listLeads: salesLeads.listLeads,
+  // KAN-265: the daily meeting on Today (admin)
+  listTargets: (...a) => salesTargets.listTargets(...a),
+  listPlans: (...a) => salesGoals.listPlans(...a),
   listSalespeople: salesLeads.listSalespeople,
   listGoals: (...a) => salesGoals.listGoals(...a),
   listOrders: (...a) => salesTargets.listOrders(...a),
