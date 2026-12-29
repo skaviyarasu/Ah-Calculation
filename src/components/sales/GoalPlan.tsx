@@ -68,11 +68,13 @@ interface Data {
  * KAN-146: Plan my month. A salesperson sets goals on their leads toward the month's target and submits the plan;
  * the admin reviews each salesperson's plan, approves it or sends it back with a comment.
  */
-export default function GoalPlan({ api, me, isAdmin, initial }: { api: GoalsApi; me: { id: string; name: string }; isAdmin: boolean; /** UI audit; leadId (KAN-259): from a lead's "Set a goal" */ initial?: { month?: string; review?: string; leadId?: string } }) {
+export default function GoalPlan({ api, me, isAdmin, initial }: { api: GoalsApi; me: { id: string; name: string }; isAdmin: boolean; /** UI audit; leadId (KAN-259): from a lead's "Set a goal" */ initial?: { month?: string; review?: string; leadId?: string; mine?: boolean } }) {
   const [month, setMonth] = useState(initial?.month ?? thisMonth());
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState<string | null>(initial?.review ?? null);
+  // KAN-261: an admin who also sells has their own plan beside the team's
+  const [adminTab, setAdminTab] = useState<'team' | 'mine'>(initial?.leadId || initial?.mine ? 'mine' : 'team');
 
   useEffect(() => {
     let cancelled = false;
@@ -125,7 +127,18 @@ export default function GoalPlan({ api, me, isAdmin, initial }: { api: GoalsApi;
 
       {!data ? (
         <p className="text-sm text-genie-text-secondary">Loading…</p>
-      ) : isAdmin && !review ? (
+      ) : (
+        <>
+          {isAdmin && !review && (
+            <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Plans">
+              {(['team', 'mine'] as const).map((t) => (
+                <button key={t} type="button" role="tab" aria-selected={adminTab === t} className={adminTab === t ? 'genie-choice-selected' : 'genie-choice'} onClick={() => setAdminTab(t)}>
+                  {t === 'team' ? 'Team plans' : 'My plan'}
+                </button>
+              ))}
+            </div>
+          )}
+          {isAdmin && !review && adminTab === 'team' ? (
         <TeamPlans data={data} month={month} onOpen={setReview} />
       ) : (
         <PlanView
@@ -136,7 +149,7 @@ export default function GoalPlan({ api, me, isAdmin, initial }: { api: GoalsApi;
           ownerName={review ? data.people.find((p) => p.user_id === review)?.name ?? 'Salesperson' : me.name}
           mode={review ? 'review' : 'own'}
           startLead={review ? undefined : initial?.leadId}
-          onBack={isAdmin ? () => setReview(null) : undefined}
+          onBack={isAdmin && review ? () => setReview(null) : undefined}
           onPlan={(p) => {
             setPlan(p);
             void reloadEvents().catch(() => undefined);
@@ -144,7 +157,10 @@ export default function GoalPlan({ api, me, isAdmin, initial }: { api: GoalsApi;
           onGoals={(goals) => patch({ goals })}
           onActs={(acts) => patch({ acts })}
           onError={setError}
+          selfApprove={isAdmin && !review}
         />
+          )}
+        </>
       )}
     </div>
   );
@@ -192,9 +208,9 @@ function TeamPlans({ data, month, onOpen }: { data: Data; month: string; onOpen:
 }
 
 /** KAN-259: the three steps of a month's plan and where this plan is. */
-function PlanSteps({ status, goals, mine, ownerName, month }: { status: PlanStatus | null; goals: number; mine: boolean; ownerName: string; month: string }) {
+function PlanSteps({ status, goals, mine, ownerName, month, selfApprove }: { status: PlanStatus | null; goals: number; mine: boolean; ownerName: string; month: string; selfApprove?: boolean }) {
   const at = status === 'approved' ? 4 : status === 'submitted' ? 3 : goals > 0 ? 2 : 1;
-  const steps = ['Add goals', 'Submit', 'Admin approves'];
+  const steps = ['Add goals', 'Submit', selfApprove ? 'Approved' : 'Admin approves'];
   const now = mine
     ? status === 'approved'
       ? 'Your plan is approved. Now work each goal: keep a next activity on every lead until the order comes.'
@@ -203,7 +219,7 @@ function PlanSteps({ status, goals, mine, ownerName, month }: { status: PlanStat
         : status === 'sent_back'
           ? 'The admin sent the plan back. Change the goals as asked, then submit again.'
           : goals > 0
-            ? `Add a goal for every lead you expect to close in ${monthName(month)}, then submit the plan.`
+            ? `Add a goal for every lead you expect to close in ${monthName(month)}, then submit the plan${selfApprove ? ' (as the admin, it is approved when you submit)' : ''}.`
             : `Start here: add a goal for each lead you expect to close in ${monthName(month)}.`
     : status === 'submitted'
       ? `${ownerName} is waiting for your decision: check the goals below, then approve or send back.`
@@ -260,6 +276,7 @@ function PlanView({
   ownerName,
   mode,
   startLead,
+  selfApprove,
   onBack,
   onPlan,
   onGoals,
@@ -274,6 +291,8 @@ function PlanView({
   mode: 'own' | 'review';
   /** KAN-259: from a lead's "Set a goal": choose this lead in "Add a goal". */
   startLead?: string;
+  /** KAN-261: an admin's own plan is approved when they submit it. */
+  selfApprove?: boolean;
   onBack?: () => void;
   onPlan: (p: Plan) => void;
   onGoals: (goals: Goal[]) => void;
@@ -306,6 +325,12 @@ function PlanView({
     }
   };
   const move = (to: PlanStatus, c?: string | null) => run(async () => onPlan(await api.setPlanStatus(ownerId, month, to, c)));
+  // KAN-261: an admin's own plan: submit, then approve at once (the database allows both for an admin)
+  const submit = () =>
+    run(async () => {
+      const submitted = await api.setPlanStatus(ownerId, month, 'submitted');
+      onPlan(selfApprove ? await api.setPlanStatus(ownerId, month, 'approved', null) : submitted);
+    });
 
   return (
     <>
@@ -321,7 +346,7 @@ function PlanView({
           <h3 className="genie-card-title">{mine ? `My plan for ${monthName(month)}` : `${ownerName}'s plan for ${monthName(month)}`}</h3>
           <PlanStatusPill status={status} />
         </div>
-        <PlanSteps status={status} goals={goals.length} mine={mine} ownerName={ownerName} month={month} />
+        <PlanSteps status={status} goals={goals.length} mine={mine} ownerName={ownerName} month={month} selfApprove={selfApprove} />
         {status === 'sent_back' && plan?.admin_comment && <KindNotice title="What the admin asked" next={plan.admin_comment} />}
         {status === 'approved' && plan?.admin_comment && <p className="text-sm text-genie-text-secondary">Admin's note: {plan.admin_comment}</p>}
         {mine && (status === 'submitted' || status === 'approved') && (
@@ -391,10 +416,12 @@ function PlanView({
         )}
         {mine && (status === 'draft' || status === 'sent_back' || !status) && goals.length > 0 && (
           <div className="flex flex-col gap-2 border-t border-genie-border pt-3">
-            <p className="text-sm text-genie-text-secondary">Done adding goals? Send the plan to the admin. Goals count on the dashboard once it is approved.</p>
+            <p className="text-sm text-genie-text-secondary">
+              {selfApprove ? 'Done adding goals? As the admin, your plan is approved when you submit it; the goals then count on the dashboard.' : 'Done adding goals? Send the plan to the admin. Goals count on the dashboard once it is approved.'}
+            </p>
             <div>
-              <button type="button" className="genie-btn-primary" disabled={busy} onClick={() => move('submitted')}>
-                Submit plan for approval
+              <button type="button" className="genie-btn-primary" disabled={busy} onClick={submit}>
+                {selfApprove ? 'Submit my plan' : 'Submit plan for approval'}
               </button>
             </div>
           </div>

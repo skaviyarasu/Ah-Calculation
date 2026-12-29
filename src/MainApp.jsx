@@ -494,7 +494,7 @@ function MainApp() {
             {currentView === "sales-leads" && canUsePriceCalculator && currentUser && (
               <Leads key={leadToOpen ?? "list"} api={salesLeads} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={canAdminSales} initial={leadToOpen ? { openLeadId: leadToOpen } : undefined}
                 onMakeJobCard={canViewJobCards && canManageJobCards ? (customer) => { setJobCardCustomer(customer); openView("job-cards"); } : undefined}
-                onSetGoal={canAdminSales ? undefined : (leadId) => { setPlanToReview(null); setGoalLead(leadId); openView("sales-plan"); }}
+                onSetGoal={(leadId) => { setPlanToReview(null); setGoalLead(leadId); openView("sales-plan"); }}
                 onReviewPlan={canAdminSales ? (ownerId) => { setGoalLead(null); setPlanToReview(ownerId); openView("sales-plan"); } : undefined} />
             )}
             {currentView === "sales-dashboard" && canUsePriceCalculator && currentUser && (
