@@ -89,12 +89,22 @@ export interface Preprocess {
   dropRows: Condition[];
 }
 
+/** `resume_check:` block (KAN-269): when a broken LFP test may be resumed. Not used for grouping. */
+export interface ResumeLimits {
+  /** mAh: a discharge (step 3) stopped at or above this needs a full test. */
+  maxDischargeMah: number;
+  /** Seconds of rest (step 4) needed before the break. */
+  minRestSeconds: number;
+}
+
 export interface RuleSet {
   /** Raw `global.default_action`; only "drop_unmatched" changes behaviour. */
   defaultAction: string;
   steps: Step[];
   /** Present only when the rules file has a `preprocess:` block. */
   preprocess?: Preprocess;
+  /** Present only when the rules file has a `resume_check:` block. */
+  resumeCheck?: ResumeLimits;
 }
 
 export interface ApplyOptions {

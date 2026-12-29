@@ -386,6 +386,8 @@ export interface ConvertedReport {
   parts?: string[];
   /** The merged raw file (per-cell layout, all 5 steps); only for a merged cell that converted. */
   mergedTable?: TableCell[][];
+  /** For a merged cell: how many merged samples come before each later part, i.e. where the test broke (KAN-269). */
+  breaks?: number[];
   /** null when converted. */
   error: string | null;
   values: string[];
@@ -459,14 +461,18 @@ export function mergeParts(parts: Array<{ fileName: string; parsed: ParsedReport
   error: string | null;
   /** The merged raw file (when every part's table was given): see mergedTable. */
   table?: TableCell[][];
+  /** Merged samples before each later part. */
+  breaks?: number[];
 } {
   const ordered = parts.filter((p) => p.parsed.samples.length > 0).sort((a, b) => a.parsed.startSeconds - b.parsed.startSeconds);
   if (!ordered.length) return { parsed: { samples: [], firstTimeText: '', startSeconds: Number.NaN }, error: null };
   const samples: Sample[] = ordered[0].parsed.samples.map((s) => ({ ...s }));
   /** Where each merged sample came from. */
   const origin: Array<{ part: number; sample: number }> = ordered[0].parsed.samples.map((_, k) => ({ part: 0, sample: k }));
+  const breaks: number[] = [];
   for (let p = 1; p < ordered.length; p++) {
     const part = ordered[p];
+    breaks.push(samples.length);
     const prev = samples[samples.length - 1];
     let next = part.parsed.samples;
     if (next[0].step < prev.step) {
@@ -499,8 +505,8 @@ export function mergeParts(parts: Array<{ fileName: string; parsed: ParsedReport
   }
   const parsed: ParsedReport = { samples, firstTimeText: ordered[0].parsed.firstTimeText, startSeconds: ordered[0].parsed.startSeconds };
   const tables = ordered.map((o) => o.table);
-  if (!tables.every((t): t is TableCell[][] => Array.isArray(t)) || !ordered.every((o) => o.parsed.rows)) return { parsed, error: null };
-  return { parsed, error: null, table: mergedTable(ordered.map((o, k) => ({ fileName: o.fileName, parsed: o.parsed, table: tables[k] })), samples, origin) };
+  if (!tables.every((t): t is TableCell[][] => Array.isArray(t)) || !ordered.every((o) => o.parsed.rows)) return { parsed, error: null, breaks };
+  return { parsed, error: null, breaks, table: mergedTable(ordered.map((o, k) => ({ fileName: o.fileName, parsed: o.parsed, table: tables[k] })), samples, origin) };
 }
 
 /**
@@ -686,8 +692,8 @@ export function convertBatch(inputs: ReportInput[], c: LfpConstants = LFP_CONSTA
       if (m.error) return fail(m.error, m.parsed);
       // the merged test must be complete (all 5 steps, same checks as one file); no merged file otherwise
       const reason = validate(m.parsed.samples, c);
-      if (reason) return fail(`Merged parts are still incomplete: ${reason}`, m.parsed);
-      return { ...identity, error: null, values: convertSamples(cellId, cellNo, m.parsed.samples, c), parsed: m.parsed, mergedTable: m.table };
+      if (reason) return { ...fail(`Merged parts are still incomplete: ${reason}`, m.parsed), breaks: m.breaks };
+      return { ...identity, error: null, values: convertSamples(cellId, cellNo, m.parsed.samples, c), parsed: m.parsed, breaks: m.breaks, mergedTable: m.table };
     }
     const inp = g.files[0];
     if (inp.readError !== undefined || !inp.table) return fail(`File cannot be read: ${inp.readError ?? 'no data'}`);

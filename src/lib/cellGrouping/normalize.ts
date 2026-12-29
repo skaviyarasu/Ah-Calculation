@@ -9,7 +9,7 @@
 import { SUPPORTED_OPS } from './conditions.ts';
 import { pyRegex, pyTruthy } from './pyCompat.ts';
 import { PyFloat } from './types.ts';
-import type { Condition, Filter, Preprocess, RuleScalar, RuleSet, Step, StepAction } from './types.ts';
+import type { Condition, Filter, Preprocess, ResumeLimits, RuleScalar, RuleSet, Step, StepAction } from './types.ts';
 
 export interface RuleIssue {
   path: string;
@@ -22,7 +22,8 @@ export interface NormalizeResult {
   warnings: RuleIssue[];
 }
 
-const KNOWN_TOP = new Set(['global', 'steps', 'preprocess']);
+const KNOWN_TOP = new Set(['global', 'steps', 'preprocess', 'resume_check']);
+const KNOWN_RESUME = new Set(['max_discharge_mah', 'min_rest_seconds']);
 const KNOWN_PREPROCESS = new Set(['skip_rows', 'header', 'drop_rows']);
 const KNOWN_GLOBAL = new Set(['default_action']);
 const KNOWN_STEP = new Set(['name', 'filter', 'then', 'once']);
@@ -179,6 +180,24 @@ function normalizePreprocess(raw: unknown, errors: RuleIssue[], warnings: RuleIs
   return { skipRows, header, dropRows };
 }
 
+/** `resume_check:` block (KAN-269; TypeScript only, the Python script ignores it). */
+function normalizeResumeCheck(raw: unknown, errors: RuleIssue[], warnings: RuleIssue[]): ResumeLimits | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!isObj(raw)) {
+    errors.push({ path: 'resume_check', message: 'must be a mapping with max_discharge_mah and min_rest_seconds' });
+    return undefined;
+  }
+  warnUnknown(raw, KNOWN_RESUME, 'resume_check', warnings);
+  const num = (key: string): number => {
+    const x = raw[key];
+    return x instanceof PyFloat ? x.value : typeof x === 'number' ? x : NaN;
+  };
+  const limits = { maxDischargeMah: num('max_discharge_mah'), minRestSeconds: num('min_rest_seconds') };
+  if (!(limits.maxDischargeMah > 0)) errors.push({ path: 'resume_check.max_discharge_mah', message: 'must be a number above 0' });
+  if (!(limits.minRestSeconds >= 10)) errors.push({ path: 'resume_check.min_rest_seconds', message: 'must be 10 or more' });
+  return limits;
+}
+
 export function normalizeRules(raw: unknown): NormalizeResult {
   const errors: RuleIssue[] = [];
   const warnings: RuleIssue[] = [];
@@ -248,6 +267,8 @@ export function normalizeRules(raw: unknown): NormalizeResult {
 
   const preprocess = normalizePreprocess(raw.preprocess, errors, warnings);
 
+  const resumeCheck = normalizeResumeCheck(raw.resume_check, errors, warnings);
+
   if (errors.length) return { errors, warnings };
-  return { rules: preprocess ? { defaultAction, steps, preprocess } : { defaultAction, steps }, errors, warnings };
+  return { rules: { defaultAction, steps, ...(preprocess && { preprocess }), ...(resumeCheck && { resumeCheck }) }, errors, warnings };
 }

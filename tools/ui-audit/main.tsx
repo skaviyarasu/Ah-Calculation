@@ -57,13 +57,31 @@ import { PRODUCTION_NOW, productionApi } from './productionFixtures.ts';
 import PullToRefresh from '../../src/components/PullToRefresh.tsx';
 import UnassignedCells from '../../src/components/UnassignedCells.tsx';
 import { naCellsProps } from './gradingFixtures.ts';
+import ResumeCheck from '../../src/components/ResumeCheck.tsx';
+import { resumeCheckFiles, resumeCheckProps } from './resumeCheckFixtures.ts';
 import LoginGate from '../../src/LoginGate.jsx';
 import { fakeApi, fullAccess, hiddenRunningApi, technicianAccess } from './fixtures.ts';
+
+/** Puts sample files in the page's file input, like a user choosing them. */
+function WithFiles({ files, children }: { files: () => File[]; children: React.ReactNode }) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    const input = ref.current?.querySelector<HTMLInputElement>('input[type=file]');
+    if (!input) return;
+    const data = new DataTransfer();
+    files().forEach((f) => data.items.add(f));
+    input.files = data.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, [files]);
+  return <div ref={ref}>{children}</div>;
+}
 
 const api = fakeApi;
 const a = fullAccess;
 export const SCREENS: Record<string, { label: string; render: () => React.ReactNode }> = {
   // KAN-164: Unassigned cells (NA), add new groups only (run.mjs clicks through the steps).
+  // KAN-269: the check before resume, with one cell per answer (the files are put in the page's own file input).
+  'resume-check': { label: 'Check before resume', render: () => <WithFiles files={resumeCheckFiles}><ResumeCheck {...resumeCheckProps} /></WithFiles> },
   'na-cells': { label: 'Unassigned cells (NA)', render: () => <UnassignedCells {...naCellsProps} /> },
   'service-my-work': { label: 'My work', render: () => <MyWork api={api} access={technicianAccess} /> },
   'service-my-work-hidden-running': { label: 'My work', render: () => <MyWork api={hiddenRunningApi} access={technicianAccess} /> },

@@ -17,7 +17,7 @@ describe('laptop-only pages (KAN-114)', () => {
   });
 
   it('does not open their pages on a phone or tablet', () => {
-    for (const view of ['ah-balancer', 'cell-grouping', 'grading-history', 'unassigned-cells']) {
+    for (const view of ['ah-balancer', 'cell-grouping', 'resume-check', 'grading-history', 'unassigned-cells']) {
       expect(LAPTOP_ONLY_VIEWS.has(view)).toBe(true);
       expect(viewAllowedOnDevice(view, true)).toBe(false);
       expect(viewAllowedOnDevice(view, false)).toBe(true);

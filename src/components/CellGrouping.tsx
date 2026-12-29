@@ -28,6 +28,7 @@ import {
   summarizeGroups,
   summarizeRun,
   exportCellList,
+  unreliableFastR,
 } from '../lib/cellGrouping/index.ts';
 import type {
   BatchResult,
@@ -43,6 +44,7 @@ import type {
   Workbook,
 } from '../lib/cellGrouping/index.ts';
 
+import { KindNotice } from './vehicleService/ui';
 import NaReruns from './NaReruns';
 import type { NaRerunsApi } from './NaReruns';
 import iconChevronDown from '../assets/genie/icon-chevron-down.svg';
@@ -572,7 +574,7 @@ function ReportProcessor({
     /** An Excel file was read as-is because the rules have no `preprocess:` block. */
     excelWithoutPreprocess?: boolean;
     /** Per-cell reports converted to the machine layout (LFP). */
-    conversion?: { batch: BatchResult; names: string[] };
+    conversion?: { batch: BatchResult; names: string[]; unreliable: Array<{ cellId: string; reason: string }> };
   } | null>(null);
   const [missing, setMissing] = useState<string[]>([]);
   const [error, setError] = useState('');
@@ -696,7 +698,7 @@ function ReportProcessor({
         setMissing(missingRuleColumns(latestParsed.rules, out.frame));
         const grouped = applySteps(out.frame, latestParsed.rules, { groupCol: groupCol.trim() || DEFAULT_GROUP_COL });
         setResult(grouped);
-        setResultInfo({ chemistry, rules: latest, conversion: { batch, names: batchPre.header ?? [] } });
+        setResultInfo({ chemistry, rules: latest, conversion: { batch, names: batchPre.header ?? [], unreliable: unreliableFastR(batch, latestParsed.rules.resumeCheck) } });
         setActiveGroup(0);
         const batchStem = batchFileStem(batch);
         saveRun({
@@ -1048,6 +1050,22 @@ function ReportProcessor({
             {recordState?.state === 'saved' && <StatusPill tone="success">Recorded in the grading history</StatusPill>}
             {recordState?.state === 'failed' && <StatusPill tone="warning">Not recorded in the grading history: {recordState.message}</StatusPill>}
           </div>
+
+          {/* KAN-269: for operators too, because these cells need a new test */}
+          {resultInfo.conversion && resultInfo.conversion.unreliable.length > 0 && (
+            <KindNotice
+              title={`4Fast_R may be wrong for ${resultInfo.conversion.unreliable.length} cell(s): the test broke close to the end of the discharge`}
+              next="Next: run the full test again for these cells before you use their group."
+            >
+              <ul>
+                {resultInfo.conversion.unreliable.map((u) => (
+                  <li key={u.cellId}>
+                    <span className="font-semibold">{u.cellId}</span>: {u.reason}
+                  </li>
+                ))}
+              </ul>
+            </KindNotice>
+          )}
 
           {/* Operators: no details after a run, only the Cell List to download (KAN-224); admins see everything below for analysis. */}
           {!advanced && (
