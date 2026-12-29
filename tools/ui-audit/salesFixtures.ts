@@ -195,6 +195,9 @@ const activities: Activity[] = [
   act({ id: 'a3', owner_id: 'u-me', lead_id: 'ld1', goal_id: 'g1', kind: 'demo', due_on: '2026-12-18', title: 'Demo at the showroom' }),
   act({ id: 'a4', owner_id: 'u-me', lead_id: 'ld1', kind: 'visit', due_on: '2026-12-08', status: 'done', outcome: 'Met the owner, wants 30 packs a month', closed_at: '2026-12-08T10:00:00Z' }),
   act({ id: 'a5', owner_id: 'u-other', lead_id: 'ld3', kind: 'call', due_on: '2026-12-10' }),
+  // KAN-262: the admin's comments: one waiting (overdue), one answered
+  act({ id: 'a6', owner_id: 'u-me', lead_id: 'ld1', kind: 'admin_comment', due_on: '2026-12-15', sent_by: 'u-admin', comment: 'Offer the 2-year warranty, he asked twice about it.' }),
+  act({ id: 'a7', owner_id: 'u-me', lead_id: 'ld1', kind: 'admin_comment', due_on: '2026-12-10', sent_by: 'u-admin', comment: 'Ask for the dealer GST number.', status: 'done', outcome: 'Got it, added to the note.', closed_at: '2026-12-10T11:00:00Z' }),
 ];
 const challenges: Challenge[] = [
   { id: 'c1', owner_id: 'u-me', lead_id: 'ld1', kind: 'price', detail: 'Competitor quotes 10.5 per Wh for 48 V 30 Ah', raised: true, raised_at: '2026-12-15T06:00:00Z', admin_reply: null, replied_at: null, status: 'open', resolved_at: null, created_at: '2026-12-15T06:00:00Z', lead_name: 'Ravi Kumar' },
@@ -206,6 +209,7 @@ const activityWrites = {
   closeActivity: async (id: string, status: 'done' | 'cancelled', outcome: string) => ({ ...(activities.find((a) => a.id === id) as Activity), status, outcome, closed_at: '2026-12-16T06:00:00Z' }),
   rescheduleActivity: async (id: string, due_on: string) => ({ ...(activities.find((a) => a.id === id) as Activity), due_on, reschedules: 1 }),
   removeActivity: async () => undefined,
+  sendLeadComment: async (lead_id: string, comment: string) => act({ id: 'a-new', owner_id: 'u-other', lead_id, kind: 'admin_comment', due_on: '2026-12-16', sent_by: 'u-admin', comment }),
   listChallenges: async (leadId?: string) => structuredClone(challenges.filter((c) => (leadId ? c.lead_id === leadId : c.status === 'open'))),
   addChallenge: async (row: { lead_id: string; kind: Challenge['kind']; detail: string; raised: boolean }) => ({ ...challenges[1], ...row, id: 'new-c' }),
   updateChallenge: async (id: string, change: Partial<Challenge>) => ({ ...(challenges.find((c) => c.id === id) as Challenge), ...change }),
