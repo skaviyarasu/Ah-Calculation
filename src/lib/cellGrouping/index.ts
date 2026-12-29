@@ -57,3 +57,5 @@ export { MID_V_BAND_COLUMN, withoutMidVBand } from './midVBand.ts';
 export type { RulesComparison, StepChange, RerunResult } from './rerun.ts';
 export { groupFilesForTry } from './tryFiles.ts';
 export type { TriedFiles } from './tryFiles.ts';
+export { checkBeforeResume, unreliableFastR, resumeLimitsProblem, withResumeLimits, DEFAULT_RESUME_LIMITS } from './resumeCheck.ts';
+export type { ResumeAdvice, ResumeVerdict } from './resumeCheck.ts';

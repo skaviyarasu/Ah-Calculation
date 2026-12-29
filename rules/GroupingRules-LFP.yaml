@@ -1,3 +1,7 @@
+# Check before resume (KAN-269): when a broken LFP test may be resumed. Suggested margins, not yet confirmed on cells.
+# Not used for grouping; ignored by categorize_csv.py.
+resume_check: { max_discharge_mah: 13000, min_rest_seconds: 30 }
+
 # Preprocessing of raw grading-machine Excel files (used by the Ah-Calculation app;
 # ignored by categorize_csv.py). Keep the quotes: "3SD (%)  " has 2 trailing spaces.
 preprocess:

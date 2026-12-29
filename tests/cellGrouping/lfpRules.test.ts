@@ -72,7 +72,7 @@ describe('LFP grouping rules with NMC-style codes', () => {
     expect(parsed.rules!.steps.map((s) => s.name)).toEqual(['AA', 'AB', 'AC', 'AD', 'BA', 'BB', 'BC', 'BD', 'CA', 'CB', 'CC', 'CD', 'ZA', 'ZB', 'ZC', 'ZD', 'YA', 'YB', 'YC', 'YD',
       // L series (KAN-166): low CC ratio, after every other group
       'YAL', 'YBL', 'YCL', 'YDL', 'ZAL', 'ZBL', 'ZCL', 'ZDL', 'AAL', 'ABL', 'ACL', 'ADL', 'BAL', 'BBL', 'BCL', 'BDL', 'CAL', 'CBL', 'CCL', 'CDL'].concat(
-      parsed.rules!.steps.slice(40).map((s) => s.name)));
+      parsed.rules!.steps.slice(40).map((s) => String(s.name))));
     // resistance bands E - M added from the NA page (18 Dec 2026), J and K (KAN-268), NA last
     const names = parsed.rules!.steps.map((s) => s.name);
     for (const r of 'EFGHIJKLM') for (const c of 'YZABC') for (const l of ['', 'L']) expect(names, `${c}${r}${l}`).toContain(`${c}${r}${l}`);

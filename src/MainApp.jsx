@@ -6,6 +6,7 @@ import AdminPanel from "./components/AdminPanel";
 import InventoryManagement from "./components/InventoryManagement";
 import AccountingDashboard from "./components/AccountingDashboard";
 import CellGrouping from "./components/CellGrouping";
+import ResumeCheck from "./components/ResumeCheck";
 import GenieShell from "./components/GenieShell";
 import GradingHistory from "./components/GradingHistory";
 import UnassignedCells from "./components/UnassignedCells";
@@ -175,7 +176,7 @@ function MainApp() {
 
   // Redirect away from cell grouping if the user is neither admin nor operator
   useEffect(() => {
-    if (currentView === "cell-grouping" && !groupingLoading && !canUseCellGrouping) {
+    if ((currentView === "cell-grouping" || currentView === "resume-check") && !groupingLoading && !canUseCellGrouping) {
       setCurrentView("ah-balancer");
     }
   }, [currentView, canUseCellGrouping, groupingLoading]);
@@ -239,7 +240,12 @@ function MainApp() {
         label: "Cell grading",
         breadcrumb: "Grading",
         items: [
-          ...(canUseCellGrouping ? [{ id: "cell-grouping", label: "Group cells", description: "Grading report processing" }] : []),
+          ...(canUseCellGrouping
+            ? [
+                { id: "cell-grouping", label: "Group cells", description: "Grading report processing" },
+                { id: "resume-check", label: "Check before resume", description: "Can a stopped LFP test be resumed?" },
+              ]
+            : []),
           ...(canAdminGrading
             ? [
                 { id: "grading-history", label: "Grading history", description: "Grading runs, inputs and reports (admin)" },
@@ -461,6 +467,9 @@ function MainApp() {
                 recordRun={cellGrouping.recordRun}
                 reruns={naReruns}
               />
+            )}
+            {currentView === "resume-check" && allowedHere && canUseCellGrouping && (
+              <ResumeCheck loadRules={cellGrouping.getPublishedRules} publishRules={canManageRules ? cellGrouping.publishRules : undefined} />
             )}
             {currentView === "grading-history" && allowedHere && canAdminGrading && (
               <GradingHistory listRuns={cellGrouping.listRuns} fileUrl={cellGrouping.runFileUrl} />
