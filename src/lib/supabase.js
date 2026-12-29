@@ -3885,6 +3885,8 @@ const toLead = (row) => {
 
 export const salesLeads = {
   listPacks: priceCalculator.listPacks,
+  // KAN-266: list filter - leads without a goal this month or a next activity
+  listPlannedActivities: (...a) => salesActivities.listPlannedActivities(...a),
   listRates: priceCalculator.listRates,
   // KAN-147: activities and challenges on the lead page (salesActivities is defined further down)
   listLeadActivities: (...a) => salesActivities.listLeadActivities(...a),

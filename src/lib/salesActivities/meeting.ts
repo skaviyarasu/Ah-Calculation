@@ -94,3 +94,33 @@ export function meetingTotal(rows: MeetingRow[]): Omit<MeetingRow, 'ownerId' | '
     gapRevenue: withTarget.length ? money(withTarget.map((r) => r.gapRevenue as number)) : null,
   };
 }
+
+// ---------------------------------------------------------------- KAN-266: leads that need attention
+
+export type Attention = 'no_goal' | 'no_activity' | 'neither';
+export const ATTENTION: { id: Attention; label: string }[] = [
+  { id: 'neither', label: 'No goal and no next activity' },
+  { id: 'no_goal', label: 'No goal this month' },
+  { id: 'no_activity', label: 'No next activity' },
+];
+
+/** Followed up every month: open leads, and dealers that are already customers (they order again). Lost leads are not. */
+export const isFollowedUp = (l: Pick<Lead, 'stage' | 'lead_type'>): boolean => isOpenLead(l) || ((l.stage ?? 'lead') === 'customer' && l.lead_type === 'dealer');
+
+/** What a lead lacks: a goal this month (its salesperson's) and a planned next activity (the admin's comment is not one). Null when not followed up. */
+export function leadGaps(
+  l: Pick<Lead, 'id' | 'owner_id' | 'stage' | 'lead_type'>,
+  goals: Pick<Goal, 'lead_id' | 'owner_id'>[],
+  acts: Pick<Activity, 'lead_id' | 'owner_id' | 'status' | 'kind'>[]
+): { noGoal: boolean; noActivity: boolean } | null {
+  if (!isFollowedUp(l)) return null;
+  return {
+    noGoal: !goals.some((g) => g.lead_id === l.id && g.owner_id === l.owner_id),
+    noActivity: !acts.some((a) => a.lead_id === l.id && a.status === 'planned' && a.kind !== 'admin_comment'),
+  };
+}
+
+export function hasAttention(gaps: { noGoal: boolean; noActivity: boolean } | null, a: Attention): boolean {
+  if (!gaps) return false;
+  return a === 'no_goal' ? gaps.noGoal : a === 'no_activity' ? gaps.noActivity : gaps.noGoal && gaps.noActivity;
+}

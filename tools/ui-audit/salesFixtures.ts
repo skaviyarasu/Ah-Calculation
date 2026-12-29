@@ -222,7 +222,7 @@ Object.assign(leadsApi, activityWrites, {
   listGoals: goalsApi.listGoals,
 });
 // KAN-260: the month's goal on the lead page
-Object.assign(leadsApi, { listPlans: (m: string) => goalsApi.listPlans(m), ensurePlan: (m: string) => goalsApi.ensurePlan(m), addGoal: (r: never) => goalsApi.addGoal(r), updateGoal: (id: string, c: never) => goalsApi.updateGoal(id, c) });
+Object.assign(leadsApi, { listPlans: (m: string) => goalsApi.listPlans(m), ensurePlan: (m: string) => goalsApi.ensurePlan(m), addGoal: (r: never) => goalsApi.addGoal(r), updateGoal: (id: string, c: never) => goalsApi.updateGoal(id, c), listGoals: (m: string) => goalsApi.listGoals(m), listPlannedActivities: async () => structuredClone(activities.filter((a) => a.status === 'planned')) });
 Object.assign(goalsApi, activityWrites, { listPlannedActivities: async () => structuredClone(activities.filter((a) => a.status === 'planned')) });
 export const todayApi: TodayApi = {
   ...activityWrites,
