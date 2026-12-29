@@ -15,6 +15,10 @@ import { DEFAULT_CHANCES, STAGES, chanceMap, leadTotals, weighted } from '../../
 import { kwhText, sumKwh } from '../../lib/energy/index.ts';
 import { ConfirmButton, ErrorBox, Field, KindNotice, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
 import VoiceInput from '../VoiceInput.tsx';
+import type { Goal } from '../../lib/salesGoals/index.ts';
+import { monthName, thisMonth } from '../../lib/salesTargets/index.ts';
+import { inr } from '../../lib/priceCalculator/index.ts';
+import { dateText } from './Orders.tsx';
 import type { Enquiry } from '../../lib/salesLeads/enquiry.ts';
 import { ENQUIRIES, ENQUIRY_NOTE_MAX, countByEnquiry, enquiriesOf, enquiryText, toggleEnquiry } from '../../lib/salesLeads/enquiry.ts';
 
@@ -140,6 +144,7 @@ export default function Leads({
   isAdmin,
   initial,
   onMakeJobCard,
+  onSetGoal,
 }: {
   api: LeadsApi;
   me: { id: string; name: string };
@@ -148,6 +153,8 @@ export default function Leads({
   initial?: { openLeadId?: string };
   /** KAN-258: open New job card for a vehicle service lead; only when this person may create job cards. */
   onMakeJobCard?: (customer: { name: string; phone: string }) => void;
+  /** KAN-259: open Plan my month with this lead chosen in "Add a goal". */
+  onSetGoal?: (leadId: string) => void;
 }) {
   const [packs, setPacks] = useState<Pack[]>([]);
   const [rates, setRates] = useState<Rate[]>([]);
@@ -213,6 +220,7 @@ export default function Leads({
           isAdmin={isAdmin}
           meId={me.id}
           onMakeJobCard={onMakeJobCard}
+          onSetGoal={open.owner_id === me.id ? onSetGoal : undefined}
           history={sent.filter((x) => x.lead_id === open.id)}
           onSent={(row) => setSent((old) => [row, ...old])}
           assign={isAdmin ? <AssignBox api={api} ids={[open.id]} leads={leads} salespeople={salespeople} owners={owners} me={me} onAssigned={reload} onError={setError} /> : null}
@@ -609,8 +617,10 @@ function LeadPage({
   onDeleted,
   onError,
   onMakeJobCard,
+  onSetGoal,
 }: {
   onMakeJobCard?: (customer: { name: string; phone: string }) => void;
+  onSetGoal?: (leadId: string) => void;
   api: LeadsApi;
   lead: Lead;
   packs: Pack[];
@@ -721,6 +731,7 @@ function LeadPage({
       <LeadActivitiesCard key={`act-${lead.id}-${lead.stage}`} api={api} lead={lead} onError={onError} />
       <LeadChallengesCard api={api} lead={lead} isAdmin={isAdmin} me={meId} onError={onError} />
       {(battery || (lead.needs ?? []).length > 0) && <NeedsCard api={api} lead={lead} packs={packs} rates={rates} chances={chances} onChanged={onChanged} onError={onError} />}
+      {battery && lead.stage !== 'lost' && <LeadGoalCard api={api} lead={lead} onSetGoal={onSetGoal} />}
       <LeadOrdersCard
         key={`orders-${ordersKey}`}
         api={api}
@@ -746,6 +757,50 @@ function LeadPage({
         onError={onError}
       />}
     </>
+  );
+}
+
+// ---------------------------------------------------------------- KAN-259: this month's goal on the lead
+
+/**
+ * Where a goal is set: the need above says what the customer asks for; the goal is the salesperson's promise for
+ * this month and is set in Plan my month. This card shows the goal, or opens Plan my month with this lead chosen.
+ */
+function LeadGoalCard({ api, lead, onSetGoal }: { api: LeadsApi; lead: Lead; onSetGoal?: (leadId: string) => void }) {
+  const month = thisMonth();
+  const [goal, setGoal] = useState<Goal | null | undefined>(undefined);
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .listGoals(month)
+      .then((goals) => !cancelled && setGoal(goals.find((g) => g.lead_id === lead.id && g.owner_id === lead.owner_id) ?? null))
+      .catch(() => !cancelled && setGoal(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [api, lead.id, lead.owner_id, month]);
+  if (goal === undefined) return null;
+  return (
+    <section className="genie-card">
+      <div>
+        <h3 className="genie-card-title">Goal for {monthName(month)}</h3>
+        <p className="text-xs text-genie-text-secondary">The need above is what the customer asks for. A goal is what you plan to close this month; goals are set in Sales → Plan my month.</p>
+      </div>
+      {goal ? (
+        <p className="text-sm text-genie-text">
+          <span className="font-semibold">{kwhText(goal.goal_kwh)}</span> · {inr(goal.goal_revenue)} · by {dateText(goal.close_by)}
+        </p>
+      ) : (
+        <p className="text-sm text-genie-text-secondary">No goal for {monthName(month)} yet.</p>
+      )}
+      {onSetGoal && (
+        <div>
+          <button type="button" className="genie-btn-secondary" onClick={() => onSetGoal(lead.id)}>
+            {goal ? 'Open Plan my month' : 'Set a goal for this lead'}
+          </button>
+        </div>
+      )}
+    </section>
   );
 }
 

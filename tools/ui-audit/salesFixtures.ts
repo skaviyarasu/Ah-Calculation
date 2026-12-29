@@ -62,6 +62,10 @@ const leads: Lead[] = [
     { id: 'nd3', lead_id: 'ld1', voltage_v: 60, capacity_ah: 24, quantity: 5, chemistry: null, use_for: 'Scooter', pack_id: null, created_at: '2026-12-14T06:12:00Z' },
   ] },
   { id: 'ld2', owner_id: 'u-me', name: 'Kumar E-Rickshaw Dealers', phone: '9812345678', location: 'Trichy', created_at: '2026-12-13T06:10:00Z', updated_at: '2026-12-13T06:10:00Z', pack_ids: [], enquiry_for: ['battery', 'new_vehicle'], stage: 'lead', needs: [] },
+  // KAN-259: a lead of mine without a goal this month (Set a goal → Plan my month)
+  { id: 'ld4', owner_id: 'u-me', name: 'Meena Auto Works', phone: '9842211334', location: 'Dindigul', created_at: '2026-12-20T06:10:00Z', updated_at: '2026-12-20T06:10:00Z', pack_ids: [], stage: 'prospect', needs: [
+    { id: 'nd4', lead_id: 'ld4', voltage_v: 60, capacity_ah: 30, quantity: 8, chemistry: 'LFP', use_for: 'E-scooter', pack_id: null, created_at: '2026-12-20T06:10:00Z' },
+  ] },
   { id: 'ld3', owner_id: 'u-other', name: 'Lakshmi Traders', phone: '9000000001', location: 'Salem', enquiry_for: ['conversion_xl', 'vehicle_service'], enquiry_note: 'TVS XL 100, 2019. Wants conversion price and a general service.', map_link: 'https://maps.app.goo.gl/AbCd123', created_at: '2026-12-12T06:10:00Z', updated_at: '2026-12-12T06:10:00Z', assigned_by: 'u-admin', assigned_at: '2026-12-14T09:00:00Z', pack_ids: ['sp1'], stage: 'lost', lost_reason: 'Bought from a competitor', needs: [{ id: 'nd4', lead_id: 'ld3', voltage_v: 48, capacity_ah: 24, quantity: 4, chemistry: 'LFP', use_for: null, pack_id: 'sp1', created_at: '2026-12-12T06:10:00Z' }] },
 ];
 const line = (label: string, chemistry: 'LFP' | 'NMC', v: number, ah: number, rate: number) => {

@@ -108,6 +108,9 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'sales-today': { label: 'Today', render: () => <Today api={todayApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} today="2026-12-16" /> },
   'sales-today-admin': { label: 'Today', render: () => <Today api={todayApi} me={{ id: 'u-admin', name: 'Kavi' }} isAdmin today="2026-12-16" /> },
   'sales-plan': { label: 'Plan my month', render: () => <GoalPlan api={goalsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} initial={{ month: '2026-12-01' }} /> },
+  // KAN-259: from a lead's "Set a goal" (lead chosen in Add a goal); a lead page without a goal this month
+  'sales-plan-start': { label: 'Plan my month', render: () => <GoalPlan api={goalsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} initial={{ month: '2026-12-01', leadId: 'ld4' }} /> },
+  'sales-lead-goal': { label: 'Leads', render: () => <Leads api={leadsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} initial={{ openLeadId: 'ld4' }} onSetGoal={() => undefined} /> },
   'sales-plan-team': { label: 'Plan my month', render: () => <GoalPlan api={goalsApi} me={{ id: 'u-admin', name: 'Kavi' }} isAdmin initial={{ month: '2026-12-01' }} /> },
   'sales-plan-review': { label: 'Plan my month', render: () => <GoalPlan api={goalsApi} me={{ id: 'u-admin', name: 'Kavi' }} isAdmin initial={{ month: '2026-12-01', review: 'u-other' }} /> },
   'sales-targets': { label: 'Targets', render: () => <Targets api={targetsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} initial={{ month: '2026-12-01' }} /> },

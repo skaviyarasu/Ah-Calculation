@@ -42,7 +42,7 @@ const SIZES = [
 const SCREENS = [
   'login', 'na-cells', 'service-my-work', 'service-my-work-hidden-running', 'job-cards', 'job-card', 'job-card-inspection', 'job-card-quotation', 'job-card-planning', 'job-card-scheduled', 'job-card-field', 'job-card-picked-up', 'service-andon', 'service-priority', 'service-technician-day',
   'service-follow-ups', 'service-deviations', 'service-measures', 'service-problem-solving', 'service-setup',
-  'service-skills', 'service-skills-cell', 'service-time', 'service-time-open', 'sales-price-calculator', 'sales-price-rates', 'sales-leads', 'sales-lead', 'sales-lead-admin', 'sales-lead-service', 'sales-price-lists', 'sales-price-lists-lead', 'sales-targets', 'sales-targets-admin', 'sales-plan', 'sales-plan-team', 'sales-plan-review', 'sales-today', 'sales-today-admin', 'sales-dashboard', 'sales-dashboard-admin', 'marketing-expo-leads', 'marketing-expo-leads-list', 'marketing-expo-leads-admin', 'marketing-expo-leads-team', 'production-line', 'pack-balancing', 'pack-balancing-result', 'admin-reset-password', 'admin-account-used', 'admin-account-unused', 'admin-account-disabled', 'production-output', 'production-times', 'production-orders', 'production-planner', 'production-planner-line', 'production-flow', 'production-setup',
+  'service-skills', 'service-skills-cell', 'service-time', 'service-time-open', 'sales-price-calculator', 'sales-price-rates', 'sales-leads', 'sales-lead', 'sales-lead-admin', 'sales-lead-service', 'sales-price-lists', 'sales-price-lists-lead', 'sales-targets', 'sales-targets-admin', 'sales-plan', 'sales-plan-start', 'sales-lead-goal', 'sales-plan-team', 'sales-plan-review', 'sales-today', 'sales-today-admin', 'sales-dashboard', 'sales-dashboard-admin', 'marketing-expo-leads', 'marketing-expo-leads-list', 'marketing-expo-leads-admin', 'marketing-expo-leads-team', 'production-line', 'pack-balancing', 'pack-balancing-result', 'admin-reset-password', 'admin-account-used', 'admin-account-unused', 'admin-account-disabled', 'production-output', 'production-times', 'production-orders', 'production-planner', 'production-planner-line', 'production-flow', 'production-setup',
 ];
 /** Tabs opened on the job card, by the start of their label. */
 // KAN-240: the earlier phases are checked as their own screens (job-card-inspection, ...).
@@ -53,7 +53,9 @@ const NA_STEPS = ['Load NA cells', '1. Suggest new groups', 'Add each ticked', '
 const onlyScreens = arg('screens')?.split(',');
 const onlySizes = arg('sizes')?.split(',');
 const shots = arg('shots');
-const sizes = SIZES.filter((s) => !onlySizes || onlySizes.includes(s.name) || onlySizes.includes(s.name.split(' ')[0]));
+// Any other "WxH" given in --sizes is used as it is (e.g. 390x3000 for a whole-page picture).
+const extraSizes = (onlySizes ?? []).filter((n) => /^\d+x\d+$/.test(n) && !SIZES.some((s) => s.name === n)).map((n) => ({ name: n, w: Number(n.split('x')[0]), h: Number(n.split('x')[1]) }));
+const sizes = [...SIZES.filter((s) => !onlySizes || onlySizes.includes(s.name) || onlySizes.includes(s.name.split(' ')[0])), ...extraSizes];
 const screens = SCREENS.filter((s) => !onlyScreens || onlyScreens.includes(s));
 
 // 1. Build the audit page.

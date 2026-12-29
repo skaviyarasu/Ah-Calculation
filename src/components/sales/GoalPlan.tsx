@@ -38,16 +38,6 @@ export interface GoalsApi extends ActivityWriteApi {
   setPlanStatus(ownerId: string, month: string, status: PlanStatus, comment?: string | null): Promise<Plan>;
 }
 
-function Kpi({ label, value, caption }: { label: string; value: React.ReactNode; caption?: React.ReactNode }) {
-  return (
-    <div className="genie-kpi">
-      <p className="text-sm font-medium text-genie-text-secondary">{label}</p>
-      <p className="break-words text-[28px] font-semibold text-genie-text">{value}</p>
-      <p className="min-h-[17px] text-xs text-genie-text-secondary">{caption ?? ''}</p>
-    </div>
-  );
-}
-
 export function PlanStatusPill({ status }: { status: PlanStatus | null }) {
   const look =
     status === 'approved'
@@ -78,7 +68,7 @@ interface Data {
  * KAN-146: Plan my month. A salesperson sets goals on their leads toward the month's target and submits the plan;
  * the admin reviews each salesperson's plan, approves it or sends it back with a comment.
  */
-export default function GoalPlan({ api, me, isAdmin, initial }: { api: GoalsApi; me: { id: string; name: string }; isAdmin: boolean; /** UI audit */ initial?: { month?: string; review?: string } }) {
+export default function GoalPlan({ api, me, isAdmin, initial }: { api: GoalsApi; me: { id: string; name: string }; isAdmin: boolean; /** UI audit; leadId (KAN-259): from a lead's "Set a goal" */ initial?: { month?: string; review?: string; leadId?: string } }) {
   const [month, setMonth] = useState(initial?.month ?? thisMonth());
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -145,6 +135,7 @@ export default function GoalPlan({ api, me, isAdmin, initial }: { api: GoalsApi;
           ownerId={review ?? me.id}
           ownerName={review ? data.people.find((p) => p.user_id === review)?.name ?? 'Salesperson' : me.name}
           mode={review ? 'review' : 'own'}
+          startLead={review ? undefined : initial?.leadId}
           onBack={isAdmin ? () => setReview(null) : undefined}
           onPlan={(p) => {
             setPlan(p);
@@ -200,6 +191,67 @@ function TeamPlans({ data, month, onOpen }: { data: Data; month: string; onOpen:
   );
 }
 
+/** KAN-259: the three steps of a month's plan and where this plan is. */
+function PlanSteps({ status, goals, mine, ownerName, month }: { status: PlanStatus | null; goals: number; mine: boolean; ownerName: string; month: string }) {
+  const at = status === 'approved' ? 4 : status === 'submitted' ? 3 : goals > 0 ? 2 : 1;
+  const steps = ['Add goals', 'Submit', 'Admin approves'];
+  const now = mine
+    ? status === 'approved'
+      ? 'Your plan is approved. Now work each goal: keep a next activity on every lead until the order comes.'
+      : status === 'submitted'
+        ? 'Waiting for the admin to approve. Goals are locked until then.'
+        : status === 'sent_back'
+          ? 'The admin sent the plan back. Change the goals as asked, then submit again.'
+          : goals > 0
+            ? `Add a goal for every lead you expect to close in ${monthName(month)}, then submit the plan.`
+            : `Start here: add a goal for each lead you expect to close in ${monthName(month)}.`
+    : status === 'submitted'
+      ? `${ownerName} is waiting for your decision: check the goals below, then approve or send back.`
+      : status === 'approved'
+        ? 'You approved this plan.'
+        : status
+          ? `${ownerName} is still working on the plan.`
+          : `${ownerName} has not started a plan for ${monthName(month)}.`;
+  return (
+    <div className="flex flex-col gap-3">
+      <ol className="grid grid-cols-3 gap-2" aria-label="Steps of the plan">
+        {steps.map((label, i) => {
+          const n = i + 1;
+          const done = at > n;
+          const current = at === n;
+          return (
+            <li
+              key={label}
+              aria-current={current ? 'step' : undefined}
+              className={`flex flex-col items-center gap-1 rounded-genie-md border px-1 py-2 text-center text-sm ${
+                current ? 'border-genie-primary bg-genie-info-bg font-semibold text-genie-text' : done ? 'border-genie-success-border bg-genie-success-bg text-genie-success-fg' : 'border-genie-border text-genie-text-secondary'
+              }`}
+            >
+              <span aria-hidden="true">{done ? '✓' : n}</span>
+              {label}
+            </li>
+          );
+        })}
+      </ol>
+      <p className="text-sm text-genie-text">{now}</p>
+    </div>
+  );
+}
+
+function Progress({ value, of, label }: { value: number; of: number | null; label: string }) {
+  const pct = of && of > 0 ? Math.min(100, Math.round((value / of) * 100)) : null;
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-sm text-genie-text">{label}</p>
+      {pct !== null && (
+        <div className="h-3 w-full overflow-hidden rounded-full bg-genie-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
+          <div className={`h-full ${pct >= 100 ? 'bg-genie-success-fg' : 'bg-genie-primary'}`} style={{ width: `${pct}%` }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 function PlanView({
   api,
   data,
@@ -207,6 +259,7 @@ function PlanView({
   ownerId,
   ownerName,
   mode,
+  startLead,
   onBack,
   onPlan,
   onGoals,
@@ -219,6 +272,8 @@ function PlanView({
   ownerId: string;
   ownerName: string;
   mode: 'own' | 'review';
+  /** KAN-259: from a lead's "Set a goal": choose this lead in "Add a goal". */
+  startLead?: string;
   onBack?: () => void;
   onPlan: (p: Plan) => void;
   onGoals: (goals: Goal[]) => void;
@@ -236,6 +291,8 @@ function PlanView({
   const sum = summarize(checks, target);
   const editable = mode === 'own' && canEditGoals(plan);
   const events = data.events.filter((e) => e.owner_id === ownerId);
+  const mine = mode === 'own';
+  const status = plan?.status ?? null;
 
   const run = async (f: () => Promise<void>) => {
     setBusy(true);
@@ -248,7 +305,7 @@ function PlanView({
       setBusy(false);
     }
   };
-  const move = (status: PlanStatus, c?: string | null) => run(async () => onPlan(await api.setPlanStatus(ownerId, month, status, c)));
+  const move = (to: PlanStatus, c?: string | null) => run(async () => onPlan(await api.setPlanStatus(ownerId, month, to, c)));
 
   return (
     <>
@@ -257,81 +314,62 @@ function PlanView({
           <LinkButton onClick={onBack}>‹ All plans</LinkButton>
         </div>
       )}
+
+      {/* 1. Where the plan is and what to do now */}
       <section className="genie-card">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h3 className="genie-card-title">{mode === 'own' ? 'My plan' : `${ownerName}'s plan`}</h3>
-            <p className="text-xs text-genie-text-secondary">
-              {target ? `Target ${kwhText(target.kwh_target)} and ${inr(target.revenue_target)} before GST.` : 'No target set for this month yet.'} Goals are weighted by each lead's chance of closing.
-            </p>
-          </div>
-          <PlanStatusPill status={plan?.status ?? null} />
+          <h3 className="genie-card-title">{mine ? `My plan for ${monthName(month)}` : `${ownerName}'s plan for ${monthName(month)}`}</h3>
+          <PlanStatusPill status={status} />
         </div>
-        {plan?.status === 'sent_back' && plan.admin_comment && <KindNotice title="Sent back by the admin" next={plan.admin_comment} />}
-        {plan?.status === 'approved' && (
-          <p className="text-sm text-genie-success-fg">
-            Approved {formatDateTime(plan.decided_at)}
-            {plan.admin_comment ? `: ${plan.admin_comment}` : ''}
-          </p>
-        )}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Kpi
-            label={target ? `Weighted kWh of ${kwhText(target.kwh_target)}` : 'Weighted kWh'}
-            value={kwhText(sum.weightedKwh)}
-            caption={`goals ${kwhText(sum.goalKwh)} · won ${kwhText(sum.wonKwh)}`}
-          />
-          <Kpi
-            label={target ? `Weighted revenue of ${inr(target.revenue_target)}` : 'Weighted revenue'}
-            value={inr(sum.weightedRevenue)}
-            caption={`goals ${inr(sum.goalRevenue)} · won ${inr(sum.wonRevenue)}`}
-          />
-        </div>
-        {sum.gapKwh !== null && sum.gapKwh > 0 && (
-          <KindNotice
-            title={`${kwhText(sum.gapKwh)} short of the target`}
-            next={sum.moreLeads ? `About ${sum.moreLeads} more ${sum.moreLeads === 1 ? 'lead' : 'leads'} like your average goal, or move leads to a later stage.` : 'Add goals on more leads.'}
-          />
-        )}
-        {sum.gapKwh === 0 && <p className="text-sm text-genie-success-fg">The weighted goals cover the kWh target.</p>}
-
-        {mode === 'own' && (plan?.status === 'draft' || plan?.status === 'sent_back' || !plan) && (
+        <PlanSteps status={status} goals={goals.length} mine={mine} ownerName={ownerName} month={month} />
+        {status === 'sent_back' && plan?.admin_comment && <KindNotice title="What the admin asked" next={plan.admin_comment} />}
+        {status === 'approved' && plan?.admin_comment && <p className="text-sm text-genie-text-secondary">Admin's note: {plan.admin_comment}</p>}
+        {mine && (status === 'submitted' || status === 'approved') && (
           <div>
-            <button type="button" className="genie-btn-primary" disabled={busy || goals.length === 0} onClick={() => move('submitted')}>
-              Submit plan for approval
-            </button>
-          </div>
-        )}
-        {mode === 'own' && (plan?.status === 'submitted' || plan?.status === 'approved') && (
-          <div>
-            <ConfirmButton link question={`Reopen the plan to change goals? It ${plan.status === 'approved' ? 'stops counting until the admin approves it again' : 'goes back to draft'}.`} confirmLabel="Reopen plan" disabled={busy} onConfirm={() => move('draft')}>
+            <ConfirmButton link question={`Reopen the plan to change goals? It ${status === 'approved' ? 'stops counting until the admin approves it again' : 'goes back to draft'}.`} confirmLabel="Reopen plan" disabled={busy} onConfirm={() => move('draft')}>
               Reopen plan to change goals
             </ConfirmButton>
           </div>
         )}
-        {mode === 'review' && plan?.status === 'submitted' && (
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-end gap-3">
-              <Field label="Comment (needed to send back)" className="basis-72 grow">
-                <VoiceInput voiceLabel="Comment" value={comment} maxLength={500} autoComplete="off" placeholder="What to change before approval" onValueChange={(v) => setComment(v)} />
-              </Field>
-              <button type="button" className="genie-btn-secondary" disabled={busy || !comment.trim()} onClick={() => move('sent_back', comment.trim())}>
-                Send back
-              </button>
-            </div>
-            <div>
-              <button type="button" className="genie-btn-primary" disabled={busy} onClick={() => move('approved', comment.trim() || null)}>
-                Approve plan
-              </button>
-            </div>
-          </div>
-        )}
-        {mode === 'review' && plan?.status !== 'submitted' && <p className="text-sm text-genie-text-secondary">{plan ? 'Nothing to decide: the plan is not submitted.' : `${ownerName} has not started a plan for this month.`}</p>}
       </section>
 
+      {/* 2. Against the target */}
       <section className="genie-card">
-        <h3 className="genie-card-title">Goals ({goals.length})</h3>
+        <h3 className="genie-card-title">Against the target</h3>
+        {target ? (
+          <>
+            <Progress value={sum.weightedKwh} of={Number(target.kwh_target)} label={`Planned ${kwhText(sum.weightedKwh)} of ${kwhText(target.kwh_target)} target`} />
+            <p className="text-sm text-genie-text-secondary">
+              Revenue planned {inr(sum.weightedRevenue)} of {inr(target.revenue_target)} (before GST)
+              {sum.wonKwh > 0 ? ` · won so far ${kwhText(sum.wonKwh)}, ${inr(sum.wonRevenue)}` : ''}
+            </p>
+            {sum.gapKwh !== null && sum.gapKwh > 0 && (
+              <p className="text-sm font-medium text-genie-warning-fg">
+                {kwhText(sum.gapKwh)} short.{' '}
+                {mine ? (sum.moreLeads ? `Add about ${sum.moreLeads} more ${sum.moreLeads === 1 ? 'lead' : 'leads'}, or move leads to a later stage.` : 'Add goals on more leads.') : ''}
+              </p>
+            )}
+            {sum.gapKwh === 0 && <p className="text-sm font-medium text-genie-success-fg">The goals cover the target.</p>}
+          </>
+        ) : (
+          <p className="text-sm text-genie-text-secondary">No target for {monthName(month)} yet: the admin sets it in Sales → Targets. You can still plan goals.</p>
+        )}
+        <details>
+          <summary className="flex min-h-12 cursor-pointer items-center text-sm text-genie-primary">How is "planned" counted?</summary>
+          <p className="pb-2 text-sm text-genie-text-secondary">
+            Each goal counts by its lead's chance of closing: {Object.entries(data.chances).filter(([k]) => k !== 'lost' && k !== 'customer').map(([k, v]) => `${k[0].toUpperCase()}${k.slice(1)} ${v} %`).join(', ')}. Moving a lead to a later stage raises its share.
+          </p>
+        </details>
+      </section>
+
+      {/* 3. Add a goal (only while the plan can change) */}
+      {editable && <AddGoal api={api} data={data} month={month} ownerId={ownerId} goals={goals} startLead={startLead} onAdded={(g, p) => { onPlan(p); onGoals([...data.goals, g]); }} onError={onError} />}
+
+      {/* 4. The goals, then the next step */}
+      <section className="genie-card">
+        <h3 className="genie-card-title">{mine ? 'My goals' : 'Goals'} ({goals.length})</h3>
         {goals.length === 0 ? (
-          <p className="text-sm text-genie-text-secondary">{mode === 'own' ? 'No goals yet. Add a goal for each lead you plan to win this month.' : 'No goals.'}</p>
+          <p className="text-sm text-genie-text-secondary">{mine ? 'No goals yet. Add one above.' : 'No goals.'}</p>
         ) : (
           <ul className="flex flex-col divide-y divide-genie-border">
             {checks.map(({ goal, check }) => (
@@ -343,7 +381,7 @@ function PlanView({
                 lead={leads.get(goal.lead_id)}
                 month={month}
                 editable={editable}
-                next={<GoalNext api={api} goal={goal} lead={leads.get(goal.lead_id)} activities={data.acts} today={today} editable={mode === 'own' && check.wonKwh < Number(goal.goal_kwh)} onAdded={(rows) => onActs([...data.acts, ...rows])} onError={onError} />}
+                next={<GoalNext api={api} goal={goal} lead={leads.get(goal.lead_id)} activities={data.acts} today={today} editable={mine && check.wonKwh < Number(goal.goal_kwh)} onAdded={(rows) => onActs([...data.acts, ...rows])} onError={onError} />}
                 onSaved={(g) => onGoals(data.goals.map((x) => (x.id === g.id ? g : x)))}
                 onRemoved={() => onGoals(data.goals.filter((x) => x.id !== goal.id))}
                 onError={onError}
@@ -351,21 +389,46 @@ function PlanView({
             ))}
           </ul>
         )}
-        {editable && <AddGoal api={api} data={data} month={month} ownerId={ownerId} goals={goals} onAdded={(g, p) => { onPlan(p); onGoals([...data.goals, g]); }} onError={onError} />}
-        {mode === 'own' && !editable && <p className="text-sm text-genie-text-secondary">Goals are locked while the plan is {plan?.status === 'approved' ? 'approved' : 'waiting for approval'}.</p>}
+        {mine && (status === 'draft' || status === 'sent_back' || !status) && goals.length > 0 && (
+          <div className="flex flex-col gap-2 border-t border-genie-border pt-3">
+            <p className="text-sm text-genie-text-secondary">Done adding goals? Send the plan to the admin. Goals count on the dashboard once it is approved.</p>
+            <div>
+              <button type="button" className="genie-btn-primary" disabled={busy} onClick={() => move('submitted')}>
+                Submit plan for approval
+              </button>
+            </div>
+          </div>
+        )}
+        {mode === 'review' && status === 'submitted' && (
+          <div className="flex flex-col gap-3 border-t border-genie-border pt-3">
+            <Field label="Comment (needed to send back)" className="w-full">
+              <VoiceInput voiceLabel="Comment" value={comment} maxLength={500} autoComplete="off" placeholder="What to change before approval" onValueChange={(v) => setComment(v)} />
+            </Field>
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" className="genie-btn-primary" disabled={busy} onClick={() => move('approved', comment.trim() || null)}>
+                Approve plan
+              </button>
+              <button type="button" className="genie-btn-secondary" disabled={busy || !comment.trim()} onClick={() => move('sent_back', comment.trim())}>
+                Send back
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       {events.length > 0 && (
         <section className="genie-card">
-          <h3 className="genie-card-title">Plan history</h3>
-          <ul className="flex flex-col gap-1 text-sm text-genie-text-secondary">
-            {events.map((e) => (
-              <li key={e.id}>
-                {formatDateTime(e.changed_at)} · {PLAN_STATUS_LABELS[e.to_status]} · {e.goals} {e.goals === 1 ? 'goal' : 'goals'}, {kwhText(e.goal_kwh)}
-                {e.comment ? ` · “${e.comment}”` : ''}
-              </li>
-            ))}
-          </ul>
+          <details>
+            <summary className="flex min-h-12 cursor-pointer items-center font-semibold text-genie-text">Plan history ({events.length})</summary>
+            <ul className="flex flex-col gap-1 text-sm text-genie-text-secondary">
+              {events.map((e) => (
+                <li key={e.id}>
+                  {formatDateTime(e.changed_at)} · {PLAN_STATUS_LABELS[e.to_status]} · {e.goals} {e.goals === 1 ? 'goal' : 'goals'}, {kwhText(e.goal_kwh)}
+                  {e.comment ? ` · “${e.comment}”` : ''}
+                </li>
+              ))}
+            </ul>
+          </details>
         </section>
       )}
     </>
@@ -437,24 +500,22 @@ function GoalItem({
       setDraft(null);
     });
   const dealer = lead?.lead_type === 'dealer';
+  const reached = check.wonKwh >= Number(goal.goal_kwh);
   return (
-    <li className="flex flex-col gap-2 py-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <span className="flex flex-wrap items-center gap-2 font-medium text-genie-text">
-          {lead?.name ?? 'Lead no longer yours'}
-          <StagePill stage={check.stage} />
-          {lead && <span className="text-sm font-normal text-genie-text-secondary">{leadTypeLabel(lead.lead_type ?? 'end_customer')}</span>}
-        </span>
-        <span className="text-sm text-genie-text">
-          <span className="font-semibold">{kwhText(goal.goal_kwh)}</span> · {inr(goal.goal_revenue)} by {dateText(goal.close_by)}
-        </span>
-      </div>
+    <li className="flex flex-col gap-1 py-3">
+      <span className="flex flex-wrap items-center gap-2 font-medium text-genie-text">
+        {lead?.name ?? 'Lead no longer yours'}
+        <StagePill stage={check.stage} />
+        {dealer && <span className="text-sm font-normal text-genie-text-secondary">Dealer, per month</span>}
+      </span>
+      <p className="text-sm text-genie-text">
+        Goal <span className="font-semibold">{kwhText(goal.goal_kwh)}</span> · {inr(goal.goal_revenue)} · by {dateText(goal.close_by)}
+      </p>
       <p className="text-sm text-genie-text-secondary">
-        Need {kwhText(check.needKwh)}
-        {dealer ? ' a month' : ''} · weighted {kwhText(check.weightedKwh)} at {check.chance} % · won so far {kwhText(check.wonKwh)} ({inr(check.wonRevenue)})
+        Counts {kwhText(check.weightedKwh)} ({check.chance} %){check.wonKwh > 0 ? ` · won ${kwhText(check.wonKwh)}` : ''}
       </p>
       {goal.note && <p className="text-sm text-genie-text-secondary">Note: {goal.note}</p>}
-      {check.wonKwh >= Number(goal.goal_kwh) ? <p className="text-sm font-medium text-genie-success-fg">Goal reached.</p> : next}
+      {reached ? <p className="text-sm font-medium text-genie-success-fg">Goal reached.</p> : next}
       {check.warnings.map((w) => (
         <p key={w} className="text-sm font-medium text-genie-warning-fg">
           {w}
@@ -484,9 +545,12 @@ function GoalItem({
   );
 }
 
-function AddGoal({ api, data, month, ownerId, goals, onAdded, onError }: { api: GoalsApi; data: Data; month: string; ownerId: string; goals: Goal[]; onAdded: (g: Goal, p: Plan) => void; onError: (m: string | null) => void }) {
+function AddGoal({ api, data, month, ownerId, goals, startLead, onAdded, onError }: { api: GoalsApi; data: Data; month: string; ownerId: string; goals: Goal[]; startLead?: string; onAdded: (g: Goal, p: Plan) => void; onError: (m: string | null) => void }) {
   const options = plannableLeads(data.leads, ownerId, goals);
-  const [draft, setDraft] = useState<GoalInput>({ lead_id: '', kwh: '', revenue: '', close_by: lastDay(month), note: '' });
+  const [draft, setDraft] = useState<GoalInput>(() => {
+    const lead = startLead ? options.find((l) => l.id === startLead) : undefined;
+    return lead ? suggestGoal(lead, data.packs, data.rates, month) : { lead_id: '', kwh: '', revenue: '', close_by: lastDay(month), note: '' };
+  });
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const problem = goalProblem(draft, month);
@@ -511,11 +575,21 @@ function AddGoal({ api, data, month, ownerId, goals, onAdded, onError }: { api: 
       setBusy(false);
     }
   };
-  if (options.length === 0) return <p className="text-sm text-genie-text-secondary">Every open lead of yours has a goal this month. Add leads in Leads to plan more.</p>;
+  if (options.length === 0)
+    return (
+      <section className="genie-card">
+        <h3 className="genie-card-title">Add a goal</h3>
+        <p className="text-sm text-genie-text-secondary">Every open lead of yours has a goal this month. Add leads in Sales → Leads to plan more.</p>
+      </section>
+    );
+  const chosen = data.leads.find((l) => l.id === draft.lead_id);
   return (
-    <div className="flex flex-col gap-3 rounded-genie-md border border-genie-border p-3">
-      <p className="text-sm font-medium text-genie-text">Add a goal</p>
-      <Field label="Lead" className="basis-72">
+    <section className="genie-card">
+      <div>
+        <h3 className="genie-card-title">Add a goal</h3>
+        <p className="text-sm text-genie-text-secondary">Choose a lead you expect to close this month. kWh and revenue come from what the lead needs; lower them if you expect less this month.</p>
+      </div>
+      <Field label="Lead" className="w-full">
         <select className={field} value={draft.lead_id} onChange={(e) => pick(e.target.value)}>
           <option value="">Choose a lead…</option>
           {options.map((l) => (
@@ -526,13 +600,16 @@ function AddGoal({ api, data, month, ownerId, goals, onAdded, onError }: { api: 
           ))}
         </select>
       </Field>
+      {chosen && Number(draft.kwh || 0) === 0 && <p className="text-sm text-genie-warning-fg">{chosen.name} has no need recorded yet: type the kWh, or add the need on the lead first.</p>}
       {draft.lead_id && <GoalFields draft={draft} setDraft={setDraft} month={month} />}
-      <div>
-        <button type="button" className="genie-btn-secondary" disabled={busy} onClick={add}>
-          Add goal
-        </button>
-      </div>
+      {draft.lead_id && (
+        <div>
+          <button type="button" className="genie-btn-secondary" disabled={busy} onClick={add}>
+            Add goal
+          </button>
+        </div>
+      )}
       {tried && problem && <KindNotice title="Goal not added yet" next={problem} />}
-    </div>
+    </section>
   );
 }
