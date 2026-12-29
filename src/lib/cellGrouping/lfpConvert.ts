@@ -7,6 +7,7 @@
  * followed by 3 LFP extras. All values are kept as text, like the machine export.
  */
 import type { Preprocess } from './types.ts';
+import { fixedFastR } from '../cellMatching/fastR.ts';
 
 /** A cell of a table read from a per-cell file. */
 export type TableCell = string | number | boolean | Date | null | undefined;
@@ -332,7 +333,7 @@ function dischargeValues(s: Sample[], c1cap: number, c: LfpConstants): string[] 
 export function convertSamples(cellId: string, cellNo: number, samples: Sample[], c: LfpConstants = LFP_CONSTANTS): string[] {
   const byStep = (n: number) => samples.filter((s) => s.step === n);
   const steps = [1, 2, 3, 4, 5].map(byStep);
-  const [s1, , s3, s4, s5] = steps;
+  const [s1, , s3, , s5] = steps;
   const row: string[] = [cellId, String(cellNo)];
   steps.forEach((s, idx) => {
     const kind = STEP_KINDS[idx + 1];
@@ -344,12 +345,13 @@ export function convertSamples(cellId: string, cellNo: number, samples: Sample[]
 
   // LFP extras (5.7)
   const cap = maxQ(s3);
-  const amps = Math.abs(median(s3.map((x) => x.i))) / 1000;
-  const dcEnd = last(s3);
-  const idle = s4.find((x) => Math.abs(x.i) < c.idleCurrent);
+  // KAN-267: 4Fast_R the fixed-timing way (cellMatching/fastR.ts): last step-3 row at full current and the first
+  // step-4 row at least 10 s after the discharge, so every cell is read at the same moment. Until KAN-267 it was
+  // the first step-4 row below the idle current minus the last step-3 row, which read some cells too early.
+  const fastR = fixedFastR(samples, { idleCurrent: c.idleCurrent });
   const cvAt = s1.findIndex((x) => x.v >= c.cvVoltage);
   const cvCap1 = maxQ(s1) - s1[cvAt].q;
-  row.push(idle && amps > 0 ? dp2((idle.v - dcEnd.v) / amps) : '', dp2(((cap - cvCap1) / cap) * 100), dp1((maxQ(s5) / cap) * 100));
+  row.push(fastR.value === null ? '' : dp2(fastR.value), dp2(((cap - cvCap1) / cap) * 100), dp1((maxQ(s5) / cap) * 100));
   return row;
 }
 

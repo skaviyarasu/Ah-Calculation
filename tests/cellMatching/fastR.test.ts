@@ -56,15 +56,15 @@ describe('fixedFastR', () => {
   const dir = process.env.CELL_MATCHING_LFP_DIR;
   const expected = [9.4, 6.3, 6.6, 5.9, 6.2, 5.0, 5.6, 5.8, 6.3, 6.3, 5.8, 4.9, 5.0, 5.9, 6.0, 6.6, 5.3, 5.2, 5.6, 7.6, 8.7, 7.4, 7.1, 6.2, 9.6];
   const files = expected.map((_, k) => `${dir}/0-5-${k + 1}.xlsx`);
-  it.skipIf(!dir || !files.every((f) => existsSync(f)))('recorded batch 0-5-1 to 0-5-25: one consistent group, old values unchanged', () => {
+  it.skipIf(!dir || !files.every((f) => existsSync(f)))('recorded batch 0-5-1 to 0-5-25: one consistent group, conversion uses it (KAN-267)', () => {
     const names = flattenedNames(machineColumns());
     const oldCol = names.indexOf('4Fast_R(mOhm)');
     files.forEach((f, k) => {
       const wb = XLSX.read(readFileSync(f), { cellDates: true });
       const parsed = parseReport(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true }));
       expect(fixedFastR(parsed.samples).value, `0-5-${k + 1}`).toBe(expected[k]);
-      // the machine-style conversion keeps its own value (for example 0-5-1 stays 0)
-      if (k === 0) expect(convertSamples('0-5-1', 1, parsed.samples)[oldCol]).toBe('0');
+      // KAN-267: the grading conversion now writes the same value (0-5-1 was 0 with the old rule)
+      expect(Number(convertSamples(`0-5-${k + 1}`, k + 1, parsed.samples)[oldCol]), `0-5-${k + 1}`).toBe(expected[k]);
     });
   }, 120_000);
 });

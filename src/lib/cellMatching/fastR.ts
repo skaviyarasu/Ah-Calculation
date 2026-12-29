@@ -12,7 +12,8 @@
  *   I        = |median step-3 current| in A
  *   Fast_R   = (V_rest - V_DC_end) / I, in mOhm (mV / A), 2 decimals
  *
- * lfpConvert.ts is not changed: cells already graded keep their old value.
+ * Since KAN-267 (29 Dec 2026) lfpConvert.ts uses this for 4Fast_R(mOhm) of newly converted raw files; results
+ * saved before keep their old value (Rerun grades saved values).
  */
 import type { Sample } from '../cellGrouping/lfpConvert.ts';
 import { median } from './stats.ts';

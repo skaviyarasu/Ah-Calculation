@@ -27,7 +27,7 @@ import { batchToXlsx, mergedFileXlsx, mergedFiles, rawFilesZip, readReportInputs
 const HEADER = ['Voltage(mV)', 'Current(mA)', 'Capacity(mAh)', 'h/m/s', 'Current Step', 'Cycles', 'Status', 'Time'];
 
 /** A plausible LFP per-cell report following the machine program (spec 2.2), one sample every 10 s. */
-function makeReport(opts: { skipStep?: number; maxV1?: number; capScale?: number } = {}): string[][] {
+function makeReport(opts: { skipStep?: number; maxV1?: number; capScale?: number; tail?: boolean } = {}): string[][] {
   const rows: string[][] = [HEADER];
   let t = Date.UTC(2026, 10, 11, 10, 45, 50) / 1000;
   const push = (v: number, i: number, q: number, step: number, status: string) => {
@@ -57,6 +57,8 @@ function makeReport(opts: { skipStep?: number; maxV1?: number; capScale?: number
     q += (10000 * 10) / 3600;
     push(3490 - (k / (540 * scale)) * 690, -10000, q, 3, 'Con-C Discharge');
   }
+  // KAN-267: the step can end on a row already at the about -40 mA tail (the old Fast_R read such cells as about 0)
+  if (opts.tail) push(2845, -40, q, 3, 'Con-C Discharge');
   push(2830, -1819, 0, 4, 'Idle');
   for (let k = 0; k < 29; k++) push(2850 + k * 3, k % 2 ? 1 : -1, 0, 4, 'Idle');
   q = 0;
@@ -140,6 +142,13 @@ describe('conversion of a generated report', () => {
     expect(row['5CC_Ratio(%)']).toBe('100');
     expect(Number(row['3Capacity(mAh)'])).toBeCloseTo(15000, -1);
     expect(row['4Fast_R(mOhm)']).not.toBe('');
+  });
+  it('KAN-267: 4Fast_R is read the fixed-timing way (last full-current row, rest row 10 s or more later)', () => {
+    // last full-current step-3 row 2801.28 mV (written 2801), rest row 2850 mV, 10 A: (2850 - 2801) / 10
+    expect(named(0, ok)['4Fast_R(mOhm)']).toBe('4.9');
+    const tail = convertBatch([{ fileName: 'CELL-0001.csv', table: makeReport({ tail: true }) }]);
+    // a -40 mA tail row at the end of step 3 is not the discharge end any more (the old rule gave 0.5)
+    expect(named(0, tail)['4Fast_R(mOhm)']).toBe('4.9');
   });
   it('finds columns by header name when they are reordered', () => {
     const t = makeReport();
