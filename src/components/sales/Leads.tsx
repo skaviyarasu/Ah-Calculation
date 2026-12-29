@@ -15,7 +15,9 @@ import { DEFAULT_CHANCES, STAGES, chanceMap, leadTotals, weighted } from '../../
 import { kwhText, sumKwh } from '../../lib/energy/index.ts';
 import { ConfirmButton, ErrorBox, Field, KindNotice, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
 import VoiceInput from '../VoiceInput.tsx';
-import type { Goal } from '../../lib/salesGoals/index.ts';
+import type { Goal, GoalInput, GoalPlan as GoalPlanRow, GoalRow } from '../../lib/salesGoals/index.ts';
+import { PLAN_STATUS_LABELS, canEditGoals, cleanGoal, goalProblem, suggestGoal, toGoalInput } from '../../lib/salesGoals/index.ts';
+import { GoalFields, PlanStatusPill } from './GoalPlan.tsx';
 import { monthName, thisMonth } from '../../lib/salesTargets/index.ts';
 import { inr } from '../../lib/priceCalculator/index.ts';
 import { dateText } from './Orders.tsx';
@@ -39,6 +41,11 @@ export interface LeadsApi extends PriceListsApi, LeadNeedsApi, OrdersApi, LeadAc
   listSalespeople(): Promise<Salesperson[]>;
   /** Admin: give leads to another salesperson; returns how many moved. */
   assignLeads(ids: string[], ownerId: string): Promise<number>;
+  /** KAN-260: this month's goal on the lead page (same goals and plans as Plan my month). */
+  listPlans(month: string): Promise<GoalPlanRow[]>;
+  ensurePlan(month: string): Promise<GoalPlanRow>;
+  addGoal(row: GoalRow): Promise<Goal>;
+  updateGoal(id: string, change: Omit<GoalRow, 'month' | 'lead_id'>): Promise<Goal>;
 }
 
 type Salesperson = { user_id: string; name: string };
@@ -145,6 +152,7 @@ export default function Leads({
   initial,
   onMakeJobCard,
   onSetGoal,
+  onReviewPlan,
 }: {
   api: LeadsApi;
   me: { id: string; name: string };
@@ -155,6 +163,8 @@ export default function Leads({
   onMakeJobCard?: (customer: { name: string; phone: string }) => void;
   /** KAN-259: open Plan my month with this lead chosen in "Add a goal". */
   onSetGoal?: (leadId: string) => void;
+  /** KAN-260 (admin): open a salesperson's plan for review. */
+  onReviewPlan?: (ownerId: string) => void;
 }) {
   const [packs, setPacks] = useState<Pack[]>([]);
   const [rates, setRates] = useState<Rate[]>([]);
@@ -221,6 +231,7 @@ export default function Leads({
           meId={me.id}
           onMakeJobCard={onMakeJobCard}
           onSetGoal={open.owner_id === me.id ? onSetGoal : undefined}
+          onReviewPlan={isAdmin && open.owner_id !== me.id ? onReviewPlan : undefined}
           history={sent.filter((x) => x.lead_id === open.id)}
           onSent={(row) => setSent((old) => [row, ...old])}
           assign={isAdmin ? <AssignBox api={api} ids={[open.id]} leads={leads} salespeople={salespeople} owners={owners} me={me} onAssigned={reload} onError={setError} /> : null}
@@ -618,9 +629,11 @@ function LeadPage({
   onError,
   onMakeJobCard,
   onSetGoal,
+  onReviewPlan,
 }: {
   onMakeJobCard?: (customer: { name: string; phone: string }) => void;
   onSetGoal?: (leadId: string) => void;
+  onReviewPlan?: (ownerId: string) => void;
   api: LeadsApi;
   lead: Lead;
   packs: Pack[];
@@ -731,7 +744,9 @@ function LeadPage({
       <LeadActivitiesCard key={`act-${lead.id}-${lead.stage}`} api={api} lead={lead} onError={onError} />
       <LeadChallengesCard api={api} lead={lead} isAdmin={isAdmin} me={meId} onError={onError} />
       {(battery || (lead.needs ?? []).length > 0) && <NeedsCard api={api} lead={lead} packs={packs} rates={rates} chances={chances} onChanged={onChanged} onError={onError} />}
-      {battery && lead.stage !== 'lost' && <LeadGoalCard api={api} lead={lead} onSetGoal={onSetGoal} />}
+      {battery && lead.stage !== 'lost' && (
+        <LeadGoalCard api={api} lead={lead} meId={meId} ownerName={ownerName} packs={packs} rates={rates} onOpenPlan={onSetGoal} onReviewPlan={onReviewPlan} onError={onError} />
+      )}
       <LeadOrdersCard
         key={`orders-${ordersKey}`}
         api={api}
@@ -760,45 +775,153 @@ function LeadPage({
   );
 }
 
-// ---------------------------------------------------------------- KAN-259: this month's goal on the lead
+// ---------------------------------------------------------------- KAN-259 / KAN-260: this month's goal on the lead
 
 /**
- * Where a goal is set: the need above says what the customer asks for; the goal is the salesperson's promise for
- * this month and is set in Plan my month. This card shows the goal, or opens Plan my month with this lead chosen.
+ * The need says what the customer asks for; the goal is the salesperson's plan to close it this month. The lead's
+ * own salesperson adds or changes the goal here while the month's plan can change (draft or sent back); it is
+ * the same goal as in Plan my month. The admin sees it and opens the salesperson's plan to review it.
  */
-function LeadGoalCard({ api, lead, onSetGoal }: { api: LeadsApi; lead: Lead; onSetGoal?: (leadId: string) => void }) {
+export function LeadGoalCard({
+  api,
+  lead,
+  meId,
+  ownerName,
+  packs,
+  rates,
+  onOpenPlan,
+  onReviewPlan,
+  onError,
+}: {
+  api: LeadsApi;
+  lead: Lead;
+  meId: string;
+  /** The salesperson's name when the lead is not mine (admin). */
+  ownerName: string | null;
+  packs: Pack[];
+  rates: Rate[];
+  onOpenPlan?: (leadId: string) => void;
+  onReviewPlan?: (ownerId: string) => void;
+  onError: (m: string | null) => void;
+}) {
   const month = thisMonth();
+  const mine = lead.owner_id === meId;
   const [goal, setGoal] = useState<Goal | null | undefined>(undefined);
+  const [plan, setPlan] = useState<GoalPlanRow | null>(null);
+  const [draft, setDraft] = useState<GoalInput | null>(null);
+  const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
     let cancelled = false;
-    api
-      .listGoals(month)
-      .then((goals) => !cancelled && setGoal(goals.find((g) => g.lead_id === lead.id && g.owner_id === lead.owner_id) ?? null))
+    Promise.all([api.listGoals(month), api.listPlans(month)])
+      .then(([goals, plans]) => {
+        if (cancelled) return;
+        setGoal(goals.find((g) => g.lead_id === lead.id && g.owner_id === lead.owner_id) ?? null);
+        setPlan(plans.find((p) => p.owner_id === lead.owner_id) ?? null);
+      })
       .catch(() => !cancelled && setGoal(null));
     return () => {
       cancelled = true;
     };
   }, [api, lead.id, lead.owner_id, month]);
   if (goal === undefined) return null;
+
+  const editable = mine && canEditGoals(plan);
+  const problem = draft ? goalProblem(draft, month) : null;
+  const save = async () => {
+    if (!draft) return;
+    setTried(true);
+    if (problem) return;
+    setBusy(true);
+    onError(null);
+    try {
+      if (goal) {
+        const { month: _m, lead_id: _l, ...change } = cleanGoal(month, draft);
+        setGoal(await api.updateGoal(goal.id, change));
+      } else {
+        setPlan(await api.ensurePlan(month));
+        setGoal(await api.addGoal(cleanGoal(month, draft)));
+      }
+      setDraft(null);
+      setTried(false);
+    } catch (e) {
+      onError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const status = plan?.status ?? null;
+  const planText = status ? `${mine ? 'Your' : `${ownerName ?? 'The salesperson'}'s`} ${monthName(month)} plan: ${PLAN_STATUS_LABELS[status].toLowerCase()}.` : '';
+
   return (
     <section className="genie-card">
-      <div>
-        <h3 className="genie-card-title">Goal for {monthName(month)}</h3>
-        <p className="text-xs text-genie-text-secondary">The need above is what the customer asks for. A goal is what you plan to close this month; goals are set in Sales → Plan my month.</p>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h3 className="genie-card-title">Goal for {monthName(month)}</h3>
+          <p className="text-xs text-genie-text-secondary">
+            The need above is what the customer asks for. The goal is what {mine ? 'you plan' : `${ownerName ?? 'the salesperson'} plans`} to close this month; it counts in the month's plan once the admin approves it.
+          </p>
+        </div>
+        {status && <PlanStatusPill status={status} />}
       </div>
-      {goal ? (
+
+      {goal && !draft && (
         <p className="text-sm text-genie-text">
           <span className="font-semibold">{kwhText(goal.goal_kwh)}</span> · {inr(goal.goal_revenue)} · by {dateText(goal.close_by)}
+          {goal.note ? <span className="text-genie-text-secondary"> · {goal.note}</span> : null}
         </p>
-      ) : (
-        <p className="text-sm text-genie-text-secondary">No goal for {monthName(month)} yet.</p>
       )}
-      {onSetGoal && (
-        <div>
-          <button type="button" className="genie-btn-secondary" onClick={() => onSetGoal(lead.id)}>
-            {goal ? 'Open Plan my month' : 'Set a goal for this lead'}
-          </button>
+      {!goal && !draft && <p className="text-sm text-genie-text-secondary">No goal for {monthName(month)} yet.</p>}
+
+      {draft && (
+        <div className="flex flex-col gap-3">
+          {Number(draft.kwh || 0) === 0 && <p className="text-sm text-genie-warning-fg">No need recorded above: type the kWh and revenue, or add the need first so they fill in.</p>}
+          <GoalFields draft={draft} setDraft={setDraft} month={month} />
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" className="genie-btn-secondary" disabled={busy} onClick={save}>
+              {goal ? 'Save goal' : 'Add goal'}
+            </button>
+            <LinkButton onClick={() => { setDraft(null); setTried(false); }}>Cancel</LinkButton>
+          </div>
+          {tried && problem && <KindNotice title="Goal not saved yet" next={problem} />}
         </div>
+      )}
+
+      {mine && !draft && editable && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className="genie-btn-secondary" onClick={() => setDraft(goal ? toGoalInput(goal) : suggestGoal(lead, packs, rates, month))}>
+            {goal ? 'Change goal' : 'Set a goal for this month'}
+          </button>
+          {goal && onOpenPlan && <LinkButton onClick={() => onOpenPlan(lead.id)}>Submit in Plan my month</LinkButton>}
+        </div>
+      )}
+      {mine && !draft && !editable && (
+        <>
+          <p className="text-sm text-genie-text-secondary">
+            {planText} Goals are locked while it is {status === 'approved' ? 'approved' : 'waiting for approval'}; reopen the plan to {goal ? 'change' : 'add'} one.
+          </p>
+          {onOpenPlan && (
+            <div>
+              <button type="button" className="genie-btn-secondary" onClick={() => onOpenPlan(lead.id)}>
+                Open Plan my month
+              </button>
+            </div>
+          )}
+        </>
+      )}
+      {!mine && (
+        <>
+          <p className="text-sm text-genie-text-secondary">
+            {ownerName ?? 'The salesperson'} sets the goals for this lead. {planText || `${ownerName ?? 'The salesperson'} has no plan for ${monthName(month)} yet.`}
+          </p>
+          {onReviewPlan && (
+            <div>
+              <button type="button" className="genie-btn-secondary" onClick={() => onReviewPlan(lead.owner_id)}>
+                Open {ownerName ?? 'the salesperson'}'s plan
+              </button>
+            </div>
+          )}
+        </>
       )}
     </section>
   );

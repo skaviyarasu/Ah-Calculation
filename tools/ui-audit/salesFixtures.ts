@@ -216,6 +216,8 @@ Object.assign(leadsApi, activityWrites, {
   listLeadReschedules: async () => [{ id: 'r1', activity_id: 'a1', old_due_on: '2026-12-11', new_due_on: '2026-12-12', reason: 'Owner travelling', changed_at: '2026-12-11T06:00:00Z' }],
   listGoals: goalsApi.listGoals,
 });
+// KAN-260: the month's goal on the lead page
+Object.assign(leadsApi, { listPlans: (m: string) => goalsApi.listPlans(m), ensurePlan: (m: string) => goalsApi.ensurePlan(m), addGoal: (r: never) => goalsApi.addGoal(r), updateGoal: (id: string, c: never) => goalsApi.updateGoal(id, c) });
 Object.assign(goalsApi, activityWrites, { listPlannedActivities: async () => structuredClone(activities.filter((a) => a.status === 'planned')) });
 export const todayApi: TodayApi = {
   ...activityWrites,
@@ -241,3 +243,5 @@ export const dashboardApi: DashboardApi = {
   listChallenges: todayApi.listChallenges,
   listPriceLists: async (from, to) => structuredClone(sentLists.filter((p) => p.list_date >= from && p.list_date < to)),
 };
+// KAN-260: the goal card on its own
+export const goalCardData = { packs, rates, leads };

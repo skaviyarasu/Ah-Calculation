@@ -435,7 +435,7 @@ function PlanView({
   );
 }
 
-function GoalFields({ draft, setDraft, month }: { draft: GoalInput; setDraft: (g: GoalInput) => void; month: string }) {
+export function GoalFields({ draft, setDraft, month }: { draft: GoalInput; setDraft: (g: GoalInput) => void; month: string }) {
   return (
     <div className="flex flex-wrap items-end gap-3">
       <Field label="Goal kWh" className="basis-28 grow">

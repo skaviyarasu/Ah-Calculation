@@ -3898,6 +3898,11 @@ export const salesLeads = {
   updateChallenge: (...a) => salesActivities.updateChallenge(...a),
   removeChallenge: (...a) => salesActivities.removeChallenge(...a),
   listGoals: (...a) => salesGoals.listGoals(...a),
+  // KAN-260: the month's goal on the lead page (same goals and plans as Plan my month)
+  listPlans: (...a) => salesGoals.listPlans(...a),
+  ensurePlan: (...a) => salesGoals.ensurePlan(...a),
+  addGoal: (...a) => salesGoals.addGoal(...a),
+  updateGoal: (...a) => salesGoals.updateGoal(...a),
 
   async listLeads() {
     return (spData(await supabase.from('sp_leads').select(LEAD_COLUMNS).order('updated_at', { ascending: false })) || []).map(toLead)
