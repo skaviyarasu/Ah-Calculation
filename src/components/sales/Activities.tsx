@@ -1,8 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { Lead } from '../../lib/salesLeads/index.ts';
 import type { Stage } from '../../lib/salesLeads/needs.ts';
-import type { Goal } from '../../lib/salesGoals/index.ts';
-import type { Order } from '../../lib/salesTargets/index.ts';
+import { STAGES } from '../../lib/salesLeads/needs.ts';
+import type { Goal, GoalPlan } from '../../lib/salesGoals/index.ts';
+import { PLAN_STATUS_LABELS } from '../../lib/salesGoals/index.ts';
+import type { Order, Target } from '../../lib/salesTargets/index.ts';
+import type { MeetingRow } from '../../lib/salesActivities/meeting.ts';
+import { meetingRow, meetingTotal } from '../../lib/salesActivities/meeting.ts';
 import { inMonth, monthEnd, thisMonth } from '../../lib/salesTargets/index.ts';
 import { kwhText, sumKwh } from '../../lib/energy/index.ts';
 import type { Activity, ActivityKind, Challenge, ChallengeKind, ProposedActivity, Reschedule } from '../../lib/salesActivities/index.ts';
@@ -58,6 +62,9 @@ export interface TodayApi extends ActivityWriteApi, ChallengeApi {
   listGoals(month: string): Promise<Goal[]>;
   listOrders(from: string | null, to: string | null): Promise<Order[]>;
   listPlannedActivities(): Promise<Activity[]>;
+  /** KAN-265: the daily meeting (admin): targets and plans of the month. */
+  listTargets(month: string): Promise<Target[]>;
+  listPlans(month: string): Promise<GoalPlan[]>;
 }
 
 function useRun(onError: (m: string | null) => void) {
@@ -596,6 +603,8 @@ interface TodayData {
   orders: Order[];
   challenges: Challenge[];
   people: Salesperson[];
+  targets: Target[];
+  plans: GoalPlan[];
 }
 
 /** Goal reached: orders on the lead this month by the goal's salesperson cover the goal kWh. */
@@ -615,15 +624,17 @@ export default function Today({ api, me, isAdmin, /** UI audit */ today: fixedTo
     let cancelled = false;
     (async () => {
       try {
-        const [acts, leads, goals, orders, challenges, people] = await Promise.all([
+        const [acts, leads, goals, orders, challenges, people, targets, plans] = await Promise.all([
           api.listPlannedActivities(),
           api.listLeads(),
           api.listGoals(month),
           api.listOrders(month, monthEnd(month)),
           api.listChallenges(),
           isAdmin ? api.listSalespeople() : Promise.resolve([] as Salesperson[]),
+          isAdmin ? api.listTargets(month) : Promise.resolve([] as Target[]),
+          isAdmin ? api.listPlans(month) : Promise.resolve([] as GoalPlan[]),
         ]);
-        if (!cancelled) setData({ acts, leads, goals, orders, challenges, people });
+        if (!cancelled) setData({ acts, leads, goals, orders, challenges, people, targets, plans });
       } catch (e) {
         if (!cancelled) setError(errorText(e));
       }
@@ -757,68 +768,138 @@ function MyToday({ api, data, me, today, onActs, onChallenges, onError }: { api:
 }
 
 function TeamToday({ api, data, today, onChallenges, onError }: { api: TodayApi; data: TodayData; today: string; onChallenges: (c: Challenge[]) => void; onError: (m: string | null) => void }) {
-  const [open, setOpen] = useState<string | null>(null);
   const raised = data.challenges.filter((c) => c.raised && c.status === 'open');
   // KAN-264: only the challenges still waiting for a reply; a replied one leaves this list
   const waitingList = raised.filter((c) => !c.admin_reply);
-  const reached = reachedBy(data.orders);
   const names = new Map(data.people.map((p) => [p.user_id, p.name]));
-  const leads = new Map(data.leads.map((l) => [l.id, l]));
-  const rows = data.people.map((p) => {
-    const acts = data.acts.filter((a) => a.owner_id === p.user_id);
-    const b = todayBuckets(acts, today);
-    const needing = goalsNeedingActivity(data.goals.filter((g) => g.owner_id === p.user_id), acts, today, reached);
-    return { p, b, needing };
-  });
   return (
     <>
       <section className="genie-card">
         <div>
           <h3 className="genie-card-title">Waiting for your reply ({waitingList.length})</h3>
-          <p className="text-xs text-genie-text-secondary">Challenges raised to you. Once replied, they move to the daily meeting list below.</p>
+          <p className="text-xs text-genie-text-secondary">Challenges raised to you. Once replied, they move to the challenges list below.</p>
         </div>
         {waitingList.length === 0 ? (
           <p className="text-sm text-genie-text-secondary">All replied.</p>
         ) : (
           <ul className="flex flex-col divide-y divide-genie-border">
             {waitingList.map((c) => (
-              <React.Fragment key={c.id}>
-                <ChallengeItem
-                  api={api}
-                  challenge={{ ...c, lead_name: `${c.lead_name ?? 'Lead'} (${names.get(c.owner_id) ?? 'salesperson'})` }}
-                  isAdmin
-                  mine={false}
-                  showLead
-                  onChanged={(x) => onChallenges(data.challenges.map((y) => (y.id === x.id ? x : y)).filter((y) => y.status === 'open'))}
-                  onRemoved={() => onChallenges(data.challenges.filter((y) => y.id !== c.id))}
-                  onError={onError}
-                />
-              </React.Fragment>
+              <ChallengeItem
+                key={c.id}
+                api={api}
+                challenge={{ ...c, lead_name: `${c.lead_name ?? 'Lead'} (${names.get(c.owner_id) ?? 'salesperson'})` }}
+                isAdmin
+                mine={false}
+                showLead
+                onChanged={(x) => onChallenges(data.challenges.map((y) => (y.id === x.id ? x : y)).filter((y) => y.status === 'open'))}
+                onRemoved={() => onChallenges(data.challenges.filter((y) => y.id !== c.id))}
+                onError={onError}
+              />
             ))}
           </ul>
         )}
       </section>
+      <MeetingPeople api={api} data={data} today={today} onError={onError} />
       <MeetingChallenges api={api} data={data} today={today} names={names} onChallenges={onChallenges} onError={onError} />
-      <section className="genie-card">
-        <div>
-          <h3 className="genie-card-title">By salesperson</h3>
-          <p className="text-xs text-genie-text-secondary">Overdue activities and this month's goals without a next activity.</p>
-        </div>
-        {rows.length === 0 ? (
-          <p className="text-sm text-genie-text-secondary">No salespeople yet.</p>
-        ) : (
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- KAN-265: the daily meeting, by salesperson
+
+const money0 = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
+
+function Bar({ value, of }: { value: number; of: number }) {
+  const pct = of > 0 ? Math.min(100, Math.round((value / of) * 100)) : 0;
+  return (
+    <div className="h-2 w-full overflow-hidden rounded-full bg-genie-muted" role="img" aria-label={`${pct} % of the target`}>
+      <div className="h-full rounded-full bg-genie-primary" style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
+
+function TargetLines({ r }: { r: Pick<MeetingRow, 'targetKwh' | 'targetRevenue' | 'goalKwh' | 'goals' | 'actualKwh' | 'actualRevenue' | 'gapKwh' | 'gapRevenue'> }) {
+  if (r.targetKwh === null)
+    return (
+      <p className="text-sm text-genie-text-secondary">
+        No target this month · goals {kwhText(r.goalKwh)} ({r.goals}) · actual {kwhText(r.actualKwh)}, {money0(r.actualRevenue)}
+      </p>
+    );
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-sm text-genie-text">
+        Target <span className="font-semibold">{kwhText(r.targetKwh)}</span> · goals {kwhText(r.goalKwh)} ({r.goals}) · actual <span className="font-semibold">{kwhText(r.actualKwh)}</span> ·{' '}
+        <span className={r.gapKwh ? 'font-semibold text-genie-warning-fg' : 'font-semibold text-genie-success-fg'}>{r.gapKwh ? `gap ${kwhText(r.gapKwh)}` : 'target reached'}</span>
+      </p>
+      <Bar value={r.actualKwh} of={r.targetKwh} />
+      <p className="text-xs text-genie-text-secondary">
+        Revenue: target {money0(r.targetRevenue ?? 0)} · actual {money0(r.actualRevenue)} · gap {money0(r.gapRevenue ?? 0)} (before GST)
+      </p>
+    </div>
+  );
+}
+
+const stageLine = (st: Record<Stage, number>) =>
+  STAGES.filter((s) => st[s.id] > 0)
+    .map((s) => `${s.label} ${st[s.id]}`)
+    .join(' · ') || 'No leads';
+
+function MeetingPeople({ api, data, today, onError }: { api: TodayApi; data: TodayData; today: string; onError: (m: string | null) => void }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const month = thisMonth();
+  const reached = reachedBy(data.orders);
+  const leads = new Map(data.leads.map((l) => [l.id, l]));
+  const rows = data.people.map((p) => {
+    const acts = data.acts.filter((a) => a.owner_id === p.user_id);
+    return {
+      row: meetingRow(p, month, data),
+      b: todayBuckets(acts, today),
+      needing: goalsNeedingActivity(data.goals.filter((g) => g.owner_id === p.user_id), acts, today, reached),
+    };
+  });
+  const total = meetingTotal(rows.map((r) => r.row));
+  return (
+    <section className="genie-card">
+      <div>
+        <h3 className="genie-card-title">Daily meeting: by salesperson</h3>
+        <p className="text-xs text-genie-text-secondary">This month's target, goals set, actual (orders won) and the gap; leads by stage and open leads without a next activity. Tap a name for the detail.</p>
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-sm text-genie-text-secondary">No salespeople yet.</p>
+      ) : (
+        <>
+          <div className="flex flex-col gap-1 rounded-genie-md border border-genie-border p-3">
+            <p className="text-sm font-semibold text-genie-text">Team</p>
+            <TargetLines r={total} />
+            <p className="text-sm text-genie-text-secondary">
+              {total.openLeads} open leads · <span className={total.noActivity ? 'font-semibold text-genie-warning-fg' : ''}>{total.noActivity} without a next activity</span>
+            </p>
+            <p className="text-xs text-genie-text-secondary">{stageLine(total.stages)}</p>
+          </div>
           <ul className="flex flex-col divide-y divide-genie-border">
-            {rows.map(({ p, b, needing }) => (
-              <li key={p.user_id} className="flex flex-col gap-2">
-                <button type="button" className="flex min-h-12 w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-left hover:bg-genie-muted" aria-expanded={open === p.user_id} onClick={() => setOpen(open === p.user_id ? null : p.user_id)}>
-                  <span className="font-medium text-genie-text">{p.name}</span>
-                  <span className="text-sm text-genie-text-secondary">
-                    <span className={b.overdue.length ? 'font-semibold text-genie-warning-fg' : ''}>{b.overdue.length} overdue</span> · {b.today.length} today ·{' '}
-                    <span className={needing.length ? 'font-semibold text-genie-warning-fg' : ''}>{needing.length} {needing.length === 1 ? 'goal' : 'goals'} unplanned</span> {open === p.user_id ? '‹' : '›'}
+            {rows.map(({ row: r, b, needing }) => (
+              <li key={r.ownerId} className="flex flex-col gap-2 py-3">
+                <button type="button" className="flex min-h-12 w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 text-left hover:bg-genie-muted" aria-expanded={open === r.ownerId} onClick={() => setOpen(open === r.ownerId ? null : r.ownerId)}>
+                  <span className="font-medium text-genie-text">
+                    {r.name}
+                    <span className="font-normal text-genie-text-secondary"> · plan {r.planStatus ? PLAN_STATUS_LABELS[r.planStatus].toLowerCase() : 'not started'}</span>
                   </span>
+                  <span className="text-sm text-genie-text-secondary">{open === r.ownerId ? 'Hide ‹' : 'Detail ›'}</span>
                 </button>
-                {open === p.user_id && (
-                  <div className="flex flex-col gap-2 pb-3">
+                <TargetLines r={r} />
+                <p className="text-sm text-genie-text-secondary">
+                  {r.openLeads} open leads · <span className={r.noActivity ? 'font-semibold text-genie-warning-fg' : ''}>{r.noActivity} without a next activity</span> ·{' '}
+                  <span className={b.overdue.length ? 'font-semibold text-genie-warning-fg' : ''}>{b.overdue.length} overdue</span> · {b.today.length} today
+                </p>
+                <p className="text-xs text-genie-text-secondary">{stageLine(r.stages)}</p>
+                {open === r.ownerId && (
+                  <div className="flex flex-col gap-2 rounded-genie-md border border-genie-border p-3">
+                    {r.noActivityLeads.length > 0 && (
+                      <div>
+                        <p className="text-sm font-medium text-genie-text">Open leads without a next activity</p>
+                        <p className="text-sm text-genie-text-secondary">{r.noActivityLeads.map((l) => `${l.name} (${(l.stage ?? 'lead').replace('_', ' ')})`).join(', ')}</p>
+                      </div>
+                    )}
                     {b.overdue.length > 0 && (
                       <ul className="flex flex-col divide-y divide-genie-border">
                         {b.overdue.map((a) => (
@@ -831,24 +912,24 @@ function TeamToday({ api, data, today, onChallenges, onError }: { api: TodayApi;
                         {leads.get(goal.lead_id)?.name ?? 'Lead'}: goal {kwhText(goal.goal_kwh)} by {dateText(goal.close_by)} · {next.state === 'none' ? 'no next activity' : `next overdue since ${dateText(next.next.due_on)}`}
                       </p>
                     ))}
-                    {b.overdue.length === 0 && needing.length === 0 && <p className="text-sm text-genie-text-secondary">Nothing overdue, every goal has a next activity.</p>}
+                    {r.noActivityLeads.length === 0 && b.overdue.length === 0 && needing.length === 0 && <p className="text-sm text-genie-text-secondary">Nothing overdue; every open lead and goal has a next activity.</p>}
                   </div>
                 )}
               </li>
             ))}
           </ul>
-        )}
-      </section>
-    </>
+        </>
+      )}
+    </section>
   );
 }
 
-// ---------------------------------------------------------------- KAN-264: challenges for the daily meeting
+// ---------------------------------------------------------------- KAN-264 / KAN-265: challenges for the daily meeting
 
 const daysOpen = (createdAt: string, today: string): number =>
   Math.max(0, Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${todayIso(new Date(createdAt))}T00:00:00Z`)) / 86400000));
 
-/** Every open challenge of the team, by salesperson, oldest first, with how many of each kind. */
+/** Every open challenge of the team, by salesperson, oldest first; filter by kind and salesperson; can be minimised. */
 function MeetingChallenges({
   api,
   data,
@@ -864,20 +945,50 @@ function MeetingChallenges({
   onChallenges: (c: Challenge[]) => void;
   onError: (m: string | null) => void;
 }) {
-  const open = data.challenges.filter((c) => c.status === 'open').sort((a, b) => a.created_at.localeCompare(b.created_at));
-  const kinds = CHALLENGE_KINDS.map((k) => ({ label: k.label, n: open.filter((c) => c.kind === k.id).length })).filter((k) => k.n > 0);
-  const owners = [...new Set(open.map((c) => c.owner_id))].sort((a, b) => (names.get(a) ?? '').localeCompare(names.get(b) ?? ''));
+  const [shown, setShown] = useState(true);
+  const [kind, setKind] = useState<ChallengeKind | ''>('');
+  const [who, setWho] = useState('');
+  const all = data.challenges.filter((c) => c.status === 'open').sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const byWho = all.filter((c) => !who || c.owner_id === who);
+  const open = byWho.filter((c) => !kind || c.kind === kind);
+  const kinds = CHALLENGE_KINDS.map((k) => ({ ...k, n: byWho.filter((c) => c.kind === k.id).length })).filter((k) => k.n > 0 || k.id === kind);
+  const people = [...new Set(all.map((c) => c.owner_id))].sort((a, b) => (names.get(a) ?? '').localeCompare(names.get(b) ?? ''));
+  const owners = people.filter((o) => open.some((c) => c.owner_id === o));
   return (
     <section className="genie-card">
-      <div>
-        <h3 className="genie-card-title">Open challenges: daily meeting ({open.length})</h3>
-        <p className="text-xs text-genie-text-secondary">Every open challenge of the team, by salesperson, oldest first. Mark it resolved once it no longer stands in the way.</p>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h3 className="genie-card-title">Open challenges ({all.length})</h3>
+          <p className="text-xs text-genie-text-secondary">Every open challenge of the team, by salesperson, oldest first. Mark it resolved once it no longer stands in the way.</p>
+        </div>
+        <button type="button" className="genie-btn-secondary" aria-expanded={shown} onClick={() => setShown(!shown)}>
+          {shown ? 'Minimise' : 'Show'}
+        </button>
       </div>
-      {open.length === 0 ? (
-        <p className="text-sm text-genie-text-secondary">No open challenges.</p>
-      ) : (
+      {shown && all.length === 0 && <p className="text-sm text-genie-text-secondary">No open challenges.</p>}
+      {shown && all.length > 0 && (
         <>
-          <p className="text-sm text-genie-text">{kinds.map((k) => `${k.label} ${k.n}`).join(' · ')}</p>
+          <Field label="Salesperson" className="w-full max-w-xs">
+            <select className={field} value={who} onChange={(e) => setWho(e.target.value)}>
+              <option value="">Everyone ({all.length})</option>
+              {people.map((o) => (
+                <option key={o} value={o}>
+                  {names.get(o) ?? 'Salesperson'} ({all.filter((c) => c.owner_id === o).length})
+                </option>
+              ))}
+            </select>
+          </Field>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Challenge type">
+            <button type="button" className={kind === '' ? 'genie-choice-selected' : 'genie-choice'} aria-pressed={kind === ''} onClick={() => setKind('')}>
+              All types ({byWho.length})
+            </button>
+            {kinds.map((k) => (
+              <button key={k.id} type="button" className={kind === k.id ? 'genie-choice-selected' : 'genie-choice'} aria-pressed={kind === k.id} onClick={() => setKind(kind === k.id ? '' : k.id)}>
+                {k.label} ({k.n})
+              </button>
+            ))}
+          </div>
+          {open.length === 0 && <p className="text-sm text-genie-text-secondary">No open challenges with this filter.</p>}
           {owners.map((o) => {
             const list = open.filter((c) => c.owner_id === o);
             return (
