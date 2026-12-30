@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AddMySpareResult, BoardItem, ComponentSpare, DeviationReason, HiddenRunning, MyJob, MyPendingAction, NextAction, ServiceStage, ServiceType, ShopCalendar, Spare, Technician, VehicleServiceAccess, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
 import { VISIT_KIND_LABEL, calendarFor, fieldVisitOpen, formatMinutes, inspectionStage, myHiddenRunning, myInspections, myJobs, nextAction, plannedStartOf, priceListFor, remainingMinutes, technicianStages, unitLabel } from '../../lib/vehicleService/index.ts';
+import { loadErrorText, readWithRetry, unsavedText } from '../../lib/connection.ts';
 import { MySpares } from './MySpares.tsx';
 import { InspectionTile, PendingActionsTile } from './MyInspection.tsx';
 import { FieldVisitTile } from './FieldVisit.tsx';
@@ -42,23 +43,49 @@ export default function MyWork({ api, access }: MyWorkProps) {
   // KAN-125: check actions I started and have not finished (e.g. a battery on charge).
   const [pendingActions, setPendingActions] = useState<MyPendingAction[]>([]);
 
+  // The profile could not be read: not the same as "not linked" (me === null).
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAgain, setLoadAgain] = useState(0);
+
   useEffect(() => {
-    Promise.all([api.myTechnicianId(), api.listTechnicians(false), api.listStages(false), api.listShopCalendars(), api.listDeviationReasons(false)])
+    let cancelled = false;
+    setLoadFailed(false);
+    setError(null);
+    readWithRetry(() => Promise.all([api.myTechnicianId(), api.listTechnicians(false), api.listStages(false), api.listShopCalendars(), api.listDeviationReasons(false)]), errorText)
       .then(([id, techs, st, sc, dr]) => {
+        if (cancelled) return;
         setMe(id ? (techs.find((t) => t.id === id) ?? null) : null);
         setStages(st);
         setCalendars(sc);
         setReasons(dr);
       })
       .catch((e) => {
-        setMe(null);
-        setError(errorText(e));
+        if (cancelled) return;
+        setLoadFailed(true);
+        setError(loadErrorText(errorText(e)));
       });
-  }, [api]);
+    return () => {
+      cancelled = true;
+    };
+  }, [api, loadAgain]);
+
+  // After a failed load: load again by itself when the phone is back online or the app is opened again.
+  useEffect(() => {
+    if (!loadFailed) return undefined;
+    const again = () => {
+      if (document.visibilityState === 'visible') setLoadAgain((n) => n + 1);
+    };
+    window.addEventListener('online', again);
+    document.addEventListener('visibilitychange', again);
+    return () => {
+      window.removeEventListener('online', again);
+      document.removeEventListener('visibilitychange', again);
+    };
+  }, [loadFailed]);
 
   const load = useCallback(async () => {
     try {
-      const board = await api.listMyBoard(); // KAN-121: only my job cards, no customer details
+      const board = await readWithRetry(() => api.listMyBoard(), errorText); // KAN-121: only my job cards, no customer details
       setItems(board);
       // KAN-123: spares on my job cards, for the spares fitted and the customer's limit.
       setSpares(board.length ? await api.listMySpares(board.map((b) => b.card.id)) : []);
@@ -66,7 +93,7 @@ export default function MyWork({ api, access }: MyWorkProps) {
       setNow(Date.now());
       setError(null);
     } catch (e) {
-      setError(errorText(e));
+      setError(loadErrorText(errorText(e)));
     }
   }, [api, me]);
 
@@ -78,7 +105,7 @@ export default function MyWork({ api, access }: MyWorkProps) {
         setServiceTypes(st);
         setPriceList(pl);
       })
-      .catch((e) => setError(errorText(e)));
+      .catch((e) => setError(loadErrorText(errorText(e))));
   }, [api, me]);
 
   useEffect(() => {
@@ -128,7 +155,7 @@ export default function MyWork({ api, access }: MyWorkProps) {
       await load();
       return true;
     } catch (e) {
-      setError(errorText(e));
+      setError(unsavedText(errorText(e)));
       return false;
     } finally {
       setBusy(false);
@@ -144,7 +171,7 @@ export default function MyWork({ api, access }: MyWorkProps) {
       await load();
       return result;
     } catch (e) {
-      setError(errorText(e));
+      setError(unsavedText(errorText(e)));
       return null;
     } finally {
       setBusy(false);
@@ -156,6 +183,19 @@ export default function MyWork({ api, access }: MyWorkProps) {
     job.problem.status === 'open' &&
     job.card.phase !== 'inspection' &&
     job.card.phase !== 'quotation';
+
+  if (me === undefined && loadFailed)
+    return (
+      <div role="alert" className="mx-auto flex max-w-md flex-col gap-4">
+        <ErrorBox message={error} />
+        <p className="text-sm text-genie-text-secondary">Your work is not loaded yet.</p>
+        <div>
+          <button type="button" className="genie-btn-secondary" onClick={() => setLoadAgain((n) => n + 1)}>
+            Try again
+          </button>
+        </div>
+      </div>
+    );
 
   if (me === undefined) return <p className="text-sm text-genie-text-secondary">Loading your work…</p>;
 

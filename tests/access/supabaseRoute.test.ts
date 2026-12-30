@@ -1,7 +1,7 @@
 /** Backup route to Supabase for networks that block supabase.co. */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BACKUP_PATH, BACKUP_PROJECT_HOST, createSupabaseRoute } from '../../src/lib/supabaseRoute.ts';
+import { BACKUP_PATH, BACKUP_PROJECT_HOST, READ_FUNCTIONS, createSupabaseRoute } from '../../src/lib/supabaseRoute.ts';
 
 const direct = `https://${BACKUP_PROJECT_HOST}`;
 const backup = `https://app.example${BACKUP_PATH}`;
@@ -50,6 +50,41 @@ describe('backup route to Supabase', () => {
     m.up.direct = false;
     expect((await m.route.fetch(leads)).ok).toBe(true);
     expect(m.sent.at(-1)).toBe(`GET ${backup}/rest/v1/mk_expo_leads?select=id`);
+  });
+
+  it('sends a read-only database function again (the technician of My work), but no other one', async () => {
+    const rpc = (name: string) => `${direct}/rest/v1/rpc/${name}`;
+    const n = network({ direct: true, backup: true });
+    await n.route.fetch(leads);
+    n.up.direct = false;
+    expect((await n.route.fetch(rpc('vs_my_technician_id'), { method: 'POST' })).ok).toBe(true);
+    expect(n.sent.at(-1)).toBe(`POST ${backup}/rest/v1/rpc/vs_my_technician_id`);
+
+    const m = network({ direct: true, backup: true });
+    await m.route.fetch(leads);
+    m.up.direct = false;
+    m.sent.length = 0;
+    await expect(m.route.fetch(rpc('vs_start_my_stage'), { method: 'POST' })).rejects.toThrow('Load failed');
+    expect(m.sent).toHaveLength(1);
+  });
+
+  it('repeats only functions the database declares read-only', () => {
+    for (const name of READ_FUNCTIONS) {
+      const file = `database/schema/functions/${name}.sql`;
+      expect(existsSync(file), file).toBe(true);
+      expect(readFileSync(file, 'utf8').split('AS $')[0], name).toMatch(/\bSTABLE\b/);
+    }
+  });
+
+  it('uses the backup when the health check gets through but the data does not', async () => {
+    const send = async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith(direct) && !url.endsWith('/health')) throw new TypeError('Failed to fetch');
+      return new Response(url, { headers: { 'content-type': 'application/json' } });
+    };
+    const route = createSupabaseRoute({ direct, backup, fetch: send });
+    expect(await (await route.fetch(leads)).text()).toBe(`${backup}/rest/v1/mk_expo_leads?select=id`);
+    expect(route.current()).toBe('backup');
   });
 
   it('goes back to direct when Supabase answers again', async () => {
