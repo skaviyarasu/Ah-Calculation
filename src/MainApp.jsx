@@ -28,6 +28,7 @@ import PriceRates from "./components/sales/PriceRates";
 import Leads from "./components/sales/Leads";
 import ExpoLeads from "./components/marketing/ExpoLeads";
 import ProductionLine from "./components/production/ProductionLine";
+import Supermarket from "./components/supermarket/Supermarket";
 import Targets from "./components/sales/Targets";
 import GoalPlan from "./components/sales/GoalPlan";
 import Today from "./components/sales/Activities";
@@ -46,7 +47,7 @@ import { useMarketingAccess } from "./hooks/useMarketingAccess";
 import { useProductionAccess } from "./hooks/useProductionAccess";
 import { useJobOptimizerAccess } from "./hooks/useJobOptimizerAccess";
 import { landingView } from "./lib/landing";
-import { auth, cellGrouping, expoLeads, priceCalculator, production, salesActivities, salesDashboard, salesGoals, salesLeads, salesTargets, vehicleService } from "./lib/supabase";
+import { auth, cellGrouping, expoLeads, priceCalculator, production, salesActivities, salesDashboard, salesGoals, salesLeads, salesTargets, supermarket, vehicleService } from "./lib/supabase";
 import { ROLE_METADATA } from "./constants/rolePermissionMatrix";
 
 // Office-network restriction for Group cells (database/20_cell_grouping_office_network.sql)
@@ -207,6 +208,16 @@ function MainApp() {
     if (!productionLoading && currentView === "production-line" && !canViewProduction) setCurrentView("ah-balancer");
   }, [currentView, canViewProduction, productionLoading]);
 
+  // Redirect away from the supermarket without sales or production access
+  const canViewSupermarket = canUsePriceCalculator || canViewProduction;
+  useEffect(() => {
+    if (!salesLoading && !productionLoading && currentView === "supermarket" && !canViewSupermarket) setCurrentView("ah-balancer");
+  }, [currentView, canViewSupermarket, salesLoading, productionLoading]);
+  const supermarketAccess = useMemo(
+    () => ({ canBlock: canUsePriceCalculator, canLead: canAdminSales, canManage: canManageWorkOrders, canPack: canRecordProduction || canManageWorkOrders }),
+    [canUsePriceCalculator, canAdminSales, canManageWorkOrders, canRecordProduction]
+  );
+
   // Redirect away from inventory/accounting views if user doesn't have permission
   useEffect(() => {
     const restrictedViews = ["inventory", "accounting"];
@@ -222,7 +233,11 @@ function MainApp() {
         id: "production",
         label: "Production",
         breadcrumb: "Production",
-        items: canViewProduction ? [{ id: "production-line", label: "Production line", description: "Packs at each stage, work orders against the promised date, the bottleneck (KAN-231)" }] : [],
+        items: canViewProduction ? [
+          { id: "production-line", label: "Production line", description: "Packs at each stage, work orders against the promised date, the bottleneck (KAN-231)" },
+          // Sales sees it in the Sales group
+          ...(canUsePriceCalculator ? [] : [{ id: "supermarket", label: "Supermarket", description: "Battery stock before packing and finished: load, pack, dispatch, stock held by sales" }]),
+        ] : [],
       },
       {
         id: "pack",
@@ -286,6 +301,7 @@ function MainApp() {
           ...(canUsePriceCalculator ? [{ id: "sales-today", label: "Today", description: "Activities due, goals needing a next step, challenges (KAN-147)" }] : []),
           ...(canUsePriceCalculator ? [{ id: "sales-plan", label: "Plan my month", description: "Goals on your leads toward the month's kWh target; admin approves (KAN-146)" }] : []),
           ...(canUsePriceCalculator ? [{ id: "sales-targets", label: "Targets", description: "Monthly kWh and revenue target against orders won (KAN-145)" }] : []),
+          ...(canUsePriceCalculator ? [{ id: "supermarket", label: "Supermarket", description: "Batteries in stock: check an order, block stock for 1 hour, confirm or release" }] : []),
           ...(canUsePriceCalculator ? [{ id: "sales-price-lists", label: "Price lists", description: "Choose the lead, tick the batteries, send the price list; price lists sent (KAN-143)" }] : []),
           ...(canUsePriceCalculator ? [{ id: "sales-leads", label: "Leads", description: "Your leads, the batteries they want and their price lists (KAN-141)" }] : []),
           ...(canUsePriceCalculator ? [{ id: "sales-price-calculator", label: "Price calculator", description: "Price of LFP and NMC packs: V × Ah × price per Wh, with 18% GST" }] : []),
@@ -532,6 +548,7 @@ function MainApp() {
             {currentView === "marketing-expo-leads" && canRecordExpoLeads && currentUser && (
               <ExpoLeads api={expoLeads} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={canAdminMarketing} />
             )}
+            {currentView === "supermarket" && canViewSupermarket && <Supermarket api={supermarket} access={supermarketAccess} meId={currentUser?.id ?? null} />}
             {currentView === "production-line" && canViewProduction && <ProductionLine api={production} isAdmin={canAdminProduction} canRecord={canRecordProduction} canManageOrders={canManageWorkOrders} />}
             {currentView === "inventory" && <InventoryManagement />}
             {currentView === "accounting" && <AccountingDashboard />}
