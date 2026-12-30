@@ -2,7 +2,7 @@
  * Vehicle and unit register (vs_vehicles, vs_units). The normalising rules mirror the database
  * triggers, so a lookup finds what the database stored.
  */
-import type { UnitKind, Unit, Vehicle } from './types.ts';
+import type { ServiceType, UnitKind, Unit, Vehicle } from './types.ts';
 
 /** Registration / chassis number as stored: upper case, letters and digits only (null when empty). */
 export const normalizeNumber = (value: string | null | undefined): string | null => {
@@ -84,6 +84,16 @@ export const componentLabel = (kind: UnitKind | null): string => (kind ? UNIT_KI
 /** The usual kind of unit for a service type (by its prefix). */
 export const defaultUnitKind = (serviceTypeCode: string | null | undefined): UnitKind =>
   serviceTypeCode === 'BS' ? 'battery_pack' : serviceTypeCode === 'ES' ? 'controller' : 'other';
+
+/**
+ * The service type this unit normally goes to, when it is not the one chosen: a controller, charger or motor on Battery
+ * service, or a battery pack on Electronics service. The type of a job card cannot change later, and with the wrong one
+ * it gets no checklist. Null = nothing to warn about.
+ */
+export function betterServiceType<T extends Pick<ServiceType, 'code' | 'active'>>(chosen: T | null, kind: UnitKind | null | undefined, types: T[]): T | null {
+  const code = chosen?.code === 'BS' && (kind === 'controller' || kind === 'charger' || kind === 'motor') ? 'ES' : chosen?.code === 'ES' && kind === 'battery_pack' ? 'BS' : null;
+  return code ? (types.find((t) => t.code === code && t.active) ?? null) : null;
+}
 
 /** "TN01AB1234" or "Chassis MB123456". */
 export const vehicleNumber = (v: Pick<Vehicle, 'registration_type' | 'reg_no' | 'chassis_no'>): string =>

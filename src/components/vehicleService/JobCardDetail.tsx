@@ -2023,6 +2023,9 @@ function InspectionTab({
 }: TabProps & { problemTypes: ProblemType[]; technicians: Technician[]; stage: ServiceStage | null; calendar: ShopCalendar | null }) {
   const who = (id: string | null | undefined) => (id ? (technicians.find((t) => t.id === id)?.name ?? null) : null);
   const general = checksFor(bundle.checks, null);
+  /** the last load found no check for this job card */
+  const [noneFound, setNoneFound] = useState(false);
+  const unitKind = bundle.card.unit?.kind ?? null;
   const typeName = (id: string | null) => problemTypes.find((t) => t.id === id)?.name;
   const problemLabel = (id: string | null) => {
     const i = bundle.problems.findIndex((p) => p.id === id);
@@ -2077,9 +2080,17 @@ function InspectionTab({
           <div className="flex flex-wrap items-center gap-3 text-sm text-genie-text-secondary">
             No general checks on this job card.
             {editable && (
-              <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => run(() => api.addGeneralChecklist(bundle.card.id, bundle.card.service_type_id, bundle.card.visit_kind))}>
+              <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => run(async () => setNoneFound((await api.addGeneralChecklist(bundle.card.id, bundle.card.service_type_id, bundle.card.visit_kind, unitKind)) === 0))}>
                 Load the general checklist
               </button>
+            )}
+            {noneFound && (
+              <KindNotice
+                title={`No general checks are set up for this ${unitKind ? UNIT_KIND_LABEL[unitKind].toLowerCase() : 'job card'}.`}
+                next="Next: add them in Service set-up → General checklist of this service type, then load again."
+              >
+                {unitKind ? 'Also check that the job card has the right service type.' : 'Nothing was added.'}
+              </KindNotice>
             )}
           </div>
         ) : (

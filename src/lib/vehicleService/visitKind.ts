@@ -6,7 +6,8 @@
  * - field: service at the customer's place (flow in KAN-127).
  * Mirrors vs_job_cards.visit_kind, vs_checklist_items.visit_kinds and vs_set_visit_kind.
  */
-import type { ChecklistItem, JobCard, JobCardPhase, ServiceType, VehicleServiceAccess, VisitKind } from './types.ts';
+import { fitsUnitKind } from './register.ts';
+import type { UnitKind, ChecklistItem, JobCard, JobCardPhase, ServiceType, VehicleServiceAccess, VisitKind } from './types.ts';
 
 export const VISIT_KINDS: VisitKind[] = ['general', 'problem', 'field'];
 
@@ -54,3 +55,7 @@ export const VISIT_KIND_SETS: Array<{ key: string; value: VisitKind[] | null; la
 /** The set-up choice key of an item's visit kinds (order-insensitive). */
 export const visitKindSetKey = (kinds: VisitKind[] | null | undefined): string =>
   !kinds?.length || kinds.length === VISIT_KINDS.length ? 'all' : VISIT_KINDS.filter((k) => kinds.includes(k)).join('+');
+
+/** The general checks a job card gets, for its visit kind and its unit's kind (as the database does for a new card). */
+export const generalChecksFor = <T extends Pick<ChecklistItem, 'visit_kinds' | 'unit_kind'>>(items: T[], visitKind: VisitKind | null | undefined, unitKind: UnitKind | null | undefined): T[] =>
+  items.filter((i) => appliesToVisit(i, visitKind) && fitsUnitKind(i, unitKind));
