@@ -4456,3 +4456,78 @@ export const production = {
     spData(await supabase.from('mf_stages').update({ budget_minutes: budgetMinutes, parallel }).eq('id', stageId).select('id').single())
   }
 }
+
+// Supermarket (phase 1): battery stock before packing and finished; blocks for 1 hour (migration 20261230090000_supermarket).
+const SM_UNIT_COLUMNS = 'id, number, serial, pack_model_id, stage, reserved, block_id, mf_pack_id, mf_packs(status)'
+/** Supabase returns at most 1000 rows at once. */
+const SM_PAGE = 1000
+
+export const supermarket = {
+  /** Stock per battery, the blocks and batteries the user may see (a salesperson: the own ones), and names. */
+  async load() {
+    const since = new Date(Date.now() - 30 * 86400000).toISOString()
+    const allUnits = async () => {
+      const rows = []
+      for (let from = 0; ; from += SM_PAGE) {
+        const page = spData(await supabase.from('sm_units').select(SM_UNIT_COLUMNS).eq('status', 'in_stock').order('number').range(from, from + SM_PAGE - 1)) || []
+        rows.push(...page)
+        if (page.length < SM_PAGE) return rows
+      }
+    }
+    const [models, stock, blocks, units, names] = await Promise.all([
+      supabase.from('sp_packs').select('id, chemistry, voltage_v, capacity_ah, active').order('chemistry').order('voltage_v').order('capacity_ah'),
+      supabase.rpc('sm_stock'),
+      supabase.from('sm_blocks').select('id, number, customer_name, note, status, expires_at, blocked_by, created_at, end_reason, sm_block_lines(block_id, pack_model_id, wanted, blocked)').or(`status.in.(blocked,confirmed),created_at.gte.${since}`).order('created_at', { ascending: false }),
+      allUnits(),
+      supabase.rpc('sm_people')
+    ])
+    const blockRows = spData(blocks) || []
+    return {
+      models: (spData(models) || []).map((m) => ({ ...m, voltage_v: Number(m.voltage_v), capacity_ah: Number(m.capacity_ah) })),
+      stock: (spData(stock) || []).map((s) => ({ ...s, free: Number(s.free), blocked: Number(s.blocked), reserved: Number(s.reserved) })),
+      blocks: blockRows.map(({ sm_block_lines: _lines, ...b }) => b),
+      lines: blockRows.flatMap((b) => b.sm_block_lines || []),
+      units: units.map(({ mf_packs: pack, ...u }) => ({ ...u, on_line: pack?.status === 'in_line' })),
+      names: Object.fromEntries((spData(names) || []).map((n) => [n.user_id, n.name]))
+    }
+  },
+
+  /** Sales: hold free stock for 1 hour; lines [{ pack_model_id, wanted, block }]. Returns the block id. */
+  async block(customer, lines, note) {
+    return spData(await supabase.rpc('sm_block', { p_customer: customer, p_lines: lines, p_note: note || null }))
+  },
+
+  async confirm(blockId) {
+    spData(await supabase.rpc('sm_confirm_block', { p_block: blockId }))
+  },
+
+  async release(blockId, reason) {
+    spData(await supabase.rpc('sm_release_block', { p_block: blockId, p_reason: reason || null }))
+  },
+
+  /** Sales admin: a full hour from now. */
+  async extend(blockId) {
+    spData(await supabase.rpc('sm_extend_block', { p_block: blockId }))
+  },
+
+  /** Production planner or admin: batteries counted by hand. */
+  async loadStock(modelId, stage, quantity, serials) {
+    return spData(await supabase.rpc('sm_load', { p_model: modelId, p_stage: stage, p_quantity: quantity, p_serials: serials.length ? serials : null }))
+  },
+
+  async markPacked(unitIds) {
+    spData(await supabase.rpc('sm_mark_packed', { p_units: unitIds }))
+  },
+
+  async dispatch(unitIds) {
+    spData(await supabase.rpc('sm_dispatch', { p_units: unitIds }))
+  },
+
+  async remove(unitId, reason) {
+    spData(await supabase.rpc('sm_remove_unit', { p_unit: unitId, p_reason: reason }))
+  },
+
+  async free(unitId, reason) {
+    spData(await supabase.rpc('sm_free_unit', { p_unit: unitId, p_reason: reason }))
+  }
+}

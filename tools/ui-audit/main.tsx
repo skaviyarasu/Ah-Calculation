@@ -54,6 +54,8 @@ import { PACK_BALANCING_SAMPLE } from './packBalancingFixtures.ts';
 import { expoLeadsApi } from './marketingFixtures.ts';
 import ProductionLine from '../../src/components/production/ProductionLine.tsx';
 import { PRODUCTION_NOW, productionApi } from './productionFixtures.ts';
+import Supermarket from '../../src/components/supermarket/Supermarket.tsx';
+import { EVERYTHING, PLANNER, SALES, SUPERMARKET_NOW, supermarketApi } from './supermarketFixtures.ts';
 import PullToRefresh from '../../src/components/PullToRefresh.tsx';
 import UnassignedCells from '../../src/components/UnassignedCells.tsx';
 import { naCellsProps } from './gradingFixtures.ts';
@@ -119,6 +121,11 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'production-orders': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin nowMs={PRODUCTION_NOW} initialTab="orders" /> },
   'production-planner': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin={false} canRecord={false} canManageOrders nowMs={PRODUCTION_NOW} initialTab="orders" /> },
   'production-planner-line': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin={false} canRecord={false} canManageOrders nowMs={PRODUCTION_NOW} initialTab="line" /> },
+  // Supermarket: a salesperson, everything (admin), and the production planner.
+  'supermarket-stock': { label: 'Supermarket', render: () => <Supermarket api={supermarketApi} access={SALES} meId="u-me" nowMs={SUPERMARKET_NOW} initialTab="stock" /> },
+  'supermarket-my-blocks': { label: 'Supermarket', render: () => <Supermarket api={supermarketApi} access={SALES} meId="u-me" nowMs={SUPERMARKET_NOW} initialTab="blocks" /> },
+  'supermarket-blocks': { label: 'Supermarket', render: () => <Supermarket api={supermarketApi} access={EVERYTHING} meId="u-me" nowMs={SUPERMARKET_NOW} initialTab="blocks" /> },
+  'supermarket-store': { label: 'Supermarket', render: () => <Supermarket api={supermarketApi} access={PLANNER} meId="u-me" nowMs={SUPERMARKET_NOW} initialTab="store" /> },
   'pack-balancing': { label: 'Pack balancing', render: () => <PackBalancing initial={PACK_BALANCING_SAMPLE} /> },
   'pack-balancing-result': { label: 'Pack balancing', render: () => <PackBalancing initial={PACK_BALANCING_SAMPLE} iterateOnOpen /> },
   'admin-reset-password': { label: 'Admin Studio', render: () => <div className="bg-blue-50 p-4"><ResetPassword api={{ setPassword: async () => ({}) }} userId="3f2b8c1e-4a5d-4e6f-9a0b-1c2d3e4f5a6b" userLabel="Ravi" initialOpen /></div> },

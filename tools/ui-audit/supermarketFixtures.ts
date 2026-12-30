@@ -1,0 +1,46 @@
+import type { SupermarketApi, SupermarketData } from '../../src/components/supermarket/Supermarket.tsx';
+
+/** Supermarket sample data (not real): two battery models with stock, one without; a block, a confirmed order, an ended one. */
+export const SUPERMARKET_NOW = Date.parse('2026-12-30T08:30:00Z');
+const at = (min: number) => new Date(SUPERMARKET_NOW + min * 60000).toISOString();
+const unit = (n: number, pack_model_id: string, stage: 'finished' | 'before_packing', more: Partial<SupermarketData['units'][number]> = {}) => ({
+  id: `u${n}`, number: `SM-${String(n).padStart(5, '0')}`, serial: null, pack_model_id, stage, reserved: false, block_id: null, mf_pack_id: null, on_line: false, ...more,
+});
+const data: SupermarketData = {
+  models: [
+    { id: 'm1', chemistry: 'LFP', voltage_v: 51.2, capacity_ah: 100, active: true },
+    { id: 'm2', chemistry: 'LFP', voltage_v: 60.8, capacity_ah: 30, active: true },
+    { id: 'm3', chemistry: 'NMC', voltage_v: 48, capacity_ah: 30, active: true },
+  ],
+  stock: [
+    { pack_model_id: 'm1', stage: 'finished', free: 1, blocked: 2, reserved: 1 },
+    { pack_model_id: 'm1', stage: 'before_packing', free: 2, blocked: 0, reserved: 1 },
+    { pack_model_id: 'm2', stage: 'finished', free: 4, blocked: 0, reserved: 0 },
+  ],
+  blocks: [
+    { id: 'b1', number: 'BL-2026-0003', customer_name: 'Sri Balaji EV Motors', note: 'Needs them on Friday', status: 'blocked', expires_at: at(42), blocked_by: 'u-me', created_at: at(-18), end_reason: null },
+    { id: 'b2', number: 'BL-2026-0002', customer_name: 'Kumar Batteries', note: null, status: 'confirmed', expires_at: at(-60), blocked_by: 'u-2', created_at: at(-120), end_reason: null },
+    { id: 'b3', number: 'BL-2026-0001', customer_name: 'Selvi Autos', note: null, status: 'released', expires_at: at(-300), blocked_by: 'u-me', created_at: at(-360), end_reason: 'The hour ran out' },
+  ],
+  lines: [
+    { block_id: 'b1', pack_model_id: 'm1', wanted: 5, blocked: 2 },
+    { block_id: 'b2', pack_model_id: 'm1', wanted: 1, blocked: 1 },
+    { block_id: 'b3', pack_model_id: 'm2', wanted: 2, blocked: 2 },
+  ],
+  units: [
+    unit(1, 'm1', 'finished', { block_id: 'b1', serial: 'GN-24-0117' }), unit(2, 'm1', 'finished', { block_id: 'b1' }), unit(3, 'm1', 'finished', { block_id: 'b2' }),
+    unit(4, 'm1', 'finished'), unit(5, 'm1', 'before_packing'), unit(6, 'm1', 'before_packing'),
+    unit(7, 'm1', 'before_packing', { number: 'WO-2026-0004-01', reserved: true, mf_pack_id: 'p1', on_line: true }),
+    ...[8, 9, 10, 11].map((n) => unit(n, 'm2', 'finished')),
+  ],
+  names: { 'u-me': 'Anu', 'u-2': 'Bala' },
+};
+
+const noop = async () => undefined;
+export const supermarketApi: SupermarketApi = {
+  load: async () => structuredClone(data),
+  block: async () => 'b9', confirm: noop, release: noop, extend: noop, loadStock: async (_m, _s, n) => n, markPacked: noop, dispatch: noop, remove: noop, free: noop,
+};
+export const SALES = { canBlock: true, canLead: false, canManage: false, canPack: false };
+export const PLANNER = { canBlock: false, canLead: false, canManage: true, canPack: true };
+export const EVERYTHING = { canBlock: true, canLead: true, canManage: true, canPack: true };
