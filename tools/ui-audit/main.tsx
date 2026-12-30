@@ -61,6 +61,7 @@ import UnassignedCells from '../../src/components/UnassignedCells.tsx';
 import { naCellsProps } from './gradingFixtures.ts';
 import ResumeCheck from '../../src/components/ResumeCheck.tsx';
 import { resumeCheckFiles, resumeCheckProps } from './resumeCheckFixtures.ts';
+import { ForgotPassword, NewPassword, SignInFrame } from '../../src/components/PasswordReset.tsx';
 import LoginGate from '../../src/LoginGate.jsx';
 import { fakeApi, fullAccess, hiddenRunningApi, technicianAccess } from './fixtures.ts';
 
@@ -169,12 +170,24 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'service-skills-cell': { label: 'Technician skills (cell open)', render: () => <TechnicianSkills api={api} access={a} initialSelection={{ technicianId: 't2', problemTypeId: 'pt2' }} /> },
 };
 
+// Forgot password: ask for the email, sent, and the pages its link opens.
+const resetApi = { sendPasswordReset: async () => undefined, openResetLink: async () => undefined, setNewPassword: async () => undefined };
+const none = () => undefined;
+const newPassword = { api: resetApi, canAskAgain: true, onAskAgain: none, onCancel: none, onDone: none };
+const LOGIN_SCREENS: Record<string, React.ReactNode> = {
+  'login-forgot': <ForgotPassword api={resetApi} initialEmail="anu@example.com" onBack={none} />,
+  'login-forgot-sent': <ForgotPassword api={resetApi} initialEmail="a.rather.long.address.of.a.team.member@example.com" initialSent onBack={none} />,
+  'login-new-password': <NewPassword {...newPassword} link={{ kind: 'code', code: 'x' }} />,
+  'login-link-expired': <NewPassword {...newPassword} link={{ kind: 'expired' }} />,
+  'login-password-saved': <NewPassword {...newPassword} link={{ kind: 'session' }} initialDone />,
+};
+
 const screen = new URLSearchParams(location.search).get('screen') ?? 'job-cards';
 const groups = [{ id: 'service', label: 'Service', breadcrumb: 'Service', items: Object.entries(SCREENS).map(([id, s]) => ({ id, label: s.label, description: '' })) }];
 
 createRoot(document.getElementById('root')!).render(
   // The sign-in screen (no database configured here, so it always asks to sign in).
-  screen === 'login' ? <LoginGate>{null}</LoginGate> : <>
+  screen === 'login' ? <LoginGate>{null}</LoginGate> : LOGIN_SCREENS[screen] ? <SignInFrame>{LOGIN_SCREENS[screen]}</SignInFrame> : <>
   {/* KAN-112: as in MainApp; a refresh is counted on <html data-refreshed> for the pull check. */}
   <PullToRefresh onRefresh={() => (document.documentElement.dataset.refreshed = String(Number(document.documentElement.dataset.refreshed ?? 0) + 1))} />
   <GenieShell groups={groups} currentView={screen} onSelect={(id: string) => (location.search = `?screen=${id}`)} user={{ name: 'Kavi', roleLabel: 'Admin', place: 'Anna Nagar' }} onSignOut={() => undefined} topBarRight={null}>

@@ -384,6 +384,23 @@ export const auth = {
     return true
   },
 
+  /** Emails a link to choose a new password (see lib/passwordReset.ts). Gives no sign when the account does not exist. */
+  async sendPasswordReset(email) {
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin })
+    if (error) throw error
+  },
+
+  /** The one-time code of the email link: signs the person in. */
+  async openResetLink(code) {
+    const { error } = await supabase.auth.verifyOtp({ token_hash: code, type: 'recovery' })
+    if (error) throw error
+  },
+
+  async setNewPassword(password) {
+    const { error } = await supabase.auth.updateUser({ password })
+    if (error) throw error
+  },
+
   async getCurrentUser() {
     const { data: { user } } = await supabase.auth.getUser()
     return user
