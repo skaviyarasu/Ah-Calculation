@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { JobCard, JobCardInput, JobCardStatus, ServiceType, Unit, VehicleServiceAccess, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
-import { DELIVERY_LABEL, VISIT_KINDS, VISIT_KIND_HINT, VISIT_KIND_LABEL, defaultUnitKind, deliveryInfo, formatMinutes, siteAddressMissing, vehicleNumber, visitKindLabel, visitKindMissing } from '../../lib/vehicleService/index.ts';
+import { DELIVERY_LABEL, UNIT_KIND_LABEL, betterServiceType, VISIT_KINDS, VISIT_KIND_HINT, VISIT_KIND_LABEL, defaultUnitKind, deliveryInfo, formatMinutes, siteAddressMissing, vehicleNumber, visitKindLabel, visitKindMissing } from '../../lib/vehicleService/index.ts';
 import JobCardDetail from './JobCardDetail.tsx';
 import type { UnitChoice, VehicleChoice } from './register.tsx';
 import { ScanDialog, UnitPage, UnitPicker, VehiclePicker, registerChoiceProblem, saveRegisterChoices } from './register.tsx';
-import { ErrorBox, Field, StatusPill, errorText, field, formatDateTime, fromLocalInput, toLocalInput } from './ui.tsx';
+import { ErrorBox, Field, KindNotice, StatusPill, errorText, field, formatDateTime, fromLocalInput, toLocalInput } from './ui.tsx';
 import VoiceInput from '../VoiceInput.tsx';
 import { englishProblem } from '../../lib/speech/script.ts';
 import { useDetailHistory } from '../../hooks/useDetailHistory.ts';
@@ -154,6 +154,8 @@ export default function JobCards({ api, access, branchId, initialUnitTag, initia
 
   const typeOf = (id: string | undefined) => serviceTypes.find((t) => t.id === id) ?? null;
   const draftType = typeOf(draft?.service_type_id);
+  const unitKind = !draftType?.needs_serial || !unitChoice ? null : 'unit' in unitChoice ? unitChoice.unit.kind : unitChoice.draft.kind;
+  const better = betterServiceType(draftType, unitKind, serviceTypes);
   const isField = Boolean(draftType?.uses_visit_kinds && draft?.visit_kind === 'field');
 
   useEffect(() => {
@@ -333,6 +335,16 @@ export default function JobCards({ api, access, branchId, initialUnitTag, initia
                   serviceType={draftType}
                   defaultKind={defaultUnitKind(draftType.code)}
                 />
+              )}
+              {better && unitKind && (
+                <div className="flex flex-col gap-2">
+                  <KindNotice title={`A ${UNIT_KIND_LABEL[unitKind].toLowerCase()} normally goes to ${better.name}.`} next="Check this now: the service type cannot be changed later.">
+                    Under {draftType.name} the job card may get no checklist, and then the technician cannot start the inspection.
+                  </KindNotice>
+                  <button type="button" className="genie-btn-secondary h-auto min-h-12 self-start py-2" onClick={() => setDraft({ ...draft, service_type_id: better.id })}>
+                    Change to {better.name}
+                  </button>
+                </div>
               )}
               <VehiclePicker api={api} value={vehicleChoice} onChange={setVehicleChoice} required={draftType.needs_vehicle} />
               <JobCardForm value={draft} onChange={setDraft} serviceType={draftType} />

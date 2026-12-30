@@ -1,5 +1,6 @@
 import { liveUrl } from './speech/stream.ts'
 import { defaultWarranty, warrantyRates } from './priceCalculator/index.ts'
+import { generalChecksFor } from './vehicleService/visitKind.ts'
 import { createClient } from '@supabase/supabase-js'
 import { BACKUP_PATH, BACKUP_PROJECT_HOST, createSupabaseRoute } from './supabaseRoute.ts'
 
@@ -2901,20 +2902,20 @@ export const vehicleService = {
     vsCheck(await supabase.from('vs_job_card_checks').update(changes).eq('id', id))
   },
 
-  async addGeneralChecklist(jobCardId, serviceTypeId, visitKind = null) {
+  async addGeneralChecklist(jobCardId, serviceTypeId, visitKind, unitKind) {
     const { data: all, error } = await supabase
       .from('vs_checklist_items')
-      .select('id, label, sort_order, action_label, visit_kinds')
+      .select('id, label, sort_order, action_label, visit_kinds, unit_kind')
       .is('problem_type_id', null)
       .eq('service_type_id', serviceTypeId)
       .eq('active', true)
     if (error) throw error
-    // KAN-126: only the checks for the card's visit kind (no visit kinds = every visit).
-    const items = (all || []).filter((i) => !i.visit_kinds?.length || (visitKind && i.visit_kinds.includes(visitKind)))
-    if (!items.length) return
+    const items = generalChecksFor(all || [], visitKind, unitKind)
+    if (!items.length) return 0
     vsCheck(await supabase.from('vs_job_card_checks').insert(
       items.map((i) => ({ job_card_id: jobCardId, checklist_item_id: i.id, label: i.label, sort_order: i.sort_order, action_label: i.action_label }))
     ))
+    return items.length
   },
 
   async setVisitKind(jobCardId, kind) {

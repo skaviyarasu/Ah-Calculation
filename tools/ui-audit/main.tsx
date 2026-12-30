@@ -62,7 +62,7 @@ import { naCellsProps } from './gradingFixtures.ts';
 import ResumeCheck from '../../src/components/ResumeCheck.tsx';
 import { resumeCheckFiles, resumeCheckProps } from './resumeCheckFixtures.ts';
 import LoginGate from '../../src/LoginGate.jsx';
-import { fakeApi, fullAccess, hiddenRunningApi, technicianAccess } from './fixtures.ts';
+import { fakeApi, fullAccess, hiddenRunningApi, noChecksApi, technicianAccess } from './fixtures.ts';
 
 /** Puts sample files in the page's file input, like a user choosing them. */
 function WithFiles({ files, children }: { files: () => File[]; children: React.ReactNode }) {
@@ -91,6 +91,7 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'job-card': { label: 'Job card', render: () => <JobCardDetail api={api} access={a} jobCardId="jc1" onBack={() => undefined} /> },
   // KAN-127: a field service card on its Details tab, before and after the pick-up.
   // KAN-240: the same job card in each earlier phase (opens on that phase's tab).
+  'job-card-no-checks': { label: 'Job card without checks', render: () => <JobCardDetail api={noChecksApi} access={a} jobCardId="jc1@inspection" onBack={() => undefined} /> },
   'job-card-inspection': { label: 'Job card in Inspection', render: () => <JobCardDetail api={api} access={a} jobCardId="jc1@inspection" onBack={() => undefined} /> },
   'job-card-quotation': { label: 'Job card in Quotation', render: () => <JobCardDetail api={api} access={a} jobCardId="jc2@quotation" onBack={() => undefined} /> },
   'job-card-planning': { label: 'Job card in Planning', render: () => <JobCardDetail api={api} access={a} jobCardId="jc1@planning" onBack={() => undefined} /> },
