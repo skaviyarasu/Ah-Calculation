@@ -3,6 +3,7 @@ import { auth, supabase, inventory } from './lib/supabase';
 import wordmark from './assets/genie/genie-wordmark-reversed.png';
 import { KindNotice } from './components/vehicleService/ui.tsx';
 import { installHelpNotice, useInstallPrompt } from './lib/installPrompt.ts';
+import { signInProblem } from './lib/signInProblem.ts';
 
 export default function LoginGate({ children }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -12,6 +13,7 @@ export default function LoginGate({ children }) {
   // Form states
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   // Sign-in problem shown on the page, not in a pop-up (NFR-APP-009 rules 9 and 11, KAN-107).
   const [problem, setProblem] = useState(null);
@@ -91,15 +93,11 @@ useEffect(() => {
     setProblem(null);
     setSubmitting(true);
     try {
-      await auth.signIn(email, password);
+      await auth.signIn(email.trim(), password);
       // Success handled by auth state change listener
     } catch (error) {
       console.error('Login error:', error);
-      setProblem({
-        title: 'Could not sign you in',
-        why: error.message || 'The email or password did not match.',
-        next: 'Next: check both and try again. If you forgot your password, ask your administrator.',
-      });
+      setProblem(signInProblem(error.message));
     }
     setSubmitting(false);
   }
@@ -145,7 +143,11 @@ useEffect(() => {
           </label>
           <label className="flex flex-col gap-1">
             <span className="genie-label">Type your password</span>
-            <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="genie-field" required />
+            <input type={showPassword ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={password} onChange={(e) => setPassword(e.target.value)} className="genie-field" required />
+          </label>
+          <label className="flex min-h-12 cursor-pointer items-center gap-3 text-sm text-genie-text">
+            <input type="checkbox" className="h-5 w-5" checked={showPassword} onChange={(e) => setShowPassword(e.target.checked)} />
+            Show password
           </label>
           <button type="submit" disabled={submitting} className="genie-btn-primary h-14 w-full lg:h-12">
             {submitting ? 'Signing in…' : 'Sign in'}
