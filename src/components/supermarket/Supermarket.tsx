@@ -2,9 +2,9 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PackModel } from '../../lib/production/index.ts';
 import { modelLabel } from '../../lib/production/index.ts';
 import { loadErrorText, readWithRetry, unsavedText } from '../../lib/connection.ts';
-import type { Block, BlockLine, BlockState, OrderLineInput, StockCount, StockRow, StockStage, Unit } from '../../lib/supermarket/index.ts';
-import { STAGE_LABEL, blockState, checkOrder, isOpenBlock, loadProblem, orderProblem, serialList, stockRows, timeLeft } from '../../lib/supermarket/index.ts';
-import { Tabs } from '../production/productionParts.tsx';
+import type { Block, BlockLine, BlockRequest, BlockState, OrderLineInput, StockCount, StockRow, StockStage, Unit } from '../../lib/supermarket/index.ts';
+import { STAGE_LABEL, blockState, checkOrder, isOpenBlock, loadProblem, orderProblem, requestText, serialList, stockRows, timeLeft } from '../../lib/supermarket/index.ts';
+import { Tabs, showDate } from '../production/productionParts.tsx';
 import { ConfirmButton, ErrorBox, Field, KindNotice, LinkButton, errorText, field } from '../vehicleService/ui.tsx';
 
 export interface SupermarketData {
@@ -13,6 +13,8 @@ export interface SupermarketData {
   /** a salesperson: own blocks only (the database decides) */
   blocks: Block[];
   lines: BlockLine[];
+  /** work order requests of orders that were short */
+  requests: BlockRequest[];
   units: Unit[];
   /** who blocked: user id -> name */
   names: Record<string, string>;
@@ -21,7 +23,10 @@ export interface SupermarketData {
 export interface SupermarketApi {
   load(): Promise<SupermarketData>;
   block(customer: string, lines: { pack_model_id: string; wanted: number; block: number }[], note: string): Promise<string>;
-  confirm(blockId: string): Promise<void>;
+  /** neededOn ('' = not said): for what is short, sent to the planner as a work order request */
+  confirm(blockId: string, neededOn: string): Promise<void>;
+  /** nothing is free: the whole order goes to the planner */
+  askWorkOrder(customer: string, lines: { pack_model_id: string; quantity: number }[], neededOn: string, note: string): Promise<string>;
   release(blockId: string, reason: string): Promise<void>;
   extend(blockId: string): Promise<void>;
   loadStock(modelId: string, stage: StockStage, quantity: number, serials: string[]): Promise<number>;
@@ -151,6 +156,14 @@ export default function Supermarket({ api, access, meId, nowMs, initialTab }: { 
                 }
                 return ok;
               }}
+              onAsk={async (customer, lines, neededOn, note) => {
+                const ok = await act(() => api.askWorkOrder(customer, lines, neededOn, note));
+                if (ok) {
+                  setTab('blocks');
+                  setDone(`The order of ${count(lines.reduce((n, l) => n + l.quantity, 0))} for ${customer} went to the production planner.`);
+                }
+                return ok;
+              }}
             />
           )}
           <StockList rows={rows} />
@@ -201,9 +214,10 @@ function StockList({ rows }: { rows: StockRow[] }) {
   );
 }
 
-function OrderCheck({ rows, busy, onBlock }: { rows: StockRow[]; busy: boolean; onBlock: (customer: string, lines: { pack_model_id: string; wanted: number; block: number }[], note: string) => Promise<boolean> }) {
+function OrderCheck({ rows, busy, onBlock, onAsk }: { rows: StockRow[]; busy: boolean; onAsk: (customer: string, lines: { pack_model_id: string; quantity: number }[], neededOn: string, note: string) => Promise<boolean>; onBlock: (customer: string, lines: { pack_model_id: string; wanted: number; block: number }[], note: string) => Promise<boolean> }) {
   const [customer, setCustomer] = useState('');
   const [note, setNote] = useState('');
+  const [neededOn, setNeededOn] = useState('');
   const [lines, setLines] = useState<OrderLineInput[]>([{ pack_model_id: '', quantity: '1' }]);
   const [tried, setTried] = useState(false);
   const checked = checkOrder(lines, rows);
@@ -257,10 +271,10 @@ function OrderCheck({ rows, busy, onBlock }: { rows: StockRow[]; busy: boolean; 
       {short > 0 && (
         <KindNotice
           title={`${count(short)} short.`}
-          next={toBlock ? 'Block what is free, then ask the production planner for a work order for the rest.' : 'Nothing is free to block. Ask the production planner for a work order.'}
+          next={toBlock ? 'Block what is free and confirm the order. The rest then goes to the production planner.' : 'Nothing is free to block. Send the order to the production planner.'}
         />
       )}
-      {toBlock > 0 && (
+      {checked.length > 0 && (
         <>
           <div className="flex flex-wrap gap-3">
             <Field label="Dealer or customer name">
@@ -269,8 +283,9 @@ function OrderCheck({ rows, busy, onBlock }: { rows: StockRow[]; busy: boolean; 
             <Field label="Note (optional)">
               <input className={field} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
             </Field>
+            {toBlock === 0 && <NeededBy value={neededOn} onChange={setNeededOn} />}
           </div>
-          {tried && problem && <KindNotice title="Not blocked yet." next={problem} />}
+          {tried && problem && <KindNotice title={toBlock ? 'Not blocked yet.' : 'Not sent yet.'} next={problem} />}
           <button
             type="button"
             className="genie-btn-primary self-start"
@@ -278,10 +293,11 @@ function OrderCheck({ rows, busy, onBlock }: { rows: StockRow[]; busy: boolean; 
             onClick={async () => {
               setTried(true);
               if (problem) return;
-              await onBlock(customer.trim(), checked.map((c) => ({ pack_model_id: c.pack_model_id, wanted: c.wanted, block: c.block })), note.trim());
+              if (!toBlock) await onAsk(customer.trim(), checked.map((c) => ({ pack_model_id: c.pack_model_id, quantity: c.wanted })), neededOn, note.trim());
+              else await onBlock(customer.trim(), checked.map((c) => ({ pack_model_id: c.pack_model_id, wanted: c.wanted, block: c.block })), note.trim());
             }}
           >
-            Block {toBlock} for 1 hour
+            {toBlock ? `Block ${toBlock} for 1 hour` : 'Send to the production planner'}
           </button>
         </>
       )}
@@ -321,6 +337,7 @@ function Blocks({ api, data, access, meId, seesAll, busy, act, now }: { api: Sup
         const lines = data.lines.filter((l) => l.block_id === b.id);
         const units = data.units.filter((u) => u.block_id === b.id);
         const packed = units.filter((u) => u.stage === 'finished');
+        const request = data.requests.find((r) => r.block_id === b.id);
         const short = lines.reduce((n, l) => n + l.wanted - l.blocked, 0);
         return (
           <section key={b.id} className="genie-card">
@@ -337,7 +354,7 @@ function Blocks({ api, data, access, meId, seesAll, busy, act, now }: { api: Sup
             <ul className="text-sm">
               {lines.map((l) => (
                 <li key={l.pack_model_id}>
-                  {nameOf(l.pack_model_id)}: {l.blocked} of {l.wanted}
+                  {nameOf(l.pack_model_id)}: {l.wanted} ordered, {l.blocked} from stock
                 </li>
               ))}
             </ul>
@@ -348,13 +365,16 @@ function Blocks({ api, data, access, meId, seesAll, busy, act, now }: { api: Sup
                     Still here: {packed.length} finished, {units.length - packed.length} before packing
                   </p>
                 )}
-                {short > 0 && <p className="text-sm font-semibold text-genie-danger-fg">{short} short: needs a work order</p>}
+                {request ? (
+                  <p className={`text-sm font-semibold ${request.status === 'cancelled' ? 'text-genie-danger-fg' : ''}`}>
+                    {request.status === 'released' ? '' : `${short} ${request.status === 'open' ? 'to be made' : 'short'}. `}
+                    {requestText(request, showDate)}
+                  </p>
+                ) : (
+                  short > 0 && <p className="text-sm font-semibold text-genie-danger-fg">{short} short: {state === 'blocked' ? 'goes to the production planner when you confirm' : 'needs a work order'}</p>
+                )}
                 <div className="flex flex-wrap gap-2">
-                  {mine && state === 'blocked' && (
-                    <button type="button" className="genie-btn-primary" disabled={busy} onClick={() => act(() => api.confirm(b.id))}>
-                      Confirm order
-                    </button>
-                  )}
+                  {mine && state === 'blocked' && <ConfirmOrder short={short} busy={busy} onConfirm={(neededOn) => act(() => api.confirm(b.id, neededOn))} />}
                   {access.canLead && state === 'blocked' && (
                     <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => act(() => api.extend(b.id))}>
                       Give 1 more hour
@@ -377,6 +397,37 @@ function Blocks({ api, data, access, meId, seesAll, busy, act, now }: { api: Sup
           </section>
         );
       })}
+    </div>
+  );
+}
+
+function NeededBy({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <Field label="Needed by (optional)">
+      <input className={field} type="date" value={value} onChange={(e) => onChange(e.target.value)} />
+    </Field>
+  );
+}
+
+/** Confirms at once; when batteries are short it first asks until when they are needed. */
+function ConfirmOrder({ short, busy, onConfirm }: { short: number; busy: boolean; onConfirm: (neededOn: string) => Promise<boolean> }) {
+  const [asking, setAsking] = useState(false);
+  const [neededOn, setNeededOn] = useState('');
+  if (!asking)
+    return (
+      <button type="button" className="genie-btn-primary" disabled={busy} onClick={() => (short ? setAsking(true) : onConfirm(''))}>
+        Confirm order
+      </button>
+    );
+  return (
+    <div className="flex w-full flex-wrap items-end gap-2">
+      <NeededBy value={neededOn} onChange={setNeededOn} />
+      <button type="button" className="genie-btn-primary" disabled={busy} onClick={() => onConfirm(neededOn)}>
+        Confirm and send {short} to production
+      </button>
+      <button type="button" className="genie-btn-secondary" onClick={() => setAsking(false)}>
+        Back
+      </button>
     </div>
   );
 }

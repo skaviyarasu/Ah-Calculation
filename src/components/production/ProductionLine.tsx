@@ -19,6 +19,7 @@ import {
 import { outputSummary } from '../../lib/production/output.ts';
 import { gapText, specTimes } from '../../lib/production/specTimes.ts';
 import type { TimePair } from '../../lib/production/specTimes.ts';
+import type { PlanningData } from '../../lib/materials/index.ts';
 import { calendarFor, workingMinutes } from '../../lib/vehicleService/calendar.ts';
 import { ConfirmButton, ErrorBox, Field, KindNotice, errorText, field } from '../vehicleService/ui.tsx';
 import type { LineData, ProductionApi } from './productionParts.tsx';
@@ -69,6 +70,9 @@ export default function ProductionLine({
   initialTab?: Tab;
 }) {
   const [data, setData] = useState<LineData | null>(null);
+  /** requests and materials, planner only; its own error, so the line still works without it */
+  const [planning, setPlanning] = useState<PlanningData | null>(null);
+  const [planningError, setPlanningError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [tab, setTabState] = useState<Tab>(() => {
@@ -82,22 +86,38 @@ export default function ProductionLine({
     store(TAB_KEY, t);
   };
 
-  const reload = useCallback(async () => {
+  const reloadPlanning = useCallback(async () => {
+    if (!canManageOrders) return;
     try {
-      setData(await api.loadLine());
-      setError(null);
+      setPlanning(await api.loadPlanning());
+      setPlanningError(null);
     } catch (e) {
-      setError(`The production line could not be loaded: ${errorText(e)}`);
+      setPlanningError(`The requests and materials could not be loaded: ${errorText(e)}`);
     }
-  }, [api]);
+  }, [api, canManageOrders]);
+  const reload = useCallback(async () => {
+    const line = async () => {
+      try {
+        setData(await api.loadLine());
+        setError(null);
+      } catch (e) {
+        setError(`The production line could not be loaded: ${errorText(e)}`);
+      }
+    };
+    await Promise.all([line(), reloadPlanning()]);
+  }, [api, reloadPlanning]);
   useEffect(() => {
     reload();
   }, [reload]);
   useEffect(() => {
     if (nowMs) return undefined;
-    const t = setInterval(() => setTicker(Date.now()), 60000);
+    const t = setInterval(() => {
+      setTicker(Date.now());
+      // new requests from sales show without opening the page again
+      if (document.visibilityState !== 'hidden') void reloadPlanning();
+    }, 60000);
     return () => clearInterval(t);
-  }, [nowMs]);
+  }, [nowMs, reloadPlanning]);
 
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -120,6 +140,7 @@ export default function ProductionLine({
     [data, stats, calendar, now],
   );
   const late = views.filter((v) => v.outlook === 'late').length;
+  const toRelease = planning?.requests.filter((r) => r.status === 'open').length ?? 0;
 
   if (!data)
     return (
@@ -132,7 +153,7 @@ export default function ProductionLine({
   const tabs: { id: Tab; label: string; alert?: boolean }[] = [
     { id: 'line', label: 'Line' },
     { id: 'output', label: 'Output' },
-    { id: 'orders', label: late ? `Work orders · ${late} late` : 'Work orders', alert: late > 0 },
+    { id: 'orders', label: `Work orders${toRelease ? ` (${toRelease} new)` : ''}${late ? ` · ${late} late` : ''}`, alert: late > 0 },
     { id: 'flow', label: 'Bottleneck' },
     { id: 'times', label: 'Times' },
     ...(isAdmin ? [{ id: 'setup' as Tab, label: 'Set-up' }] : []),
@@ -144,7 +165,7 @@ export default function ProductionLine({
       <ErrorBox message={error} />
       {tab === 'line' && <LineTab api={api} data={data} stats={stats} now={now} busy={busy} act={act} calendar={calendar} readOnly={!canRecord} />}
       {tab === 'output' && <OutputTab data={data} now={now} calendar={calendar} />}
-      {tab === 'orders' && <WorkOrders api={api} data={data} views={views} isAdmin={isAdmin} canManage={canManageOrders} busy={busy} act={act} now={now} calendar={calendar} />}
+      {tab === 'orders' && <WorkOrders api={api} data={data} planning={planning} planningError={planningError} views={views} isAdmin={isAdmin} canManage={canManageOrders} busy={busy} act={act} now={now} calendar={calendar} />}
       {tab === 'flow' && <FlowTab data={data} now={now} calendar={calendar} views={views} />}
       {tab === 'times' && <TimesTab data={data} now={now} calendar={calendar} />}
       {tab === 'setup' && isAdmin && <SetupTab api={api} data={data} stats={stats} busy={busy} act={act} />}

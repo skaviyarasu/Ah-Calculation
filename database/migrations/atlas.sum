@@ -1,4 +1,4 @@
-h1:nCqzwAWWLmR6Q+5ezShn0Q2yIg42yUeCpTb8k3ptjvw=
+h1:r0BYp4eKUnE+IFVy3AntP53/FDcJ9LS1mCiezta1vDE=
 20261207113121_baseline.sql h1:4MPvfJVF34sxPbj3B5957a5EBvwDEpdtRRNfJRJCMS4=
 20261209082929_function_privileges.sql h1:t8c5i3m83bm+o3wn6BkXYhjtXIDoHkA8pLrNyyLjMF8=
 20261209092601_vehicle_service.sql h1:fKc/qzeBJIRWBGAk35bL1tE+qkIu2R8Wr6MXP7Mn3R0=
@@ -63,3 +63,4 @@ h1:nCqzwAWWLmR6Q+5ezShn0Q2yIg42yUeCpTb8k3ptjvw=
 20261229090000_admin_lead_comment.sql h1:1ab6NgTVdlaK0NPZ+s0VeGQiP3nAr+hHgiz2Hw4q6J0=
 20261229100000_goal_from_models.sql h1:vsrtDzjakFecCMORz4pLJXG9VRYKy8f0Z9Jp3vYUsls=
 20261230090000_supermarket.sql h1:Da0XkoUQMTm3/jmBVUM5dUR+OrG+ejKRpnkuv6y6dAM=
+20261230150000_materials_and_requests.sql h1:K8JPn6u/KMAx59+nFvsPTOK+PGq+H69z2xCPi0FXsUA=

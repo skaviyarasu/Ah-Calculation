@@ -1,4 +1,5 @@
 /** KAN-231: a sample pack line for the Production line screen (fixed "now", so forecasts are stable). */
+import { planning } from './materialsFixtures.ts';
 import type { LineData, ProductionApi } from '../../src/components/production/productionParts.tsx';
 import type { Pack, StageLog } from '../../src/lib/production/index.ts';
 
@@ -89,7 +90,11 @@ export const productionApi: ProductionApi = {
   startStage: noop,
   finishStage: noop,
   failAgeing: noop,
+  loadPlanning: async () => structuredClone(planning),
   createWorkOrder: async () => 'w9',
+  keepWorkOrderWaiting: noop,
+  releaseRequest: async () => 'w9',
+  cancelRequest: noop,
   updateWorkOrder: noop,
   cancelWorkOrder: noop,
   correctLog: noop,
