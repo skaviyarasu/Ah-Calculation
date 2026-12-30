@@ -1,7 +1,7 @@
 import { isConnectionError } from './connection.ts';
 
 /** What the sign-in page shows when signing in fails: a wrong password and a missing connection need different steps. */
-export function signInProblem(message: string | undefined): { title: string; why: string; next: string } {
+export function signInProblem(message: string | undefined, canReset = false): { title: string; why: string; next: string } {
   if (message && isConnectionError(message))
     return {
       title: 'No connection to the server',
@@ -12,7 +12,7 @@ export function signInProblem(message: string | undefined): { title: string; why
     return {
       title: 'Email or password is wrong',
       why: 'The server was reached, but this email and password do not match an account.',
-      next: 'Next: tick Show password and type both again by hand. If it still fails, ask your administrator to reset your password.',
+      next: `Next: tick Show password and type both again by hand. If it still fails, ${canReset ? 'tap Forgot password' : 'ask your administrator to reset your password'}.`,
     };
   return { title: 'Could not sign you in', why: message, next: 'Next: try again. If it still fails, show this message to your administrator.' };
 }

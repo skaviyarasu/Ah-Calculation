@@ -1,9 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { auth, supabase, inventory } from './lib/supabase';
-import wordmark from './assets/genie/genie-wordmark-reversed.png';
 import { KindNotice } from './components/vehicleService/ui.tsx';
 import { installHelpNotice, useInstallPrompt } from './lib/installPrompt.ts';
 import { signInProblem } from './lib/signInProblem.ts';
+import { readResetLink } from './lib/passwordReset.ts';
+import { ForgotPassword, NewPassword, SignInFrame } from './components/PasswordReset.tsx';
+
+/** "Forgot password?" is shown only once Supabase can send email to the team (own email sender set up). */
+const RESET_EMAIL_ON = import.meta.env.VITE_PASSWORD_RESET_EMAIL === 'on';
+/** Read before Supabase clears the address (it does so after its first request). */
+const openedWith = readResetLink(window.location.hash);
 
 export default function LoginGate({ children }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -15,11 +21,26 @@ export default function LoginGate({ children }) {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [forgot, setForgot] = useState(false);
+  const [resetLink, setResetLink] = useState(openedWith);
   // Sign-in problem shown on the page, not in a pop-up (NFR-APP-009 rules 9 and 11, KAN-107).
   const [problem, setProblem] = useState(null);
   // KAN-119: install from the sign-in screen too (Android Chrome offers it before anyone signs in).
   const { canInstall, help: installHelp, install } = useInstallPrompt();
   const [installSteps, setInstallSteps] = useState(null);
+
+  // The email link, also when Genie is already open in this tab. The code does not stay in the address or history.
+  useEffect(() => {
+    const read = () => {
+      const link = readResetLink(window.location.hash);
+      if (!link) return;
+      setResetLink(link);
+      if (link.kind !== 'session') window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    };
+    read();
+    window.addEventListener('hashchange', read);
+    return () => window.removeEventListener('hashchange', read);
+  }, []);
 
   // Initialize Supabase authentication
 useEffect(() => {
@@ -97,22 +118,35 @@ useEffect(() => {
       // Success handled by auth state change listener
     } catch (error) {
       console.error('Login error:', error);
-      setProblem(signInProblem(error.message));
+      setProblem(signInProblem(error.message, RESET_EMAIL_ON));
     }
     setSubmitting(false);
   }
 
-  // Genie look (Figma Cell-Grouping-UI); phone first: one column, 56 px main button (NFR-APP-008, 009).
-  const frame = (content) => (
-    <div className="flex min-h-screen items-center justify-center bg-genie-app p-4 font-body text-genie-text">
-      <div className="w-full max-w-md overflow-hidden rounded-genie-lg border border-genie-border bg-genie-surface">
-        <div className="bg-genie-primary px-6 py-5">
-          <img src={wordmark} alt="Genie" className="h-8 w-auto" />
-        </div>
-        <div className="flex flex-col gap-4 p-6">{content}</div>
-      </div>
-    </div>
-  );
+  const frame = (content) => <SignInFrame>{content}</SignInFrame>;
+
+  // Before the signed-in check: the code signs the person in before the new password is saved.
+  if (resetLink) {
+    const close = () => setResetLink(null);
+    const leave = async () => {
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      close();
+    };
+    return frame(
+      <NewPassword
+        key={resetLink.code ?? resetLink.kind}
+        api={auth}
+        link={resetLink}
+        canAskAgain={RESET_EMAIL_ON}
+        onDone={close}
+        onCancel={resetLink.kind === 'expired' ? close : leave}
+        onAskAgain={() => {
+          setForgot(true);
+          close();
+        }}
+      />,
+    );
+  }
 
   // Show loading spinner while checking authentication
   if (loading) {
@@ -123,6 +157,8 @@ useEffect(() => {
       </div>,
     );
   }
+
+  if (!isAuthenticated && forgot) return frame(<ForgotPassword api={auth} initialEmail={email} onBack={() => setForgot(false)} />);
 
   if (!isAuthenticated) {
     return frame(
@@ -152,6 +188,18 @@ useEffect(() => {
           <button type="submit" disabled={submitting} className="genie-btn-primary h-14 w-full lg:h-12">
             {submitting ? 'Signing in…' : 'Sign in'}
           </button>
+          {RESET_EMAIL_ON && (
+            <button
+              type="button"
+              className="genie-btn-secondary h-14 w-full lg:h-12"
+              onClick={() => {
+                setProblem(null);
+                setForgot(true);
+              }}
+            >
+              Forgot password?
+            </button>
+          )}
         </form>
         <p className="text-xs leading-[1.4] text-genie-text-secondary">Accounts are created by an administrator. Ask your administrator if you need access.</p>
         {canInstall && (

@@ -143,3 +143,23 @@ After setup, you'll have:
 - **Foundation for advanced features**
 
 Your AH Balancer is now enterprise-ready! 🚀
+
+## Forgot password (email reset)
+
+"Forgot password?" stays hidden until these are done, in this order:
+
+1. **Email sender:** Supabase > Authentication > Emails > SMTP Settings: turn on custom SMTP and enter your provider's
+   details. The built-in sender only reaches members of the Supabase project team, a few emails an hour.
+2. **Address:** Authentication > URL Configuration: Site URL `https://app.geniebattery.com`, and add
+   `https://app.geniebattery.com/**` to the redirect URLs.
+3. **Email text:** Authentication > Emails > Templates > Reset password. The link must open the app, not supabase.co
+   (some mobile networks block it):
+
+   ```html
+   <h2>Choose a new Genie password</h2>
+   <p>Tap the link to choose a new password. It works once and only for a short time.</p>
+   <p><a href="{{ .SiteURL }}/#reset={{ .TokenHash }}">Choose a new password</a></p>
+   <p>Did not ask for this? Ignore this email; your password stays the same.</p>
+   ```
+4. **Switch it on:** Vercel > ah-calculation > Settings > Environment Variables: `VITE_PASSWORD_RESET_EMAIL` = `on` for
+   Production, then redeploy.
