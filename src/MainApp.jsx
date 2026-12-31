@@ -91,6 +91,8 @@ function MainApp() {
   // KAN-259: a lead's "Set a goal" → Plan my month with that lead chosen; KAN-260: the admin opens a salesperson's plan.
   const [goalLead, setGoalLead] = useState(null);
   const [planToReview, setPlanToReview] = useState(null);
+  // KAN-270: the month chosen on the lead (this or next month)
+  const [planMonth, setPlanMonth] = useState(undefined);
   const openView = useCallback((view) => {
     recordView(view);
     setCurrentView(view);
@@ -519,8 +521,8 @@ function MainApp() {
             {currentView === "sales-leads" && canUsePriceCalculator && currentUser && (
               <Leads key={leadToOpen ?? "list"} api={salesLeads} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={canAdminSales} initial={leadToOpen ? { openLeadId: leadToOpen } : undefined}
                 onMakeJobCard={canViewJobCards && canManageJobCards ? (customer) => { setJobCardCustomer(customer); openView("job-cards"); } : undefined}
-                onSetGoal={(leadId) => { setPlanToReview(null); setGoalLead(leadId); openView("sales-plan"); }}
-                onReviewPlan={canAdminSales ? (ownerId) => { setGoalLead(null); setPlanToReview(ownerId); openView("sales-plan"); } : undefined} />
+                onSetGoal={(leadId, month) => { setPlanMonth(month); setPlanToReview(null); setGoalLead(leadId); openView("sales-plan"); }}
+                onReviewPlan={canAdminSales ? (ownerId, month) => { setPlanMonth(month); setGoalLead(null); setPlanToReview(ownerId); openView("sales-plan"); } : undefined} />
             )}
             {currentView === "sales-dashboard" && canUsePriceCalculator && currentUser && (
               <SalesDashboard api={salesDashboard} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={canAdminSales} />
@@ -529,7 +531,7 @@ function MainApp() {
               <Today api={salesActivities} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={canAdminSales} />
             )}
             {currentView === "sales-plan" && canUsePriceCalculator && currentUser && (
-              <GoalPlan key={goalLead ?? planToReview ?? "plan"} api={salesGoals} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={canAdminSales} initial={goalLead ? { leadId: goalLead } : planToReview ? { review: planToReview } : undefined} />
+              <GoalPlan key={goalLead ?? planToReview ?? "plan"} api={salesGoals} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={canAdminSales} initial={goalLead ? { leadId: goalLead, month: planMonth } : planToReview ? { review: planToReview, month: planMonth } : undefined} />
             )}
             {currentView === "sales-targets" && canUsePriceCalculator && currentUser && (
               <Targets api={salesTargets} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={canAdminSales} />
