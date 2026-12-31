@@ -175,6 +175,17 @@
   .genie-choice-selected {
     @apply genie-choice border-2 border-genie-primary bg-genie-selected font-semibold text-genie-primary;
   }
+  /* A table whose rows wrap on a phone, so nothing is cut off at the side. data-label = the column name, shown there. */
+  @media (max-width: 639px) {
+    .genie-rows, .genie-rows > tbody { display: block; width: 100%; }
+    .genie-rows > thead { display: none; }
+    .genie-rows > tbody > tr { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; padding: 8px 0; }
+    .genie-rows > tbody > tr > td { display: block; width: auto; max-width: 100%; padding: 4px 0; text-align: left; }
+    .genie-rows > tbody > tr > td:empty { display: none; }
+    .genie-rows > tbody > tr > td[data-label]::before { content: attr(data-label); display: block; font-size: 12px; color: var(--genie-text-secondary); }
+    .genie-rows > tbody > tr > td.genie-row-actions { flex-basis: 100%; white-space: normal; }
+    .genie-rows > tbody > tr > td.genie-row-half { flex: 1 1 40%; min-width: 0; }
+  }
   .genie-pill {
     @apply inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-medium leading-[1.4];
   }

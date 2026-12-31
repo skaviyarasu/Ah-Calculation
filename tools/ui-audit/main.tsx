@@ -106,6 +106,8 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'service-measures': { label: 'Customer measures', render: () => <CustomerMeasures api={api} /> },
   'service-problem-solving': { label: 'Problem solving', render: () => <ProblemSolving api={api} access={a} /> },
   'service-setup': { label: 'Service set-up', render: () => <ServiceSetup api={api} branchId="b1" /> },
+  // each part of the set-up, on a service type with components
+  ...Object.fromEntries((['checklist', 'problems', 'spares', 'stages', 'targets', 'technicians', 'types', 'calendar', 'vendors', 'models', 'reasons'] as const).map((part) => [`service-setup-${part}`, { label: 'Service set-up', render: () => <ServiceSetup api={api} branchId="b1" initial={{ part, typeId: 'es' }} /> }])),
   'service-skills': { label: 'Technician skills', render: () => <TechnicianSkills api={api} access={a} /> },
   'service-time': { label: 'Technician time', render: () => <TechnicianTime api={api} access={a} /> },
   'service-time-open': { label: 'Technician time (days open)', render: () => <TechnicianTime api={api} access={a} initialTechnicianId="t1" /> },
