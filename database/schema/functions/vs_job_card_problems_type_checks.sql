@@ -12,8 +12,8 @@ BEGIN
     WHERE c.problem_id = NEW.id AND c.result IS NULL AND c.checklist_item_id IS NOT NULL;
   END IF;
   IF NEW.problem_type_id IS NOT NULL THEN
-    INSERT INTO vs_job_card_checks (job_card_id, problem_id, checklist_item_id, label, sort_order)
-    SELECT NEW.job_card_id, NEW.id, i.id, i.label, i.sort_order
+    INSERT INTO vs_job_card_checks (job_card_id, problem_id, checklist_item_id, label, sort_order, answer_format, problem_answer, photo_when_not_ok)
+    SELECT NEW.job_card_id, NEW.id, i.id, i.label, i.sort_order, i.answer_format, i.problem_answer, i.photo_when_not_ok
     FROM vs_checklist_items i
     WHERE i.problem_type_id = NEW.problem_type_id AND i.active
       AND NOT EXISTS (SELECT 1 FROM vs_job_card_checks c WHERE c.problem_id = NEW.id AND c.checklist_item_id = i.id);

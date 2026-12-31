@@ -19,6 +19,7 @@ import DeviationsReport from '../../src/components/vehicleService/DeviationsRepo
 import CustomerMeasures from '../../src/components/vehicleService/CustomerMeasures.tsx';
 import ProblemSolving from '../../src/components/vehicleService/ProblemSolving.tsx';
 import ServiceSetup from '../../src/components/vehicleService/ServiceSetup.tsx';
+import { InspectionTile } from '../../src/components/vehicleService/MyInspection.tsx';
 import MyWork from '../../src/components/vehicleService/MyWork.tsx';
 import TechnicianSkills from '../../src/components/vehicleService/TechnicianSkills.tsx';
 import TechnicianTime from '../../src/components/vehicleService/TechnicianTime.tsx';
@@ -64,7 +65,7 @@ import { naCellsProps } from './gradingFixtures.ts';
 import ResumeCheck from '../../src/components/ResumeCheck.tsx';
 import { resumeCheckFiles, resumeCheckProps } from './resumeCheckFixtures.ts';
 import LoginGate from '../../src/LoginGate.jsx';
-import { fakeApi, fullAccess, hiddenRunningApi, noChecksApi, technicianAccess } from './fixtures.ts';
+import { fakeApi, fullAccess, hiddenRunningApi, inspectionStage, noChecksApi, questionsApi, runningInspection, technicianAccess } from './fixtures.ts';
 
 /** Puts sample files in the page's file input, like a user choosing them. */
 function WithFiles({ files, children }: { files: () => File[]; children: React.ReactNode }) {
@@ -93,6 +94,11 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'job-card': { label: 'Job card', render: () => <JobCardDetail api={api} access={a} jobCardId="jc1" onBack={() => undefined} /> },
   // KAN-127: a field service card on its Details tab, before and after the pick-up.
   // KAN-240: the same job card in each earlier phase (opens on that phase's tab).
+  'job-card-questions': { label: 'Job card with questions', render: () => <JobCardDetail api={questionsApi} access={a} jobCardId="jc1@inspection" onBack={() => undefined} /> },
+  'service-my-inspection': {
+    label: 'My work',
+    render: () => <InspectionTile inspection={runningInspection()} stage={inspectionStage} main otherRunning={null} now={Date.now()} busy={false} canAct api={questionsApi} act={async (f) => (await f(), true)} />,
+  },
   'job-card-no-checks': { label: 'Job card without checks', render: () => <JobCardDetail api={noChecksApi} access={a} jobCardId="jc1@inspection" onBack={() => undefined} /> },
   'job-card-inspection': { label: 'Job card in Inspection', render: () => <JobCardDetail api={api} access={a} jobCardId="jc1@inspection" onBack={() => undefined} /> },
   'job-card-quotation': { label: 'Job card in Quotation', render: () => <JobCardDetail api={api} access={a} jobCardId="jc2@quotation" onBack={() => undefined} /> },

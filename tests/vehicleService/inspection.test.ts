@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canMovePhaseBack, canRaiseProblem, checkProgress, checksFor, hasAction, nextPhase, notePrompt, pendingActionBlocker, pendingActions, resultLabel, resultsFor, phaseBlocker, phasesOf, previousPhase } from '../../src/lib/vehicleService/index.ts';
+import { ANSWER_CHOICES, answerChoiceOf, answerFieldsOf, canMovePhaseBack, canRaiseProblem, checkProgress, checksFor, hasAction, nextPhase, notePrompt, pendingActionBlocker, pendingActions, phaseBlocker, phasesOf, photoMissing, previousPhase, resultLabel, resultsFor } from '../../src/lib/vehicleService/index.ts';
 import type { JobCard, JobCardCheck, JobCardPhase, Problem, VehicleServiceAccess } from '../../src/lib/vehicleService/index.ts';
 
 const check = (id: string, problem: string | null, result: JobCardCheck['result'], sort = 0, raised: string | null = null): JobCardCheck => ({
@@ -133,5 +133,28 @@ describe('checks with an action (KAN-125)', () => {
   });
   it('can raise a Not OK action check as a problem', () => {
     expect(canRaiseProblem({ ...charge, result: 'not_ok' })).toBe(true);
+  });
+});
+
+describe('questions and photos', () => {
+  const yesIsProblem = { action_label: null, answer_format: 'yes_no' as const, problem_answer: 'yes' as const };
+  const noIsProblem = { ...yesIsProblem, problem_answer: 'no' as const };
+  const read = (c: typeof yesIsProblem | typeof noIsProblem) => resultsFor(c).map((r) => [resultLabel(c, r), r]);
+  it('always offers Yes, No, N/A in this order; the problem answer is stored as not_ok', () => {
+    expect(read(yesIsProblem)).toEqual([['Yes', 'not_ok'], ['No', 'ok'], ['N/A', 'na']]);
+    expect(read(noIsProblem)).toEqual([['Yes', 'ok'], ['No', 'not_ok'], ['N/A', 'na']]);
+  });
+  it('a check without a format keeps OK / Not OK / N/A', () => {
+    expect(resultsFor({}).map((r) => resultLabel({}, r))).toEqual(['OK', 'Not OK', 'N/A']);
+  });
+  it('asks for the photo only when set up, and once', () => {
+    expect(photoMissing({ photo_when_not_ok: true, photo_path: null }, false)).toBe(true);
+    expect(photoMissing({ photo_when_not_ok: true, photo_path: null }, true)).toBe(false);
+    expect(photoMissing({ photo_when_not_ok: true, photo_path: 'a/b/c.jpg' }, false)).toBe(false);
+    expect(photoMissing({ photo_when_not_ok: false }, false)).toBe(false);
+  });
+  it('set-up choices translate both ways', () => {
+    for (const { value } of ANSWER_CHOICES) expect(answerChoiceOf(answerFieldsOf(value))).toBe(value);
+    expect(answerChoiceOf({})).toBe('ok');
   });
 });

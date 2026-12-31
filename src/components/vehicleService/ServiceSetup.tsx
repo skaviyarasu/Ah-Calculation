@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { BranchSummary, ChecklistItem, ComponentSpare, DeviationReason, JobCardPhase, Login, PhaseLimit, ProblemType, ProblemTypeSpare, ServiceStage, ServiceType, ShopCalendar, ShopHours, NonProductiveReason, Technician, UnitKind, Vendor, VehicleModel, VehicleServiceApi, WaitingReason } from '../../lib/vehicleService/index.ts';
 import { modelNameProblem, typedNotInList } from '../../lib/vehicleService/index.ts';
-import { DEFAULT_GST_PCT, PHASES, PHASE_LABEL, UNIT_KINDS, VISIT_KIND_SETS, visitKindSetKey, WEEKDAY_LABEL, componentLabel, fitsUnitKind, formatMinutes, rupees, shortTime, weeklyMinutes } from '../../lib/vehicleService/index.ts';
+import type { AnswerChoice } from '../../lib/vehicleService/index.ts';
+import { ANSWER_CHOICES, answerChoiceOf, answerFieldsOf, hasAction, isQuestion, DEFAULT_GST_PCT, PHASES, PHASE_LABEL, UNIT_KINDS, VISIT_KIND_SETS, visitKindSetKey, WEEKDAY_LABEL, componentLabel, fitsUnitKind, formatMinutes, rupees, shortTime, weeklyMinutes } from '../../lib/vehicleService/index.ts';
 import { ConfirmButton, ErrorBox, Field, LinkButton, errorText, field } from './ui.tsx';
 
 export interface ServiceSetupProps {
@@ -245,6 +246,7 @@ export default function ServiceSetup({ api, branchId, initial }: ServiceSetupPro
         <p className="text-xs text-genie-text-secondary">
           Every new {serviceType?.name.toLowerCase() ?? ''} job card gets these checks, to find problems the customer did not mention
           {byComponent ? ' (only the checks for its unit’s component, and those for all components)' : ''}. Changes apply to job cards created afterwards.
+          Write a check as a question by choosing Yes / No, and say which answer is a problem. With “Photo if problem” the technician must add a photo when the check fails.
           Give a check an action when the technician puts it right on the spot, at no charge (e.g. “Battery charge level” → “Charge the battery”).
           {serviceType?.uses_visit_kinds && ' Say which visits a check is for: problem attending only gets just the checks marked for it (a short safety list).'}
         </p>
@@ -1312,6 +1314,8 @@ function ChecklistEditor({
   const visitsOf = (key: string) => VISIT_KIND_SETS.find((s) => s.key === key)?.value ?? null;
   // KAN-125: a general check can carry an action (e.g. Charge the battery).
   const [action, setAction] = useState('');
+  const [answer, setAnswer] = useState<AnswerChoice>('ok');
+  const [photo, setPhoto] = useState(false);
   const general = problemTypeId === null;
   const ordered = [...items].sort((a, b) => a.sort_order - b.sort_order || a.label.localeCompare(b.label));
   const move = (index: number, delta: number) =>
@@ -1324,10 +1328,13 @@ function ChecklistEditor({
   const add = async () => {
     const next = ordered.reduce((m, it) => Math.max(m, it.sort_order), 0) + 10;
     const item = { label: label.trim(), problem_type_id: problemTypeId, service_type_id: serviceTypeId, unit_kind: problemTypeId ? null : newKind, sort_order: next };
-    const extra = general ? { action_label: action.trim() || null, ...(byVisit ? { visit_kinds: visitsOf(visitSet) } : {}) } : {};
-    if (await run(() => api.saveChecklistItem({ ...item, ...extra }))) {
+    // An action has its own answers, so it goes with neither a question nor a photo.
+    const plain = answer === 'ok' && !photo;
+    const extra = general ? { action_label: (plain && action.trim()) || null, ...(byVisit ? { visit_kinds: visitsOf(visitSet) } : {}) } : {};
+    if (await run(() => api.saveChecklistItem({ ...item, ...answerFieldsOf(answer), photo_when_not_ok: photo, ...extra }))) {
       setLabel('');
       setAction('');
+      setPhoto(false);
     }
   };
 
@@ -1360,7 +1367,39 @@ function ChecklistEditor({
                       </select>
                     </td>
                   )}
-                  {general && (
+                  <td className="py-1.5 pr-4">
+                    {hasAction(it) ? (
+                      <span className="text-genie-text-secondary">OK / action</span>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <select
+                          className={`${field} min-w-[230px]`}
+                          aria-label={`Answer of ${it.label}`}
+                          value={answerChoiceOf(it)}
+                          disabled={busy}
+                          onChange={(e) => run(() => api.saveChecklistItem({ id: it.id, label: it.label, ...answerFieldsOf(e.target.value as AnswerChoice) }))}
+                        >
+                          {ANSWER_CHOICES.map((c) => (
+                            <option key={c.value} value={c.value}>
+                              {c.label}
+                            </option>
+                          ))}
+                        </select>
+                        <label className="flex items-center gap-1 whitespace-nowrap">
+                          <input
+                            type="checkbox"
+                            aria-label={`Photo when ${it.label} is a problem`}
+                            checked={Boolean(it.photo_when_not_ok)}
+                            disabled={busy}
+                            onChange={() => run(() => api.saveChecklistItem({ id: it.id, label: it.label, photo_when_not_ok: !it.photo_when_not_ok }))}
+                          />
+                          Photo if problem
+                        </label>
+                      </div>
+                    )}
+                  </td>
+                  {general && (isQuestion(it) || it.photo_when_not_ok) && <td />}
+                  {general && !isQuestion(it) && !it.photo_when_not_ok && (
                     <td className="py-1.5 pr-4">
                       <ActionInput item={it} disabled={busy} onSave={(value) => run(() => api.saveChecklistItem({ id: it.id, label: it.label, action_label: value }))} />
                     </td>
@@ -1411,8 +1450,21 @@ function ChecklistEditor({
       )}
       <div className="flex flex-wrap items-end gap-3">
         <Field label="New check" className="min-w-[260px] flex-1">
-          <input className={field} value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && label.trim() && add()} />
+          <input className={field} value={label} placeholder={answer === 'ok' ? 'e.g. Outer case clean' : 'e.g. Is the outer case free of cracks?'} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && label.trim() && add()} />
         </Field>
+        <Field label="Answer" className="min-w-[230px]">
+          <select className={field} value={answer} onChange={(e) => setAnswer(e.target.value as AnswerChoice)}>
+            {ANSWER_CHOICES.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <label className="flex min-h-12 items-center gap-2 text-sm">
+          <input type="checkbox" checked={photo} onChange={(e) => setPhoto(e.target.checked)} />
+          Photo if problem
+        </label>
         {general && byVisit && (
           <Field label="For visits" className="min-w-[200px]">
             <select className={field} value={visitSet} onChange={(e) => setVisitSet(e.target.value)}>
@@ -1424,7 +1476,7 @@ function ChecklistEditor({
             </select>
           </Field>
         )}
-        {general && (
+        {general && answer === 'ok' && !photo && (
           <Field label="Action if not right (optional)" className="min-w-[220px] flex-1">
             <input className={field} value={action} placeholder="e.g. Charge the battery" onChange={(e) => setAction(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && label.trim() && add()} />
           </Field>

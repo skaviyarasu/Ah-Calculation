@@ -57,8 +57,8 @@ BEGIN
    WHERE c.job_card_id = card.id AND c.problem_id IS NULL AND c.result IS NULL AND c.raised_problem_id IS NULL
      AND i.id = c.checklist_item_id AND i.visit_kinds IS NOT NULL AND NOT (p_kind = ANY (i.visit_kinds));
   SELECT u.kind INTO v_unit_kind FROM vs_units u WHERE u.id = card.unit_id;
-  INSERT INTO vs_job_card_checks (job_card_id, checklist_item_id, label, sort_order, action_label)
-  SELECT card.id, i.id, i.label, i.sort_order, i.action_label
+  INSERT INTO vs_job_card_checks (job_card_id, checklist_item_id, label, sort_order, action_label, answer_format, problem_answer, photo_when_not_ok)
+  SELECT card.id, i.id, i.label, i.sort_order, i.action_label, i.answer_format, i.problem_answer, i.photo_when_not_ok
     FROM vs_checklist_items i
    WHERE i.problem_type_id IS NULL AND i.service_type_id = card.service_type_id AND i.active
      AND (i.unit_kind IS NULL OR i.unit_kind = v_unit_kind)
