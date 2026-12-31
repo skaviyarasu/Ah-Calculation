@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import type { Outlook, Pack, PackModel, Stage, StageLog, WorkOrder, WorkOrderLine } from '../../lib/production/index.ts';
 import { OUTLOOK_LABEL, modelLabel, packNumberFromScan } from '../../lib/production/index.ts';
+import type { PlanningData } from '../../lib/materials/index.ts';
 import type { ShopCalendar } from '../../lib/vehicleService/types.ts';
 import { ErrorBox, errorText } from '../vehicleService/ui.tsx';
 import { loadLabelSize } from '../vehicleService/register.tsx';
@@ -33,7 +34,14 @@ export interface ProductionApi {
   startStage(packId: string): Promise<void>;
   finishStage(packId: string, note: string): Promise<void>;
   failAgeing(packId: string, reason: string): Promise<void>;
-  createWorkOrder(args: WorkOrderArgs): Promise<string>;
+  /** planner or admin: work order requests, materials and recipes for the material check */
+  loadPlanning(): Promise<PlanningData>;
+  /** checked against the materials; a reason is needed when they are short. Returns the work order id. */
+  createWorkOrder(args: WorkOrderArgs, shortReason: string): Promise<string>;
+  /** kept as a request until the material is there */
+  keepWorkOrderWaiting(args: WorkOrderArgs): Promise<void>;
+  releaseRequest(id: string, promisedOn: string, shortReason: string): Promise<string>;
+  cancelRequest(id: string, reason: string): Promise<void>;
   updateWorkOrder(id: string, args: { customer_name: string; customer_phone: string; promised_on: string; note: string }): Promise<void>;
   cancelWorkOrder(id: string, reason: string): Promise<void>;
   correctLog(logId: string, startedAt: string, endedAt: string | null): Promise<void>;
@@ -159,7 +167,7 @@ export function Tabs<T extends string>({ label, tabs, value, onPick }: { label: 
           type="button"
           role="tab"
           aria-selected={value === x.id}
-          className={`${value === x.id ? 'genie-choice-selected' : 'genie-choice'} w-full min-w-0 px-2 ${x.alert ? 'text-genie-danger-fg' : ''}`}
+          className={`${value === x.id ? 'genie-choice-selected' : 'genie-choice'} h-auto min-h-12 w-full min-w-0 px-2 py-1 ${x.alert ? 'text-genie-danger-fg' : ''}`}
           onClick={() => onPick(x.id)}
         >
           {x.label}

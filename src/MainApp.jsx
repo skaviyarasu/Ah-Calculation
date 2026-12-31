@@ -29,6 +29,7 @@ import Leads from "./components/sales/Leads";
 import ExpoLeads from "./components/marketing/ExpoLeads";
 import ProductionLine from "./components/production/ProductionLine";
 import Supermarket from "./components/supermarket/Supermarket";
+import Materials from "./components/materials/Materials";
 import Targets from "./components/sales/Targets";
 import GoalPlan from "./components/sales/GoalPlan";
 import Today from "./components/sales/Activities";
@@ -47,7 +48,7 @@ import { useMarketingAccess } from "./hooks/useMarketingAccess";
 import { useProductionAccess } from "./hooks/useProductionAccess";
 import { useJobOptimizerAccess } from "./hooks/useJobOptimizerAccess";
 import { landingView } from "./lib/landing";
-import { auth, cellGrouping, expoLeads, priceCalculator, production, salesActivities, salesDashboard, salesGoals, salesLeads, salesTargets, supermarket, vehicleService } from "./lib/supabase";
+import { auth, cellGrouping, expoLeads, materials, priceCalculator, production, salesActivities, salesDashboard, salesGoals, salesLeads, salesTargets, supermarket, vehicleService } from "./lib/supabase";
 import { ROLE_METADATA } from "./constants/rolePermissionMatrix";
 
 // Office-network restriction for Group cells (database/20_cell_grouping_office_network.sql)
@@ -210,6 +211,11 @@ function MainApp() {
     if (!productionLoading && currentView === "production-line" && !canViewProduction) setCurrentView("ah-balancer");
   }, [currentView, canViewProduction, productionLoading]);
 
+  // Redirect away from the materials without the production planner role
+  useEffect(() => {
+    if (!productionLoading && currentView === "materials" && !canManageWorkOrders) setCurrentView("ah-balancer");
+  }, [currentView, canManageWorkOrders, productionLoading]);
+
   // Redirect away from the supermarket without sales or production access
   const canViewSupermarket = canUsePriceCalculator || canViewProduction;
   useEffect(() => {
@@ -237,6 +243,7 @@ function MainApp() {
         breadcrumb: "Production",
         items: canViewProduction ? [
           { id: "production-line", label: "Production line", description: "Packs at each stage, work orders against the promised date, the bottleneck (KAN-231)" },
+          ...(canManageWorkOrders ? [{ id: "materials", label: "Materials", description: "Stock of cells, BMS and other parts, the material list and the recipe of each battery" }] : []),
           // Sales sees it in the Sales group
           ...(canUsePriceCalculator ? [] : [{ id: "supermarket", label: "Supermarket", description: "Battery stock before packing and finished: load, pack, dispatch, stock held by sales" }]),
         ] : [],
@@ -335,7 +342,7 @@ function MainApp() {
       },
     ].filter((group) => group.items.length > 0),
     touchOnly
-  ), [canViewInventory, isAdmin, canUseJobOptimizer, canAdminGrading, canUseCellGrouping, canViewJobCards, canManageJobCards, canManageServiceSetup, canRecordOwnWork, canSeeCost, canUsePriceCalculator, canManagePrices, canRecordExpoLeads, canViewProduction, touchOnly]);
+  ), [canViewInventory, isAdmin, canUseJobOptimizer, canAdminGrading, canUseCellGrouping, canViewJobCards, canManageJobCards, canManageServiceSetup, canRecordOwnWork, canSeeCost, canUsePriceCalculator, canManagePrices, canRecordExpoLeads, canViewProduction, canManageWorkOrders, touchOnly]);
 
   // KAN-112: a page restored after a refresh that is not in the menu (any more) goes to the default page:
   // Job Optimizer when the person may use it (KAN-168), else the first page in their menu (on a phone or
@@ -550,6 +557,7 @@ function MainApp() {
             {currentView === "marketing-expo-leads" && canRecordExpoLeads && currentUser && (
               <ExpoLeads api={expoLeads} me={{ id: currentUser.id, name: currentUser.user_metadata?.full_name || currentUser.email || "" }} isAdmin={canAdminMarketing} />
             )}
+            {currentView === "materials" && canManageWorkOrders && <Materials api={materials} />}
             {currentView === "supermarket" && canViewSupermarket && <Supermarket api={supermarket} access={supermarketAccess} meId={currentUser?.id ?? null} />}
             {currentView === "production-line" && canViewProduction && <ProductionLine api={production} isAdmin={canAdminProduction} canRecord={canRecordProduction} canManageOrders={canManageWorkOrders} />}
             {currentView === "inventory" && <InventoryManagement />}

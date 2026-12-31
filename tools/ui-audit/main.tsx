@@ -54,6 +54,8 @@ import { PACK_BALANCING_SAMPLE } from './packBalancingFixtures.ts';
 import { expoLeadsApi } from './marketingFixtures.ts';
 import ProductionLine from '../../src/components/production/ProductionLine.tsx';
 import { PRODUCTION_NOW, productionApi } from './productionFixtures.ts';
+import Materials from '../../src/components/materials/Materials.tsx';
+import { materialsApi } from './materialsFixtures.ts';
 import Supermarket from '../../src/components/supermarket/Supermarket.tsx';
 import { EVERYTHING, PLANNER, SALES, SUPERMARKET_NOW, supermarketApi } from './supermarketFixtures.ts';
 import PullToRefresh from '../../src/components/PullToRefresh.tsx';
@@ -124,6 +126,10 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'production-orders': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin nowMs={PRODUCTION_NOW} initialTab="orders" /> },
   'production-planner': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin={false} canRecord={false} canManageOrders nowMs={PRODUCTION_NOW} initialTab="orders" /> },
   'production-planner-line': { label: 'Production line', render: () => <ProductionLine api={productionApi} isAdmin={false} canRecord={false} canManageOrders nowMs={PRODUCTION_NOW} initialTab="line" /> },
+  // Materials: the production planner.
+  'materials-stock': { label: 'Materials', render: () => <Materials api={materialsApi} initialTab="stock" /> },
+  'materials-list': { label: 'Materials', render: () => <Materials api={materialsApi} initialTab="list" /> },
+  'materials-recipe': { label: 'Materials', render: () => <Materials api={materialsApi} initialTab="recipe" initialModel="m1" /> },
   // Supermarket: a salesperson, everything (admin), and the production planner.
   'supermarket-stock': { label: 'Supermarket', render: () => <Supermarket api={supermarketApi} access={SALES} meId="u-me" nowMs={SUPERMARKET_NOW} initialTab="stock" /> },
   'supermarket-my-blocks': { label: 'Supermarket', render: () => <Supermarket api={supermarketApi} access={SALES} meId="u-me" nowMs={SUPERMARKET_NOW} initialTab="blocks" /> },

@@ -3,7 +3,11 @@ import type { Pack, StageLog, WorkOrderInput, WorkOrderView } from '../../lib/pr
 import { PACK_STATUS_LABEL, emptyWorkOrder, formatKwh, formatMinutes, inputTotals, modelLabel, workOrderLines, workOrderProblem } from '../../lib/production/index.ts';
 import { workingMinutes, zonedDate } from '../../lib/vehicleService/calendar.ts';
 import type { ShopCalendar } from '../../lib/vehicleService/types.ts';
-import { ConfirmButton, Field, KindNotice, LinkButton, errorText, field, fromLocalInput, toLocalInput } from '../vehicleService/ui.tsx';
+import { ConfirmButton, ErrorBox, Field, KindNotice, LinkButton, errorText, field, fromLocalInput, toLocalInput } from '../vehicleService/ui.tsx';
+import type { PlanningData, WorkRequest } from '../../lib/materials/index.ts';
+import { checkMaterials, materialRows } from '../../lib/materials/index.ts';
+import MaterialCheck from '../materials/MaterialCheck.tsx';
+import Requests from './Requests.tsx';
 import type { LineData, ProductionApi } from './productionParts.tsx';
 import { OutlookPill, orderLabel, printPackLabels, showDate, showInstant } from './productionParts.tsx';
 
@@ -17,6 +21,8 @@ type Act = (fn: () => Promise<unknown>) => Promise<boolean>;
 export default function WorkOrders({
   api,
   data,
+  planning = null,
+  planningError = null,
   views,
   isAdmin,
   canManage = isAdmin,
@@ -27,6 +33,9 @@ export default function WorkOrders({
 }: {
   api: ProductionApi;
   data: LineData;
+  /** requests, materials and recipes (planner or admin); null while loading or when it failed */
+  planning?: PlanningData | null;
+  planningError?: string | null;
   views: WorkOrderView[];
   /** production admin: corrects stage times */
   isAdmin: boolean;
@@ -51,6 +60,8 @@ export default function WorkOrders({
         {open.length} open · {formatKwh(open.reduce((s, v) => s + v.kwh, 0))}
         {late ? <span className="font-semibold text-genie-danger-fg"> · {late} will be late</span> : null}
       </p>
+      {canManage && <ErrorBox message={planningError} />}
+      {canManage && planning && <Requests api={api} planning={planning} today={today} busy={busy} act={act} />}
       {canManage && !adding && (
         <button type="button" className="genie-btn-primary self-start" onClick={() => setAdding(true)}>
           New work order
@@ -59,13 +70,17 @@ export default function WorkOrders({
       {adding && (
         <NewWorkOrder
           data={data}
+          planning={planning}
           today={today}
           busy={busy}
+          onWait={async (input) => {
+            if (await act(() => api.keepWorkOrderWaiting({ ...input, lines: workOrderLines(input) }))) setAdding(false);
+          }}
           onCancel={() => setAdding(false)}
-          onSave={async (input) => {
+          onSave={async (input, reason) => {
             let id = '';
             const ok = await act(async () => {
-              id = await api.createWorkOrder({ ...input, lines: workOrderLines(input) });
+              id = await api.createWorkOrder({ ...input, lines: workOrderLines(input) }, reason);
             });
             if (ok) {
               setAdding(false);
@@ -87,6 +102,8 @@ export default function WorkOrders({
         <WorkOrderCard
           key={v.order.id}
           view={v}
+          request={planning?.requests.find((r) => r.work_order_id === v.order.id)}
+          orderCancelled={planning?.progress.some((p) => p.order_cancelled && p.work_order === v.order.number) ?? false}
           data={data}
           api={api}
           isAdmin={isAdmin}
@@ -103,11 +120,16 @@ export default function WorkOrders({
   );
 }
 
-function NewWorkOrder({ data, today, busy, onSave, onCancel }: { data: LineData; today: string; busy: boolean; onSave: (input: WorkOrderInput) => void; onCancel: () => void }) {
+function NewWorkOrder({ data, planning, today, busy, onSave, onWait, onCancel }: { data: LineData; planning: PlanningData | null; today: string; busy: boolean; onSave: (input: WorkOrderInput, shortReason: string) => void; onWait: (input: WorkOrderInput) => void; onCancel: () => void }) {
   const [input, setInput] = useState<WorkOrderInput>(emptyWorkOrder);
-  const [tried, setTried] = useState(false);
+  const [tried, setTried] = useState<'' | 'release' | 'wait'>('');
+  const [reason, setReason] = useState('');
   const models = data.models.filter((m) => m.active);
-  const problem = workOrderProblem(input, today);
+  const ready = workOrderLines(input).filter((l) => l.pack_model_id && Number.isInteger(l.quantity) && l.quantity > 0);
+  const check = planning && ready.length ? checkMaterials(ready, planning.recipe, materialRows(planning.materials, planning.stock)) : null;
+  const short = !!check?.short.length;
+  const inputProblem = workOrderProblem(input, today);
+  const problem = inputProblem ?? (tried === 'release' && short && !reason.trim() ? 'Say why you release it although material is short.' : null);
   const totals = inputTotals(input, data.models);
   const setLine = (i: number, patch: Partial<WorkOrderInput['lines'][number]>) => setInput({ ...input, lines: input.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
   return (
@@ -164,18 +186,40 @@ function NewWorkOrder({ data, today, busy, onSave, onCancel }: { data: LineData;
       <p className="text-sm text-genie-text-secondary">
         {totals.packs} packs · {formatKwh(totals.kwh)}
       </p>
+      {check && <MaterialCheck check={check} models={data.models} />}
+      {short && (
+        <>
+          <KindNotice title="Material is short." next="Keep it waiting until the goods arrive, or release now with a reason." />
+          <Field label="Why release it now?" className="basis-full">
+            <input className={field} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+          </Field>
+        </>
+      )}
       {tried && problem && <KindNotice title="Not saved yet." next={problem} />}
       <div className="flex flex-wrap gap-2">
+        {short && (
+          <button
+            type="button"
+            className="genie-btn-primary"
+            disabled={busy}
+            onClick={() => {
+              setTried('wait');
+              if (!inputProblem) onWait(input);
+            }}
+          >
+            Keep waiting for material
+          </button>
+        )}
         <button
           type="button"
           className="genie-btn-secondary"
           disabled={busy}
           onClick={() => {
-            setTried(true);
-            if (!problem) onSave(input);
+            setTried('release');
+            if (!inputProblem && (!short || reason.trim())) onSave(input, short ? reason.trim() : '');
           }}
         >
-          Save and release to assembly
+          {short ? 'Release anyway' : 'Save and release to assembly'}
         </button>
         <button type="button" className="genie-btn-secondary" onClick={onCancel}>
           Cancel
@@ -187,6 +231,8 @@ function NewWorkOrder({ data, today, busy, onSave, onCancel }: { data: LineData;
 
 function WorkOrderCard({
   view,
+  request,
+  orderCancelled,
   data,
   api,
   isAdmin,
@@ -199,6 +245,9 @@ function WorkOrderCard({
   onToggle,
 }: {
   view: WorkOrderView;
+  request?: WorkRequest;
+  /** made for a sales order that sales cancelled after the release */
+  orderCancelled: boolean;
   data: LineData;
   api: ProductionApi;
   isAdmin: boolean;
@@ -233,10 +282,12 @@ function WorkOrderCard({
           {view.forecast ? ` · expected ${showInstant(view.forecast)}` : ''}
         </span>
       </button>
+      {orderCancelled && o.status === 'open' && <KindNotice title="Sales cancelled this order." next="Go on: the batteries go to free stock. Or cancel the work order." />}
       {open && (
         <div className="flex flex-col gap-3">
           {o.customer_phone && <p className="text-sm">Phone {o.customer_phone}</p>}
           {o.note && <p className="text-sm">{o.note}</p>}
+          {request?.short_reason && <p className="text-sm">Released although material was short: {request.short_reason}</p>}
           {o.cancel_reason && <p className="text-sm">Cancelled: {o.cancel_reason}</p>}
           <p className="text-sm">{lines.map((l) => `${l.quantity} × ${modelLabel(l)}`).join(' · ')}</p>
           {view.outlook === 'late' && (

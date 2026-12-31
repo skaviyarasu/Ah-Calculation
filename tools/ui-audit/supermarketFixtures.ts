@@ -20,12 +20,18 @@ const data: SupermarketData = {
   blocks: [
     { id: 'b1', number: 'BL-2026-0003', customer_name: 'Sri Balaji EV Motors', note: 'Needs them on Friday', status: 'blocked', expires_at: at(42), blocked_by: 'u-me', created_at: at(-18), end_reason: null },
     { id: 'b2', number: 'BL-2026-0002', customer_name: 'Kumar Batteries', note: null, status: 'confirmed', expires_at: at(-60), blocked_by: 'u-2', created_at: at(-120), end_reason: null },
+    { id: 'b4', number: 'BL-2026-0004', customer_name: 'Murugan Traders', note: null, status: 'confirmed', expires_at: at(-30), blocked_by: 'u-me', created_at: at(-40), end_reason: null },
     { id: 'b3', number: 'BL-2026-0001', customer_name: 'Selvi Autos', note: null, status: 'released', expires_at: at(-300), blocked_by: 'u-me', created_at: at(-360), end_reason: 'The hour ran out' },
   ],
   lines: [
     { block_id: 'b1', pack_model_id: 'm1', wanted: 5, blocked: 2 },
     { block_id: 'b2', pack_model_id: 'm1', wanted: 1, blocked: 1 },
+    { block_id: 'b4', pack_model_id: 'm3', wanted: 10, blocked: 0 },
     { block_id: 'b3', pack_model_id: 'm2', wanted: 2, blocked: 2 },
+  ],
+  requests: [
+    { block_id: 'b2', status: 'released', cancel_reason: null, needed_on: null, short: false, work_order: 'WO-2026-0012', promised_on: '2027-01-06', made: 1, total: 3 },
+    { block_id: 'b4', status: 'open', cancel_reason: null, needed_on: '2027-01-08', short: true, work_order: null, promised_on: null, made: 0, total: 0 },
   ],
   units: [
     unit(1, 'm1', 'finished', { block_id: 'b1', serial: 'GN-24-0117' }), unit(2, 'm1', 'finished', { block_id: 'b1' }), unit(3, 'm1', 'finished', { block_id: 'b2' }),
@@ -39,7 +45,7 @@ const data: SupermarketData = {
 const noop = async () => undefined;
 export const supermarketApi: SupermarketApi = {
   load: async () => structuredClone(data),
-  block: async () => 'b9', confirm: noop, release: noop, extend: noop, loadStock: async (_m, _s, n) => n, markPacked: noop, dispatch: noop, remove: noop, free: noop,
+  block: async () => 'b9', confirm: noop, askWorkOrder: async () => 'b9', release: noop, extend: noop, loadStock: async (_m, _s, n) => n, markPacked: noop, dispatch: noop, remove: noop, free: noop,
 };
 export const SALES = { canBlock: true, canLead: false, canManage: false, canPack: false };
 export const PLANNER = { canBlock: false, canLead: false, canManage: true, canPack: true };

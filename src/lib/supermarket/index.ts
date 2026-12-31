@@ -35,6 +35,28 @@ export interface BlockLine {
   blocked: number;
 }
 
+/** The work order request of an order that was short, as sales sees it. */
+export interface BlockRequest {
+  block_id: string;
+  status: 'open' | 'released' | 'cancelled';
+  cancel_reason: string | null;
+  needed_on: string | null;
+  /** material is short, so the planner waits */
+  short: boolean;
+  work_order: string | null;
+  promised_on: string | null;
+  made: number;
+  total: number;
+}
+
+/** Where the missing batteries are, in one line; showDate writes a 'YYYY-MM-DD' date. */
+export function requestText(r: BlockRequest, showDate: (date: string) => string): string {
+  if (r.status === 'cancelled') return `Not made: ${r.cancel_reason ?? ''}`;
+  const by = r.needed_on ? `, needed by ${showDate(r.needed_on)}` : '';
+  if (r.status === 'open') return r.short ? `Waiting for material${by}` : `Sent to the production planner${by}`;
+  return `${r.work_order}: ${r.made} of ${r.total} made${r.promised_on ? `, promised ${showDate(r.promised_on)}` : ''}`;
+}
+
 /** A battery in stock. */
 export interface Unit {
   id: string;

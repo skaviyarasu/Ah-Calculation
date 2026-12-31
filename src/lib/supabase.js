@@ -4434,9 +4434,26 @@ export const production = {
     spData(await supabase.rpc('mf_fail_ageing', { p_pack: packId, p_reason: reason }))
   },
 
-  /** Production admin: new work order; returns its id. */
-  async createWorkOrder({ kind, customer_name, customer_phone, promised_on, note, lines }) {
-    return spData(await supabase.rpc('mf_create_work_order', { p_kind: kind, p_customer: customer_name || null, p_phone: customer_phone || null, p_promised: promised_on, p_note: note || null, p_lines: lines }))
+  /** Work order requests, materials and recipes, for the material check before release. */
+  loadPlanning: () => materials.load(),
+
+  /** Planner or admin: new work order, checked against the materials (a reason is needed when short); returns its id. */
+  async createWorkOrder(args, shortReason) {
+    return newWorkOrder(args, true, shortReason)
+  },
+
+  /** Planner or admin: kept as a request until the material is there. */
+  async keepWorkOrderWaiting(args) {
+    await newWorkOrder(args, false, '')
+  },
+
+  /** Planner or admin: a request becomes a work order; returns the work order id. */
+  async releaseRequest(id, promisedOn, shortReason) {
+    return spData(await supabase.rpc('mf_release_request', { p_request: id, p_promised: promisedOn, p_reason: shortReason || null }))
+  },
+
+  async cancelRequest(id, reason) {
+    spData(await supabase.rpc('mf_cancel_request', { p_request: id, p_reason: reason }))
   },
 
   async updateWorkOrder(id, { customer_name, customer_phone, promised_on, note }) {
@@ -4462,25 +4479,30 @@ export const production = {
 const SM_UNIT_COLUMNS = 'id, number, serial, pack_model_id, stage, reserved, block_id, mf_pack_id, mf_packs(status)'
 /** Supabase returns at most 1000 rows at once. */
 const SM_PAGE = 1000
+/** Every row of a query; page(from, to) runs it for one range, in a fixed order. */
+const allRows = async (page) => {
+  const rows = []
+  for (let from = 0; ; from += SM_PAGE) {
+    const part = spData(await page(from, from + SM_PAGE - 1)) || []
+    rows.push(...part)
+    if (part.length < SM_PAGE) return rows
+  }
+}
+const newWorkOrder = async ({ kind, customer_name, customer_phone, promised_on, note, lines }, release, shortReason) =>
+  spData(await supabase.rpc('mf_new_work_order', { p_kind: kind, p_customer: customer_name || null, p_phone: customer_phone || null, p_promised: promised_on, p_note: note || null, p_lines: lines, p_release: release, p_reason: shortReason || null }))
 
 export const supermarket = {
   /** Stock per battery, the blocks and batteries the user may see (a salesperson: the own ones), and names. */
   async load() {
     const since = new Date(Date.now() - 30 * 86400000).toISOString()
-    const allUnits = async () => {
-      const rows = []
-      for (let from = 0; ; from += SM_PAGE) {
-        const page = spData(await supabase.from('sm_units').select(SM_UNIT_COLUMNS).eq('status', 'in_stock').order('number').range(from, from + SM_PAGE - 1)) || []
-        rows.push(...page)
-        if (page.length < SM_PAGE) return rows
-      }
-    }
-    const [models, stock, blocks, units, names] = await Promise.all([
+    const [models, stock, blocks, units, names, requests, progress] = await Promise.all([
       supabase.from('sp_packs').select('id, chemistry, voltage_v, capacity_ah, active').order('chemistry').order('voltage_v').order('capacity_ah'),
       supabase.rpc('sm_stock'),
       supabase.from('sm_blocks').select('id, number, customer_name, note, status, expires_at, blocked_by, created_at, end_reason, sm_block_lines(block_id, pack_model_id, wanted, blocked)').or(`status.in.(blocked,confirmed),created_at.gte.${since}`).order('created_at', { ascending: false }),
-      allUnits(),
-      supabase.rpc('sm_people')
+      allRows((from, to) => supabase.from('sm_units').select(SM_UNIT_COLUMNS).eq('status', 'in_stock').order('number').range(from, to)),
+      supabase.rpc('sm_people'),
+      allRows((from, to) => supabase.from('mf_requests').select('id, block_id, status, cancel_reason, needed_on').not('block_id', 'is', null).order('number').range(from, to)),
+      allRows((from, to) => supabase.rpc('mf_request_progress').order('request_id').range(from, to))
     ])
     const blockRows = spData(blocks) || []
     return {
@@ -4488,6 +4510,10 @@ export const supermarket = {
       stock: (spData(stock) || []).map((s) => ({ ...s, free: Number(s.free), blocked: Number(s.blocked), reserved: Number(s.reserved) })),
       blocks: blockRows.map(({ sm_block_lines: _lines, ...b }) => b),
       lines: blockRows.flatMap((b) => b.sm_block_lines || []),
+      requests: requests.map(({ id, ...r }) => {
+        const p = progress.find((x) => x.request_id === id)
+        return { ...r, short: !!p?.short, work_order: p?.work_order ?? null, promised_on: p?.promised_on ?? null, made: Number(p?.made ?? 0), total: Number(p?.total ?? 0) }
+      }),
       units: units.map(({ mf_packs: pack, ...u }) => ({ ...u, on_line: pack?.status === 'in_line' })),
       names: Object.fromEntries((spData(names) || []).map((n) => [n.user_id, n.name]))
     }
@@ -4498,8 +4524,14 @@ export const supermarket = {
     return spData(await supabase.rpc('sm_block', { p_customer: customer, p_lines: lines, p_note: note || null }))
   },
 
-  async confirm(blockId) {
-    spData(await supabase.rpc('sm_confirm_block', { p_block: blockId }))
+  /** What is short goes to the production planner as a work order request. */
+  async confirm(blockId, neededOn) {
+    spData(await supabase.rpc('sm_confirm_block', { p_block: blockId, p_needed: neededOn || null }))
+  },
+
+  /** Sales: nothing is free, the whole order goes to the planner; lines [{ pack_model_id, quantity }]. Returns the block id. */
+  async askWorkOrder(customer, lines, neededOn, note) {
+    return spData(await supabase.rpc('sm_ask_work_order', { p_customer: customer, p_lines: lines, p_needed: neededOn || null, p_note: note || null }))
   },
 
   async release(blockId, reason) {
@@ -4530,5 +4562,61 @@ export const supermarket = {
 
   async free(unitId, reason) {
     spData(await supabase.rpc('sm_free_unit', { p_unit: unitId, p_reason: reason }))
+  }
+}
+
+// Materials (supermarket phase 2): material list, stock, battery recipe, work order requests (migration 20261230150000_materials_and_requests).
+export const materials = {
+  /** The planner's view: materials with stock, recipes, and the requests of the last 120 days and all open ones. */
+  async load() {
+    const since = new Date(Date.now() - MF_HISTORY_DAYS * 86400000).toISOString()
+    const [models, list, stock, recipe, requests, progress] = await Promise.all([
+      supabase.from('sp_packs').select('id, chemistry, voltage_v, capacity_ah, active').order('chemistry').order('voltage_v').order('capacity_ah'),
+      allRows((from, to) => supabase.from('mt_materials').select('id, name, kind, unit, low_level, is_active').order('id').range(from, to)),
+      allRows((from, to) => supabase.rpc('mt_stock').order('material_id').range(from, to)),
+      allRows((from, to) => supabase.from('mt_bill_of_material_lines').select('pack_model_id, material_id, quantity').order('pack_model_id').order('material_id').range(from, to)),
+      allRows((from, to) =>
+        supabase
+          .from('mf_requests')
+          .select('id, number, kind, customer_name, customer_phone, needed_on, note, status, block_id, work_order_id, short_reason, cancel_reason, created_at, mf_request_lines(request_id, pack_model_id, quantity)')
+          .or(`status.eq.open,created_at.gte.${since}`)
+          .order('number')
+          .range(from, to)
+      ),
+      allRows((from, to) => supabase.rpc('mf_request_progress').order('request_id').range(from, to))
+    ])
+    return {
+      models: (spData(models) || []).map((m) => ({ ...m, voltage_v: Number(m.voltage_v), capacity_ah: Number(m.capacity_ah) })),
+      materials: list.map((m) => ({ ...m, low_level: m.low_level === null ? null : Number(m.low_level) })),
+      stock: stock.map((s) => ({ ...s, on_hand: Number(s.on_hand), reserved: Number(s.reserved) })),
+      recipe: recipe.map((r) => ({ ...r, quantity: Number(r.quantity) })),
+      requests: requests.map(({ mf_request_lines: _lines, ...r }) => r),
+      requestLines: requests.flatMap((r) => r.mf_request_lines || []),
+      progress: progress.map((p) => ({ ...p, made: Number(p.made), total: Number(p.total) }))
+    }
+  },
+
+  /** The last 50 changes of one material. */
+  async history(materialId) {
+    return (spData(await supabase.rpc('mt_history', { p_material: materialId })) || []).map((m) => ({ ...m, quantity: Number(m.quantity) }))
+  },
+
+  /** id null = a new material, with an optional first count. */
+  async saveMaterial({ id, name, kind, unit, low, active, firstCount }) {
+    spData(await supabase.rpc('mt_save_material', { p_id: id, p_name: name, p_kind: kind, p_unit: unit, p_low: low, p_active: active, p_first_count: firstCount }))
+  },
+
+  async count(materialId, counted, note) {
+    spData(await supabase.rpc('mt_count', { p_material: materialId, p_counted: counted, p_note: note || null }))
+  },
+
+  /** kind: received (goods) or returned (reusable parts added back). */
+  async add(materialId, quantity, kind, note) {
+    spData(await supabase.rpc('mt_add', { p_material: materialId, p_quantity: quantity, p_kind: kind, p_note: note || null }))
+  },
+
+  /** The whole recipe of a battery; lines [{ material_id, quantity }] for one battery. */
+  async saveRecipe(modelId, lines) {
+    spData(await supabase.rpc('mt_save_recipe', { p_model: modelId, p_lines: lines }))
   }
 }

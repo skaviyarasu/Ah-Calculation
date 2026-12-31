@@ -15,7 +15,7 @@ export const BACKUP_PROJECT_HOST = 'ccztkyejfkjamlutcjns.supabase.co';
  */
 export const READ_FUNCTIONS = [
   'admin_disabled_users', 'admin_user_usage', 'cell_grouping_device_status', 'cell_grouping_office_status', 'cell_grouping_published_rules', 'cell_grouping_rerun_candidates',
-  'current_user_has_any_permission', 'mf_can', 'mf_team_names', 'mk_can', 'mk_sales_progress', 'mk_salespeople', 'mk_team_names', 'sm_can', 'sm_people', 'sm_stock', 'sp_can', 'sp_salespeople',
+  'current_user_has_any_permission', 'mf_can', 'mf_request_progress', 'mf_team_names', 'mk_can', 'mk_sales_progress', 'mk_salespeople', 'mk_team_names', 'mt_history', 'mt_stock', 'sm_can', 'sm_people', 'sm_stock', 'sp_can', 'sp_salespeople',
   'vehicle_service_can', 'vs_my_board', 'vs_my_technician_id', 'vs_rework_candidates', 'vs_technician_labour',
 ];
 const isRead = (address: string, method: string) =>

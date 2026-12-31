@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { StockCount } from '../../src/lib/supermarket/index.ts';
-import { blockState, checkOrder, isOpenBlock, loadProblem, orderProblem, serialList, stockRows, timeLeft } from '../../src/lib/supermarket/index.ts';
+import { blockState, checkOrder, isOpenBlock, loadProblem, orderProblem, requestText, serialList, stockRows, timeLeft } from '../../src/lib/supermarket/index.ts';
 
 const model = (id: string, active = true) => ({ id, chemistry: 'LFP', voltage_v: 60, capacity_ah: 30, active }) as Parameters<typeof stockRows>[0][number];
 const count = (pack_model_id: string, stage: StockCount['stage'], free: number, blocked = 0, reserved = 0): StockCount => ({ pack_model_id, stage, free, blocked, reserved });
@@ -43,6 +43,17 @@ describe('blocks', () => {
     expect(timeLeft('2026-12-30T11:00:00Z', now)).toBe('60 min left');
     expect(timeLeft('2026-12-30T10:00:20Z', now)).toBe('1 min left');
     expect(timeLeft('2026-12-30T09:59:00Z', now)).toBe('Time is over');
+  });
+});
+
+describe('what is still to be made', () => {
+  const r = { block_id: 'b', status: 'open' as const, cancel_reason: null, needed_on: null, short: false, work_order: null, promised_on: null, made: 0, total: 0 };
+  const show = (d: string) => `<${d}>`;
+  it('says where the missing batteries are', () => {
+    expect(requestText(r, show)).toBe('Sent to the production planner');
+    expect(requestText({ ...r, short: true, needed_on: '2027-01-05' }, show)).toBe('Waiting for material, needed by <2027-01-05>');
+    expect(requestText({ ...r, status: 'released', work_order: 'WO-1', promised_on: '2027-01-05', made: 1, total: 2 }, show)).toBe('WO-1: 1 of 2 made, promised <2027-01-05>');
+    expect(requestText({ ...r, status: 'cancelled', cancel_reason: 'Model stopped' }, show)).toBe('Not made: Model stopped');
   });
 });
 
