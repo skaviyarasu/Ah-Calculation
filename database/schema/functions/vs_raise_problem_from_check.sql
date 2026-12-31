@@ -13,7 +13,8 @@ BEGIN
   IF chk.raised_problem_id IS NOT NULL THEN RAISE EXCEPTION 'This check has already been raised as a problem'; END IF;
   INSERT INTO vs_job_card_problems (job_card_id, description, source, sort_order)
   SELECT chk.job_card_id,
-         chk.label || COALESCE(': ' || NULLIF(trim(chk.notes), ''), ''),
+         -- A question reads "Is there water inside? Yes: ...".
+         chk.label || CASE WHEN chk.answer_format = 'yes_no' THEN ' ' || initcap(chk.problem_answer) ELSE '' END || COALESCE(': ' || NULLIF(trim(chk.notes), ''), ''),
          'inspection',
          COALESCE(max(p.sort_order), 0) + 1
   FROM vs_job_card_problems p WHERE p.job_card_id = chk.job_card_id

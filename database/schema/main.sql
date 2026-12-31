@@ -469,6 +469,7 @@
 -- atlas:import functions/vs_stop_activity.sql
 -- atlas:import functions/vs_technician_labour.sql
 -- atlas:import functions/vs_answer_my_check.sql
+-- atlas:import functions/vs_check_photo_allowed.sql
 -- atlas:import functions/vs_finish_my_inspection.sql
 -- atlas:import functions/vs_start_problem_analysis.sql
 -- atlas:import functions/vs_unschedule_problem.sql

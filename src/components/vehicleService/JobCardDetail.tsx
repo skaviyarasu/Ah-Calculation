@@ -106,6 +106,7 @@ import { HistoryList, StickerButton, UnitEditor, VehicleEditor } from './registe
 import { SparesLimit } from './SparesLimit.tsx';
 import { DeliveryBadge, JobCardForm, jobCardInputError } from './JobCards.tsx';
 import { FieldVisitPanel } from './FieldVisit.tsx';
+import CheckPhoto from './CheckPhoto.tsx';
 import { ErrorBox, Field, KindNotice, ConfirmButton, KindNoticeButton, LinkButton, StatusPill, errorText, field, formatDateTime, fromLocalInput, toLocalInput } from './ui.tsx';
 import VoiceInput from '../VoiceInput.tsx';
 
@@ -2184,6 +2185,19 @@ function CheckRow({ check, editable, busy, run, api, extra, by }: Omit<TabProps,
         />
       </label>
       <div className={extra ? '' : 'hidden lg:block'}>{extra}</div>
+      {check.result === 'not_ok' && (check.photo_path || (check.photo_when_not_ok && editable)) && (
+        <div className="lg:col-span-4 lg:max-w-md">
+          <CheckPhoto
+            label={check.label}
+            api={api}
+            path={check.photo_path}
+            picked={null}
+            required={check.photo_when_not_ok}
+            disabled={busy}
+            onPick={editable ? (photo) => run(async () => api.answerCheck(check.id, { photo_path: await api.uploadCheckPhoto(check, photo) })) : undefined}
+          />
+        </div>
+      )}
     </li>
   );
 }

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { CheckResult, JobCardCheck, MyInspection, MyPendingAction, ServiceStage, VehicleServiceApi } from '../../lib/vehicleService/index.ts';
-import { VISIT_KIND_LABEL, formatMinutes, hasAction, notePrompt, resultLabel, resultsFor, unitLabel } from '../../lib/vehicleService/index.ts';
+import { VISIT_KIND_LABEL, formatMinutes, hasAction, notePrompt, photoMissing, resultLabel, resultsFor, unitLabel } from '../../lib/vehicleService/index.ts';
 import { ErrorBox, KindNotice, errorText, field } from './ui.tsx';
+import CheckPhoto from './CheckPhoto.tsx';
 import VoiceInput from '../VoiceInput.tsx';
 
 const time = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
@@ -46,11 +47,12 @@ export function InspectionTile({
   const answered = checks?.filter((c) => c.result !== null).length ?? 0;
   const total = checks?.length ?? 0;
   const button = main ? 'genie-btn-tap-primary' : 'genie-btn-tap-secondary';
-  const answer = async (check: JobCardCheck, result: CheckResult | null, notes: string | null) => {
+  const answer = async (check: JobCardCheck, result: CheckResult | null, notes: string | null, photo: Blob | null = null) => {
     setError(null);
     try {
-      await api.answerMyCheck(check.id, result, notes);
-      setChecks((cs) => (cs ?? []).map((c) => (c.id === check.id ? { ...c, result, notes } : c)));
+      const added = photo ? await api.uploadCheckPhoto(check, photo) : null;
+      await api.answerMyCheck(check.id, result, notes, added);
+      setChecks((cs) => (cs ?? []).map((c) => (c.id === check.id ? { ...c, result, notes, photo_path: result === 'not_ok' ? (added ?? c.photo_path) : null } : c)));
       return true;
     } catch (e) {
       setError(errorText(e));
@@ -113,7 +115,7 @@ export function InspectionTile({
           </p>
           <ul className="flex flex-col gap-3" aria-label="Checks">
             {checks.map((c) => (
-              <CheckRow key={c.id} check={c} disabled={busy} onAnswer={answer} />
+              <CheckRow key={c.id} check={c} disabled={busy} api={api} onAnswer={answer} />
             ))}
           </ul>
           {answered < total && <p className="text-sm text-genie-text-secondary">Answer every check to finish: {total - answered} left.</p>}
@@ -131,10 +133,24 @@ export function InspectionTile({
   );
 }
 
-function CheckRow({ check, disabled, onAnswer }: { check: JobCardCheck; disabled: boolean; onAnswer: (c: JobCardCheck, r: CheckResult | null, n: string | null) => Promise<boolean> }) {
+function CheckRow({
+  check,
+  disabled: locked,
+  api,
+  onAnswer,
+}: {
+  check: JobCardCheck;
+  disabled: boolean;
+  api: VehicleServiceApi;
+  onAnswer: (c: JobCardCheck, r: CheckResult | null, n: string | null, photo?: Blob | null) => Promise<boolean>;
+}) {
   // Not OK needs a note before it is saved ("Type what is wrong").
   const [pendingNotOk, setPendingNotOk] = useState(false);
   const [note, setNote] = useState(check.notes ?? '');
+  const [photo, setPhoto] = useState<Blob | null>(null);
+  // A photo can take some seconds to send.
+  const [saving, setSaving] = useState(false);
+  const disabled = locked || saving;
   const showNote = pendingNotOk || check.result === 'not_ok';
   const selected = pendingNotOk ? 'not_ok' : check.result;
 
@@ -156,6 +172,7 @@ function CheckRow({ check, disabled, onAnswer }: { check: JobCardCheck; disabled
                 return;
               }
               setPendingNotOk(false);
+              setPhoto(null);
               onAnswer(check, check.result === r ? null : r, note.trim() || null);
             }}
           >
@@ -170,16 +187,24 @@ function CheckRow({ check, disabled, onAnswer }: { check: JobCardCheck; disabled
           <VoiceInput className={field} voiceLabel="Note" autoComplete="off" value={note} maxLength={500} disabled={disabled} onValueChange={setNote} />
         </label>
       )}
-      {showNote && (note.trim() !== (check.notes ?? '') || pendingNotOk) && (
+      {showNote && (check.photo_when_not_ok || check.photo_path) && (
+        <CheckPhoto label={check.label} api={api} path={check.photo_path} picked={photo} required={check.photo_when_not_ok} disabled={disabled} onPick={setPhoto} />
+      )}
+      {showNote && (note.trim() !== (check.notes ?? '') || pendingNotOk || photo) && (
         <button
           type="button"
           className="genie-btn-tap-secondary"
-          disabled={disabled || !note.trim()}
+          disabled={disabled || !note.trim() || photoMissing(check, photo !== null)}
           onClick={async () => {
-            if (await onAnswer(check, 'not_ok', note.trim())) setPendingNotOk(false);
+            setSaving(true);
+            if (await onAnswer(check, 'not_ok', note.trim(), photo)) {
+              setPendingNotOk(false);
+              setPhoto(null);
+            }
+            setSaving(false);
           }}
         >
-          Save {resultLabel(check, 'not_ok')}
+          {saving ? 'Saving…' : `Save ${resultLabel(check, 'not_ok')}`}
         </button>
       )}
     </li>

@@ -2902,10 +2902,24 @@ export const vehicleService = {
     vsCheck(await supabase.from('vs_job_card_checks').update(changes).eq('id', id))
   },
 
+  // Photo of a failed check: private bucket, one file per photo (job card id / check id / file).
+  async uploadCheckPhoto(check, photo) {
+    const path = `${check.job_card_id}/${check.id}/${crypto.randomUUID()}.jpg`
+    const { error } = await supabase.storage.from('service-check-photos').upload(path, photo, { contentType: 'image/jpeg', upsert: false })
+    if (error) throw new Error(`The photo was not saved: ${error.message}. Try again.`)
+    return path
+  },
+
+  async getCheckPhoto(path) {
+    const { data, error } = await supabase.storage.from('service-check-photos').download(path)
+    if (error) throw new Error(`Could not open the photo: ${error.message}`)
+    return data
+  },
+
   async addGeneralChecklist(jobCardId, serviceTypeId, visitKind, unitKind) {
     const { data: all, error } = await supabase
       .from('vs_checklist_items')
-      .select('id, label, sort_order, action_label, visit_kinds, unit_kind')
+      .select('id, label, sort_order, action_label, visit_kinds, unit_kind, answer_format, problem_answer, photo_when_not_ok')
       .is('problem_type_id', null)
       .eq('service_type_id', serviceTypeId)
       .eq('active', true)
@@ -2913,7 +2927,7 @@ export const vehicleService = {
     const items = generalChecksFor(all || [], visitKind, unitKind)
     if (!items.length) return 0
     vsCheck(await supabase.from('vs_job_card_checks').insert(
-      items.map((i) => ({ job_card_id: jobCardId, checklist_item_id: i.id, label: i.label, sort_order: i.sort_order, action_label: i.action_label }))
+      items.map((i) => ({ job_card_id: jobCardId, checklist_item_id: i.id, label: i.label, sort_order: i.sort_order, action_label: i.action_label, answer_format: i.answer_format, problem_answer: i.problem_answer, photo_when_not_ok: i.photo_when_not_ok }))
     ))
     return items.length
   },
@@ -3529,8 +3543,8 @@ export const vehicleService = {
     vsCheck(await supabase.rpc('vs_start_my_inspection', { p_job_card: jobCardId }))
   },
 
-  async answerMyCheck(checkId, result, notes) {
-    vsCheck(await supabase.rpc('vs_answer_my_check', { p_check: checkId, p_result: result, p_notes: notes }))
+  async answerMyCheck(checkId, result, notes, photoPath = null) {
+    vsCheck(await supabase.rpc('vs_answer_my_check', { p_check: checkId, p_result: result, p_notes: notes, ...(photoPath ? { p_photo: photoPath } : {}) }))
   },
 
   // KAN-125: finish a started check action (e.g. charging), also after the inspection.

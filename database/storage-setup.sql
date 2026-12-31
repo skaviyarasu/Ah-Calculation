@@ -22,3 +22,14 @@ DROP POLICY IF EXISTS "Rerun reports read by processors" ON storage.objects;
 CREATE POLICY "Rerun reports read by processors" ON storage.objects
   AS PERMISSIVE FOR SELECT TO authenticated
   USING ((bucket_id = 'cell-grouping-runs'::text) AND public.cell_grouping_rerun_read_allowed(name));
+
+-- Photos of failed inspection checks (private; needs vs_check_photo_allowed)
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES ('service-check-photos', 'service-check-photos', false, 3145728, ARRAY['image/jpeg'])
+ON CONFLICT (id) DO UPDATE SET public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+DROP POLICY IF EXISTS "Check photos added" ON storage.objects;
+CREATE POLICY "Check photos added" ON storage.objects
+  FOR INSERT TO authenticated WITH CHECK (bucket_id = 'service-check-photos' AND public.vs_check_photo_allowed(name, true));
+DROP POLICY IF EXISTS "Check photos read" ON storage.objects;
+CREATE POLICY "Check photos read" ON storage.objects
+  FOR SELECT TO authenticated USING (bucket_id = 'service-check-photos' AND public.vs_check_photo_allowed(name, false));

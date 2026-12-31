@@ -169,6 +169,8 @@ export interface Quotation {
 
 export type ProblemApproval = 'pending' | 'approved' | 'declined';
 
+export type AnswerFormat = 'ok' | 'yes_no';
+
 /** Checklist item of a problem type; problem_type_id null = the general checklist of service_type_id. */
 export interface ChecklistItem {
   id: string;
@@ -182,6 +184,12 @@ export interface ChecklistItem {
   action_label?: string | null;
   /** KAN-126: the visit kinds the check is for; null = every visit. */
   visit_kinds?: VisitKind[] | null;
+  /** How it is answered: OK / Not OK (default), or a question answered Yes / No. */
+  answer_format?: AnswerFormat;
+  /** Question only: the answer that means a problem (stored as not_ok). */
+  problem_answer?: 'yes' | 'no' | null;
+  /** The technician must add a photo when the check is a problem. */
+  photo_when_not_ok?: boolean;
   sort_order: number;
   active: boolean;
 }
@@ -203,6 +211,14 @@ export interface JobCardCheck {
   technician_id?: string | null;
   /** Copied from the checklist item: what to do when the check is not right (KAN-125). */
   action_label?: string | null;
+  /** How it is answered: OK / Not OK (default), or a question answered Yes / No. */
+  answer_format?: AnswerFormat;
+  /** Question only: the answer that means a problem (stored as not_ok). */
+  problem_answer?: 'yes' | 'no' | null;
+  /** The technician must add a photo when the check is a problem. */
+  photo_when_not_ok?: boolean;
+  /** Photo of the problem (private storage), only with not_ok. */
+  photo_path?: string | null;
 }
 
 /** A check action a technician started and has not finished yet (e.g. charging), for My work (KAN-125). */
@@ -830,7 +846,10 @@ export interface VehicleServiceApi {
   addProblem(jobCardId: string, problem: Pick<Problem, 'description' | 'diagnosis' | 'technician_id' | 'sort_order'> & { problem_type_id?: string | null }): Promise<void>;
   updateProblem(id: string, changes: Partial<Pick<Problem, 'description' | 'diagnosis' | 'technician_id' | 'status' | 'problem_type_id' | 'estimated_hours' | 'needs_analysis' | 'analysis_hours' | 'spares_state' | 'spares_eta' | 'spares_note' | 'outsourced' | 'outsource_vendor_id' | 'outsource_sent_at' | 'outsource_due_at' | 'outsource_returned_at'>>): Promise<void>;
 
-  answerCheck(id: string, changes: Partial<Pick<JobCardCheck, 'result' | 'notes'>>): Promise<void>;
+  answerCheck(id: string, changes: Partial<Pick<JobCardCheck, 'result' | 'notes' | 'photo_path'>>): Promise<void>;
+  /** Saves the photo of a failed check (a JPEG); returns its path for photo_path. */
+  uploadCheckPhoto(check: Pick<JobCardCheck, 'id' | 'job_card_id'>, photo: Blob): Promise<string>;
+  getCheckPhoto(path: string): Promise<Blob>;
   /** Copies the service type's active general checklist to a job card that has no general checks yet; returns how many checks fit its visit and unit kind. */
   addGeneralChecklist(jobCardId: string, serviceTypeId: string, visitKind: VisitKind | null | undefined, unitKind: UnitKind | null | undefined): Promise<number>;
   /** KAN-126: change the visit kind in Inspection; the general checklist and the package follow. */
@@ -955,7 +974,7 @@ export interface VehicleServiceApi {
   /** KAN-110: the inspection. An advisor assigns it (null technician clears it); the technician runs it on My work. */
   assignInspection(jobCardId: string, technicianId: string | null, startIso: string | null, endIso: string | null): Promise<void>;
   startMyInspection(jobCardId: string): Promise<void>;
-  answerMyCheck(checkId: string, result: CheckResult | null, notes: string | null): Promise<void>;
+  answerMyCheck(checkId: string, result: CheckResult | null, notes: string | null, photoPath?: string | null): Promise<void>;
   /** KAN-125: finish a started check action: done, or not done with a reason (becomes Not OK). */
   finishMyAction(checkId: string, done: boolean, notes: string | null): Promise<void>;
   /** KAN-125: check actions the signed-in technician started and has not finished, on open job cards. */

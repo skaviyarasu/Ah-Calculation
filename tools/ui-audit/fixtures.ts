@@ -3,7 +3,7 @@
  * long text is present. In-memory only; writes are accepted and ignored.
  */
 import type {
-  SkillLevelRecord, SkillPlan, SkillWorkData, NonProductiveReason, TechnicianCost, TechnicianTimeData,
+  JobCardCheck, MyInspection, SkillLevelRecord, SkillPlan, SkillWorkData, NonProductiveReason, TechnicianCost, TechnicianTimeData,
   BoardItem, ChecklistItem, Deviation, DeviationReason, DeviationRow, FollowUpItem, JobCard, JobCardBundle, Kaizen,
   PhaseLimit, Problem, ProblemType, ProblemTypeSpare, ServiceStage, ServiceType, ShopCalendar, StageLog, Technician,
   Vendor, VehicleServiceApi, WaitingReason, AndonCall, AndonCallRow, QuoteLine, Quotation,
@@ -55,6 +55,9 @@ const problemTypeSpares: ProblemTypeSpare[] = [
 
 const checklist: ChecklistItem[] = [
   ...['Tyre pressure', 'Lights and indicators', 'Horn', 'Brake play', 'Battery state of charge', 'Body damage noted with photos'].map((label, i) => ({ id: `cg${i}`, problem_type_id: null, service_type_id: 'vs', visit_kinds: i < 3 ? (['general', 'problem'] as ('general' | 'problem')[]) : null, unit_kind: null, label, sort_order: i * 10, active: true })),
+  { id: 'cq1', problem_type_id: null, service_type_id: 'es', unit_kind: 'controller', label: 'Is the outer case free of cracks, dents and burn marks?', answer_format: 'yes_no', problem_answer: 'no', photo_when_not_ok: true, sort_order: 10, active: true },
+  { id: 'cq2', problem_type_id: null, service_type_id: 'es', unit_kind: 'controller', label: 'Is there any water or moisture inside?', answer_format: 'yes_no', problem_answer: 'yes', photo_when_not_ok: true, sort_order: 20, active: true },
+  { id: 'cq3', problem_type_id: null, service_type_id: 'es', unit_kind: 'controller', label: 'Does the throttle signal work?', answer_format: 'yes_no', problem_answer: 'no', sort_order: 30, active: true },
   { id: 'cp1', problem_type_id: 'pt1', service_type_id: null, unit_kind: null, label: 'Measure pad thickness (mm)', sort_order: 10, active: true },
   { id: 'cp2', problem_type_id: 'pt1', service_type_id: null, unit_kind: null, label: 'Check disc for scoring', sort_order: 20, active: true },
 ];
@@ -431,6 +434,38 @@ export const hiddenRunningApi = new Proxy(fakeApi, {
         }
       : (target as unknown as Record<string, unknown>)[name],
 });
+
+/** The same job card with questions: one failed with its photo, two open. */
+const questionChecks: JobCardCheck[] = checklist
+  .filter((c) => c.id.startsWith('cq'))
+  .map((c, k) => ({
+    id: `q${k}`, job_card_id: 'jc1', problem_id: null, checklist_item_id: c.id, label: c.label, sort_order: c.sort_order, answer_format: c.answer_format, problem_answer: c.problem_answer, photo_when_not_ok: c.photo_when_not_ok,
+    result: k === 1 ? 'not_ok' : null, notes: k === 1 ? 'Water under the board' : null, photo_path: k === 1 ? 'jc1/q1/p.jpg' : null, raised_problem_id: null, checked_at: null,
+  }));
+export const questionsApi = new Proxy(fakeApi, {
+  get: (target, name: string) =>
+    name === 'getJobCard'
+      ? async (id: string) => ({ ...(await target.getJobCard(id)), checks: structuredClone(questionChecks) })
+      : name === 'listChecks'
+        ? async () => structuredClone(questionChecks)
+        : name === 'uploadCheckPhoto'
+          ? async (check: JobCardCheck) => `${check.job_card_id}/${check.id}/new.jpg`
+          : name === 'getCheckPhoto'
+            ? async () => new Promise<Blob>((done) => {
+                const canvas = document.createElement('canvas');
+                canvas.width = 400;
+                canvas.height = 300;
+                canvas.getContext('2d')?.fillRect(0, 0, 400, 300);
+                canvas.toBlob((b) => done(b as Blob), 'image/jpeg');
+              })
+            : (target as unknown as Record<string, unknown>)[name],
+});
+export const runningInspection = (): MyInspection => ({
+  card: { ...cards[0], phase: 'inspection' },
+  running: { id: 'ql', job_card_id: 'jc1', stage_id: 'vs-20', problem_id: null, technician_id: 't1', started_at: at(0, 9), ended_at: null, notes: null } as MyInspection['running'],
+  carriedOver: false,
+});
+export const inspectionStage = stages.find((s) => s.inspection_stage) ?? null;
 
 /** A job card in Inspection for a controller, with no checks and none set up. */
 export const noChecksApi = new Proxy(fakeApi, {

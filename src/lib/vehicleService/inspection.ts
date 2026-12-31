@@ -1,5 +1,5 @@
 /** Inspection checklists of a job card (vs_job_card_checks). */
-import type { CheckResult, JobCardCheck } from './types.ts';
+import type { AnswerFormat, CheckResult, ChecklistItem, JobCardCheck } from './types.ts';
 
 export const CHECK_RESULT_LABEL: Record<CheckResult, string> = {
   ok: 'OK',
@@ -16,16 +16,36 @@ export const CHECK_RESULT_LABEL: Record<CheckResult, string> = {
  */
 export const hasAction = (check: Pick<JobCardCheck, 'action_label'>): boolean => Boolean(check.action_label?.trim());
 
-export const resultsFor = (check: Pick<JobCardCheck, 'action_label'>): CheckResult[] =>
-  hasAction(check) ? ['ok', 'action_pending', 'action_done', 'not_ok', 'na'] : ['ok', 'not_ok', 'na'];
+type AnswerRules = Pick<JobCardCheck, 'action_label' | 'answer_format' | 'problem_answer'>;
+
+/** A question answered Yes / No; the answer that means a problem is stored as not_ok, the other as ok. */
+export const isQuestion = (check: Pick<JobCardCheck, 'answer_format'>): boolean => check.answer_format === 'yes_no';
+
+/** The answers offered, in order. A question always reads Yes, No, N/A. */
+export const resultsFor = (check: AnswerRules): CheckResult[] =>
+  hasAction(check) ? ['ok', 'action_pending', 'action_done', 'not_ok', 'na'] : isQuestion(check) && check.problem_answer === 'yes' ? ['not_ok', 'ok', 'na'] : ['ok', 'not_ok', 'na'];
 
 /** The answer's label on this check: Not OK reads "Couldn't do it" on a check with an action. */
-export const resultLabel = (check: Pick<JobCardCheck, 'action_label'>, result: CheckResult): string =>
-  result === 'not_ok' && hasAction(check) ? "Couldn't do it" : CHECK_RESULT_LABEL[result];
+export const resultLabel = (check: AnswerRules, result: CheckResult): string =>
+  isQuestion(check) && (result === 'ok' || result === 'not_ok') ? ((result === 'not_ok') === (check.problem_answer === 'yes') ? 'Yes' : 'No') : result === 'not_ok' && hasAction(check) ? "Couldn't do it" : CHECK_RESULT_LABEL[result];
 
 /** What the note asks for, given the answer. */
 export const notePrompt = (check: Pick<JobCardCheck, 'action_label'>, result: CheckResult | null): string =>
   result === 'not_ok' ? (hasAction(check) ? 'Type why it could not be done' : 'Type what is wrong') : 'Type a note (if any)';
+
+/** The photo a failed check still needs before the technician can save it. */
+export const photoMissing = (check: Pick<JobCardCheck, 'photo_when_not_ok' | 'photo_path'>, picked: boolean): boolean => Boolean(check.photo_when_not_ok) && !picked && !check.photo_path;
+
+/** Service set-up: the answer choice of a check, as one value. */
+export type AnswerChoice = 'ok' | 'yes' | 'no';
+export const ANSWER_CHOICES: Array<{ value: AnswerChoice; label: string }> = [
+  { value: 'ok', label: 'OK / Not OK' },
+  { value: 'no', label: 'Yes / No (No = problem)' },
+  { value: 'yes', label: 'Yes / No (Yes = problem)' },
+];
+export const answerChoiceOf = (item: Pick<ChecklistItem, 'answer_format' | 'problem_answer'>): AnswerChoice => (item.answer_format === 'yes_no' ? (item.problem_answer ?? 'no') : 'ok');
+export const answerFieldsOf = (choice: AnswerChoice): { answer_format: AnswerFormat; problem_answer: 'yes' | 'no' | null } =>
+  choice === 'ok' ? { answer_format: 'ok', problem_answer: null } : { answer_format: 'yes_no', problem_answer: choice };
 
 /** Check actions still running (e.g. the battery is charging): they hold the quality check and Completed. */
 export const pendingActions = (checks: Pick<JobCardCheck, 'result'>[]): number => checks.filter((c) => c.result === 'action_pending').length;
