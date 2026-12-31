@@ -432,5 +432,18 @@ export const hiddenRunningApi = new Proxy(fakeApi, {
       : (target as unknown as Record<string, unknown>)[name],
 });
 
+/** A job card in Inspection for a controller, with no checks and none set up. */
+export const noChecksApi = new Proxy(fakeApi, {
+  get: (target, name: string) =>
+    name === 'addGeneralChecklist'
+      ? async () => 0
+      : name === 'getJobCard'
+        ? async (id: string) => {
+            const b = await target.getJobCard(id);
+            return { ...b, checks: [], card: { ...b.card, unit: { id: 'u-nc', tag_no: 'U-000001', kind: 'controller', description: null, manufacturer_serial: null, label_printed_at: at(-1, 10) } } };
+          }
+        : (target as unknown as Record<string, unknown>)[name],
+});
+
 export const fullAccess = { canView: true, canManageJobCards: true, canRecordCharges: true, canManageSetup: true, canRecordOwnWork: true, canSeeCost: true, isAdmin: true };
 export const technicianAccess = { canView: true, canManageJobCards: false, canRecordCharges: false, canManageSetup: false, canRecordOwnWork: true, isAdmin: false };

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  betterServiceType,
   defaultUnitKind,
   needsSticker,
   normalizeNumber,
@@ -115,5 +116,26 @@ describe('what a new job card needs', () => {
   it('checks the number of a pre-printed sticker', () => {
     expect(registerChoiceProblem(type({}), null, newUnit(''))).toMatch(/Enter/);
     expect(registerChoiceProblem(type({}), null, newUnit('GN0042'))).toBeNull();
+  });
+});
+
+describe('betterServiceType', () => {
+  const bs = { code: 'BS', active: true };
+  const es = { code: 'ES', active: true };
+  const vs = { code: 'VS', active: true };
+  it('sends a controller, charger or motor from Battery to Electronics service', () => {
+    for (const k of ['controller', 'charger', 'motor'] as const) expect(betterServiceType(bs, k, [bs, es, vs])).toBe(es);
+  });
+  it('sends a battery pack from Electronics to Battery service', () => {
+    expect(betterServiceType(es, 'battery_pack', [bs, es, vs])).toBe(bs);
+  });
+  it('says nothing when the type fits, is another one, or the better one is not in use', () => {
+    expect(betterServiceType(bs, 'battery_pack', [bs, es])).toBeNull();
+    expect(betterServiceType(es, 'controller', [bs, es])).toBeNull();
+    expect(betterServiceType(bs, 'other', [bs, es])).toBeNull();
+    expect(betterServiceType(vs, 'controller', [vs, es])).toBeNull();
+    expect(betterServiceType(bs, null, [bs, es])).toBeNull();
+    expect(betterServiceType(null, 'controller', [bs, es])).toBeNull();
+    expect(betterServiceType(bs, 'controller', [bs, { ...es, active: false }])).toBeNull();
   });
 });

@@ -831,8 +831,8 @@ export interface VehicleServiceApi {
   updateProblem(id: string, changes: Partial<Pick<Problem, 'description' | 'diagnosis' | 'technician_id' | 'status' | 'problem_type_id' | 'estimated_hours' | 'needs_analysis' | 'analysis_hours' | 'spares_state' | 'spares_eta' | 'spares_note' | 'outsourced' | 'outsource_vendor_id' | 'outsource_sent_at' | 'outsource_due_at' | 'outsource_returned_at'>>): Promise<void>;
 
   answerCheck(id: string, changes: Partial<Pick<JobCardCheck, 'result' | 'notes'>>): Promise<void>;
-  /** Copies the service type's active general checklist to a job card that has no general checks yet. */
-  addGeneralChecklist(jobCardId: string, serviceTypeId: string, visitKind?: VisitKind | null): Promise<void>;
+  /** Copies the service type's active general checklist to a job card that has no general checks yet; returns how many checks fit its visit and unit kind. */
+  addGeneralChecklist(jobCardId: string, serviceTypeId: string, visitKind: VisitKind | null | undefined, unitKind: UnitKind | null | undefined): Promise<number>;
   /** KAN-126: change the visit kind in Inspection; the general checklist and the package follow. */
   setVisitKind(jobCardId: string, kind: VisitKind): Promise<void>;
   /** KAN-127: the field visit carry list (service advisor or the field technician). */

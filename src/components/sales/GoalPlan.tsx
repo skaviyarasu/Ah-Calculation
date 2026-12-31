@@ -700,7 +700,7 @@ function AddGoal({ api, data, month, ownerId, goals, startLead, onAdded, onError
     return (
       <section className="genie-card">
         <h3 className="genie-card-title">Add a goal</h3>
-        <p className="text-sm text-genie-text-secondary">Every open lead of yours has a goal this month. Add leads in Sales → Leads to plan more.</p>
+        <p className="text-sm text-genie-text-secondary">Every open lead of yours has a goal for {monthName(month)}. Add leads in Sales → Leads to plan more.</p>
       </section>
     );
   const chosen = data.leads.find((l) => l.id === draft.lead_id);
@@ -708,7 +708,7 @@ function AddGoal({ api, data, month, ownerId, goals, startLead, onAdded, onError
     <section className="genie-card">
       <div>
         <h3 className="genie-card-title">Add a goal</h3>
-        <p className="text-sm text-genie-text-secondary">Choose a lead you expect to close this month, then the batteries and warranty you expect to sell. kWh and price come from them.</p>
+        <p className="text-sm text-genie-text-secondary">Choose a lead you expect to close in {monthName(month)}, then the batteries and warranty you expect to sell. kWh and price come from them.</p>
       </div>
       <Field label="Lead" className="w-full">
         <select className={field} value={draft.lead_id} onChange={(e) => pick(e.target.value)}>

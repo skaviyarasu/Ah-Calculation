@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { VISIT_KIND_SETS, appliesToVisit, canChangeVisitKind, visitKindLabel, visitKindMissing, visitKindSetKey } from '../../src/lib/vehicleService/index.ts';
+import { VISIT_KIND_SETS, appliesToVisit, canChangeVisitKind, generalChecksFor, visitKindLabel, visitKindMissing, visitKindSetKey } from '../../src/lib/vehicleService/index.ts';
 
 describe('visit kinds (KAN-126)', () => {
   it('a check without visit kinds is for every visit', () => {
@@ -35,5 +35,21 @@ describe('visit kinds (KAN-126)', () => {
   it('labels the card', () => {
     expect(visitKindLabel({ visit_kind: 'problem' })).toBe('Problem attending only');
     expect(visitKindLabel({ visit_kind: null })).toBeNull();
+  });
+});
+
+describe('general checks of a job card', () => {
+  const items = [
+    { id: 'all', visit_kinds: null, unit_kind: null },
+    { id: 'battery', visit_kinds: null, unit_kind: 'battery_pack' as const },
+    { id: 'controller', visit_kinds: null, unit_kind: 'controller' as const },
+    { id: 'field', visit_kinds: ['field' as const], unit_kind: null },
+  ];
+  const ids = (...a: [Parameters<typeof generalChecksFor>[1], Parameters<typeof generalChecksFor>[2]]) => generalChecksFor(items, ...a).map((i) => i.id);
+  it('a controller gets no battery checks', () => {
+    expect(ids(null, 'controller')).toEqual(['all', 'controller']);
+  });
+  it('a vehicle job card (no unit) gets only the checks for every kind', () => {
+    expect(ids('field', null)).toEqual(['all', 'field']);
   });
 });

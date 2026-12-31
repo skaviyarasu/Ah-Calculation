@@ -11,7 +11,7 @@ import type { Lead } from '../salesLeads/index.ts';
 import type { Chances, Stage } from '../salesLeads/needs.ts';
 import { leadTotals } from '../salesLeads/needs.ts';
 import type { Order, OrderLineInput } from '../salesTargets/index.ts';
-import { inMonth, monthEnd, orderPreview, startLines } from '../salesTargets/index.ts';
+import { inMonth, monthEnd, monthName, orderPreview, startLines } from '../salesTargets/index.ts';
 
 export type PlanStatus = 'draft' | 'submitted' | 'approved' | 'sent_back';
 
@@ -117,7 +117,7 @@ export function goalProblem(g: GoalInput, month: string, preview: Pick<GoalPrevi
   if (!(preview.kwh > 0)) return 'Choose at least one battery.';
   if (g.revenue.trim() !== '' && parsePrice(g.revenue) === null) return 'Type the revenue before GST in rupees, or leave it empty to use the price list.';
   if (g.revenue.trim() === '' && preview.listValue === null) return 'There is no price per Wh for one of the batteries with this warranty: type the revenue before GST.';
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(g.close_by) || !inMonth(g.close_by, month)) return 'Choose a close-by date in this month.';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(g.close_by) || !inMonth(g.close_by, month)) return `Choose a close-by date in ${monthName(month)}.`;
   if (g.note.trim().length > 300) return 'The note is longer than 300 letters.';
   return null;
 }
@@ -239,6 +239,6 @@ export function summarize(checks: { goal: Pick<Goal, 'goal_kwh' | 'goal_revenue'
   };
 }
 
-/** Leads a goal can be set on this month: the salesperson's own, not lost, without a goal yet. */
+/** Leads a goal can be set on in the month: the salesperson's own, not lost, without a goal yet. */
 export const plannableLeads = (leads: Lead[], ownerId: string, goals: Pick<Goal, 'lead_id'>[]): Lead[] =>
   leads.filter((l) => l.owner_id === ownerId && (l.stage ?? 'lead') !== 'lost' && !goals.some((g) => g.lead_id === l.id)).sort((a, b) => a.name.localeCompare(b.name));

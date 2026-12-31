@@ -64,7 +64,7 @@ import { naCellsProps } from './gradingFixtures.ts';
 import ResumeCheck from '../../src/components/ResumeCheck.tsx';
 import { resumeCheckFiles, resumeCheckProps } from './resumeCheckFixtures.ts';
 import LoginGate from '../../src/LoginGate.jsx';
-import { fakeApi, fullAccess, hiddenRunningApi, technicianAccess } from './fixtures.ts';
+import { fakeApi, fullAccess, hiddenRunningApi, noChecksApi, technicianAccess } from './fixtures.ts';
 
 /** Puts sample files in the page's file input, like a user choosing them. */
 function WithFiles({ files, children }: { files: () => File[]; children: React.ReactNode }) {
@@ -93,6 +93,7 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'job-card': { label: 'Job card', render: () => <JobCardDetail api={api} access={a} jobCardId="jc1" onBack={() => undefined} /> },
   // KAN-127: a field service card on its Details tab, before and after the pick-up.
   // KAN-240: the same job card in each earlier phase (opens on that phase's tab).
+  'job-card-no-checks': { label: 'Job card without checks', render: () => <JobCardDetail api={noChecksApi} access={a} jobCardId="jc1@inspection" onBack={() => undefined} /> },
   'job-card-inspection': { label: 'Job card in Inspection', render: () => <JobCardDetail api={api} access={a} jobCardId="jc1@inspection" onBack={() => undefined} /> },
   'job-card-quotation': { label: 'Job card in Quotation', render: () => <JobCardDetail api={api} access={a} jobCardId="jc2@quotation" onBack={() => undefined} /> },
   'job-card-planning': { label: 'Job card in Planning', render: () => <JobCardDetail api={api} access={a} jobCardId="jc1@planning" onBack={() => undefined} /> },
@@ -107,6 +108,8 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'service-measures': { label: 'Customer measures', render: () => <CustomerMeasures api={api} /> },
   'service-problem-solving': { label: 'Problem solving', render: () => <ProblemSolving api={api} access={a} /> },
   'service-setup': { label: 'Service set-up', render: () => <ServiceSetup api={api} branchId="b1" /> },
+  // each part of the set-up, on a service type with components
+  ...Object.fromEntries((['checklist', 'problems', 'spares', 'stages', 'targets', 'technicians', 'types', 'calendar', 'vendors', 'models', 'reasons'] as const).map((part) => [`service-setup-${part}`, { label: 'Service set-up', render: () => <ServiceSetup api={api} branchId="b1" initial={{ part, typeId: 'es' }} /> }])),
   'service-skills': { label: 'Technician skills', render: () => <TechnicianSkills api={api} access={a} /> },
   'service-time': { label: 'Technician time', render: () => <TechnicianTime api={api} access={a} /> },
   'service-time-open': { label: 'Technician time (days open)', render: () => <TechnicianTime api={api} access={a} initialTechnicianId="t1" /> },
@@ -162,6 +165,7 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   // KAN-260: the goal card alone: my lead without a goal; my lead with a goal; the admin on Anu's lead
   'sales-goal-card-new': { label: 'Leads', render: () => <div className="flex flex-col gap-4"><LeadGoalCard api={leadsApi} lead={goalCardData.leads.find((l) => l.id === 'ld4')!} meId="u-me" ownerName={null} packs={goalCardData.packs} rates={goalCardData.rates} onOpenPlan={() => undefined} onError={() => undefined} /></div> },
   'sales-goal-card-mine': { label: 'Leads', render: () => <div className="flex flex-col gap-4"><LeadGoalCard api={leadsApi} lead={goalCardData.leads.find((l) => l.id === 'ld1')!} meId="u-me" ownerName={null} packs={goalCardData.packs} rates={goalCardData.rates} onOpenPlan={() => undefined} onError={() => undefined} /></div> },
+  'sales-goal-card-next': { label: 'Leads', render: () => <div className="flex flex-col gap-4"><LeadGoalCard api={leadsApi} lead={goalCardData.leads.find((l) => l.id === 'ld1')!} meId="u-me" ownerName={null} packs={goalCardData.packs} rates={goalCardData.rates} initial={{ nextMonth: true }} onOpenPlan={() => undefined} onError={() => undefined} /></div> },
   'sales-goal-card-admin': { label: 'Leads', render: () => <div className="flex flex-col gap-4"><LeadGoalCard api={leadsApi} lead={goalCardData.leads.find((l) => l.id === 'ld1')!} meId="u-admin" ownerName="Anu" packs={goalCardData.packs} rates={goalCardData.rates} onReviewPlan={() => undefined} onError={() => undefined} /></div> },
   // KAN-261: an admin's own plan (My plan tab)
   'sales-plan-admin-mine': { label: 'Plan my month', render: () => <GoalPlan api={goalsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin initial={{ month: '2026-12-01', mine: true }} /> },
