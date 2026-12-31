@@ -40,6 +40,10 @@ describe('goal input', () => {
     expect(goalProblem({ ...ok, revenue: 'abc' }, '2026-12-01', p)).toMatch(/revenue/);
     expect(goalProblem(ok, '2026-12-01', { ...p, listValue: null })).toMatch(/price per Wh/);
     expect(goalProblem({ ...ok, close_by: '2027-01-02' }, '2026-12-01', p)).toMatch(/close-by/);
+    // KAN-270: next month's goal, over the year end
+    expect(goalProblem({ ...ok, close_by: '2027-01-02' }, '2027-01-01', p)).toBeNull();
+    expect(goalProblem(ok, '2027-01-01', p)).toBe('Choose a close-by date in January 2027.');
+    expect(suggestGoal(lead({}), '2027-01-01').close_by).toBe('2027-01-31');
     expect(cleanGoal('2026-12-01', { ...ok, note: '  ' }, p, packs)).toEqual({
       month: '2026-12-01', lead_id: 'l1', goal_kwh: 14.4, goal_revenue: 172800, close_by: '2026-12-20', note: null,
       lines: [{ pack_id: 'a', chemistry: 'LFP', voltage_v: 48, capacity_ah: 30, quantity: 10 }], warranty_id: 'w1', warranty_name: '2 years',
