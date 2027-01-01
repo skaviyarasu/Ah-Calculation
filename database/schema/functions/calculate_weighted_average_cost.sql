@@ -1,3 +1,4 @@
+-- atlas:import is_staff.sql
 -- atlas:import ../tables/inventory_cost_layers.sql
 
 -- create "calculate_weighted_average_cost" function
@@ -7,6 +8,9 @@ DECLARE
   v_total_quantity INTEGER := 0;
   v_avg_cost NUMERIC := 0;
 BEGIN
+  IF NOT is_staff() THEN
+    RAISE EXCEPTION 'Only staff can use this.' USING ERRCODE = 'insufficient_privilege';
+  END IF;
   -- Calculate from cost layers (remaining inventory)
   SELECT 
     COALESCE(SUM(remaining_quantity * unit_cost), 0),

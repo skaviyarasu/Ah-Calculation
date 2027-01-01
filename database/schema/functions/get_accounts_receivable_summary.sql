@@ -1,9 +1,13 @@
+-- atlas:import is_staff.sql
 -- atlas:import ../tables/contacts.sql
 -- atlas:import ../tables/invoices.sql
 
 -- create "get_accounts_receivable_summary" function
 CREATE FUNCTION "get_accounts_receivable_summary" () RETURNS TABLE ("customer_id" uuid, "customer_name" text, "total_invoiced" numeric, "total_paid" numeric, "outstanding_amount" numeric, "overdue_amount" numeric, "invoice_count" bigint) LANGUAGE plpgsql SECURITY DEFINER AS $$
 BEGIN
+  IF NOT is_staff() THEN
+    RAISE EXCEPTION 'Only staff can use this.' USING ERRCODE = 'insufficient_privilege';
+  END IF;
   RETURN QUERY
   SELECT 
     c.id,

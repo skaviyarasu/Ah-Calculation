@@ -1,9 +1,13 @@
+-- atlas:import is_staff.sql
 -- atlas:import ../tables/inventory_items.sql
 -- atlas:import ../tables/sales_transactions.sql
 
 -- create "get_pl_by_item" function
 CREATE FUNCTION "get_pl_by_item" ("p_start_date" date, "p_end_date" date) RETURNS TABLE ("item_id" uuid, "item_code" text, "item_name" text, "total_revenue" numeric, "total_cogs" numeric, "total_gross_profit" numeric, "gross_profit_margin" numeric, "quantity_sold" integer, "avg_selling_price" numeric, "avg_cost" numeric) LANGUAGE plpgsql SECURITY DEFINER AS $$
 BEGIN
+  IF NOT is_staff() THEN
+    RAISE EXCEPTION 'Only staff can use this.' USING ERRCODE = 'insufficient_privilege';
+  END IF;
   RETURN QUERY
   SELECT 
     ii.id as item_id,

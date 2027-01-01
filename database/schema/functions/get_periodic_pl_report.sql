@@ -1,8 +1,12 @@
+-- atlas:import is_staff.sql
 -- atlas:import ../tables/sales_transactions.sql
 
 -- create "get_periodic_pl_report" function
 CREATE FUNCTION "get_periodic_pl_report" ("p_start_date" date, "p_end_date" date) RETURNS TABLE ("period_start" date, "period_end" date, "total_revenue" numeric, "total_cogs" numeric, "total_gross_profit" numeric, "gross_profit_margin" numeric, "transaction_count" bigint) LANGUAGE plpgsql SECURITY DEFINER AS $$
 BEGIN
+  IF NOT is_staff() THEN
+    RAISE EXCEPTION 'Only staff can use this.' USING ERRCODE = 'insufficient_privilege';
+  END IF;
   RETURN QUERY
   SELECT 
     p_start_date,

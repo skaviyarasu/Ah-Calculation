@@ -1,9 +1,13 @@
+-- atlas:import is_staff.sql
 -- atlas:import ../tables/bills.sql
 -- atlas:import ../tables/contacts.sql
 
 -- create "get_accounts_payable_summary" function
 CREATE FUNCTION "get_accounts_payable_summary" () RETURNS TABLE ("vendor_id" uuid, "vendor_name" text, "total_billed" numeric, "total_paid" numeric, "outstanding_amount" numeric, "overdue_amount" numeric, "bill_count" bigint) LANGUAGE plpgsql SECURITY DEFINER AS $$
 BEGIN
+  IF NOT is_staff() THEN
+    RAISE EXCEPTION 'Only staff can use this.' USING ERRCODE = 'insufficient_privilege';
+  END IF;
   RETURN QUERY
   SELECT 
     c.id,
