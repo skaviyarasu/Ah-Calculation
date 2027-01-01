@@ -1,3 +1,4 @@
+-- atlas:import is_staff.sql
 -- atlas:import calculate_weighted_average_cost.sql
 -- atlas:import ../tables/inventory_cost_layers.sql
 -- atlas:import ../tables/inventory_items.sql
@@ -10,6 +11,9 @@ DECLARE
   v_layer RECORD;
   v_order_by TEXT;
 BEGIN
+  IF NOT is_staff() THEN
+    RAISE EXCEPTION 'Only staff can use this.' USING ERRCODE = 'insufficient_privilege';
+  END IF;
   -- Determine sort order based on cost method
   IF p_cost_method = 'fifo' THEN
     v_order_by := 'ASC';

@@ -1,9 +1,13 @@
+-- atlas:import is_staff.sql
 -- atlas:import ../tables/inventory_locations.sql
 -- atlas:import ../tables/inventory_stock_levels.sql
 
 -- create "get_branch_stock" function
 CREATE FUNCTION "get_branch_stock" ("p_branch" uuid) RETURNS TABLE ("item_id" uuid, "location_id" uuid, "location_name" text, "branch_id" uuid, "quantity" numeric) LANGUAGE plpgsql SECURITY DEFINER AS $$
 BEGIN
+  IF NOT is_staff() THEN
+    RAISE EXCEPTION 'Only staff can use this.' USING ERRCODE = 'insufficient_privilege';
+  END IF;
   RETURN QUERY
   SELECT
     isl.item_id,
