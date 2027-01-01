@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import type { Customer, Dispatch, DispatchLine, OrderTerms } from '../../src/lib/billing/index.ts';
+import { EMPTY_CUSTOMER, billed, customerInput, customerProblem, daysSince, dispatchTotal, findCustomers, hasAllPrices, invoiceText, priceValue, sameName, termsProblem, toBill, todayInIndia } from '../../src/lib/billing/index.ts';
+
+const line = (quantity: number, unit_price: number | null, gst_pct = 18, more: Partial<DispatchLine> = {}): DispatchLine => ({ pack_model_id: 'm1', chemistry: 'LFP', voltage_v: 60.8, capacity_ah: 30, quantity, unit_price, gst_pct, serials: ['GN-1', 'SM-00002'], ...more });
+const ravi: Customer = { id: 'c1', name: 'Ravi Motors', person: 'Ravi', phone: '9840012345', gstin: '33ABCDE1234F1Z5', address: '12 Main Road', city: 'Salem', state: 'Tamil Nadu', pin: '636001' };
+const dispatch = (id: string, left: string, billedAt: string | null = null, lines = [line(2, 40000)]): Dispatch => ({
+  id, number: `DS-${id}`, dispatched_at: left, block_id: 'b', order_number: 'BL-2027-0001', salesperson: 'Asha', customer_name: 'ravi', contact: ravi, lines, invoice_no: billedAt ? 'G/1' : null, invoice_date: null, billed_at: billedAt, billed_by: null,
+});
+
+describe('price and customer of an order', () => {
+  it('reads a price with commas, refuses 0, text and more than 2 decimals', () => {
+    expect(['42,500.50', '₹ 42500', '0', '', '12k', '1.234', '-5'].map(priceValue)).toEqual([42500.5, 42500, null, null, null, null, null]);
+  });
+  it('needs a saved customer and a price for every battery', () => {
+    expect(termsProblem('', ['a'], { a: '5' })).toMatch(/Choose the dealer/);
+    expect(termsProblem('c', ['a', 'b'], { a: '5' })).toMatch(/Type the price/);
+    expect(termsProblem('c', ['a', 'b'], { a: '5', b: '6' })).toBeNull();
+    const terms: OrderTerms = { block_id: 'b', contact_id: 'c', contact_name: 'X', prices: { a: 5 }, dispatched: 0, billed: 0, invoices: null };
+    expect([hasAllPrices(terms, ['a']), hasAllPrices(terms, ['a', 'b']), hasAllPrices({ ...terms, contact_id: null }, ['a']), hasAllPrices(undefined, [])]).toEqual([true, false, false, false]);
+  });
+  it('checks only what is filled in; the name is a must', () => {
+    expect(customerProblem(EMPTY_CUSTOMER)).toMatch(/name/);
+    expect(customerProblem({ ...EMPTY_CUSTOMER, name: 'X' })).toBeNull();
+    expect(customerProblem(customerInput(ravi))).toBeNull();
+    expect(customerProblem({ ...EMPTY_CUSTOMER, name: 'X', gstin: '33ABC' })).toMatch(/GSTIN/);
+    expect(customerProblem({ ...EMPTY_CUSTOMER, name: 'X', gstin: '33 abcde1234f 1z5' })).toBeNull();
+    expect(customerProblem({ ...EMPTY_CUSTOMER, name: 'X', phone: '12' })).toMatch(/phone/);
+    expect(customerProblem({ ...EMPTY_CUSTOMER, name: 'X', pin: '012345' })).toMatch(/PIN/);
+  });
+  it('finds a customer by name, phone or GSTIN', () => {
+    expect([findCustomers([ravi], 'motor').length, findCustomers([ravi], '98400').length, findCustomers([ravi], '33abc').length, findCustomers([ravi], 'kumar').length, findCustomers([ravi], ' ').length]).toEqual([1, 1, 1, 0, 1]);
+    expect(sameName([ravi], ' ravi motors ')?.id).toBe('c1');
+  });
+});
+
+describe('a dispatch to bill', () => {
+  it('adds value, GST per rate and total to the paisa', () => {
+    expect(dispatchTotal([line(4, 40000.5), line(1, 100, 5)])).toEqual({ quantity: 5, value: 160102, gst: 28805.36, total: 188907.36 });
+    expect(dispatchTotal([line(3, 0.1)])).toEqual({ quantity: 3, value: 0.3, gst: 0.05, total: 0.35 });
+  });
+  it('has no value while a price is missing', () => {
+    expect(dispatchTotal([line(4, 40000), line(1, null)])).toMatchObject({ quantity: 5, value: null });
+  });
+  it('writes everything Busy needs', () => {
+    expect(invoiceText(dispatch('1', '2027-01-01T05:00:00Z'))).toBe(
+      ['Ravi Motors', 'GSTIN: 33ABCDE1234F1Z5', '12 Main Road, Salem, Tamil Nadu, 636001', 'Phone: 9840012345', 'Dispatch DS-1, order BL-2027-0001', '', 'LFP 60.8 V 30 Ah x 2 @ 40000.00 = 80000.00 + 18% GST', 'Serial numbers: GN-1, SM-00002', '', 'Before GST: 80000.00', 'GST: 14400.00', 'Total: 94400.00'].join('\n'),
+    );
+  });
+  it('lists the oldest to bill first and the newest billed first', () => {
+    const list = [dispatch('2', '2027-01-02T05:00:00Z'), dispatch('1', '2027-01-01T05:00:00Z'), dispatch('3', '2027-01-01T05:00:00Z', '2027-01-03T05:00:00Z'), dispatch('4', '2027-01-01T05:00:00Z', '2027-01-04T05:00:00Z')];
+    expect([toBill(list).map((d) => d.id), billed(list).map((d) => d.id)]).toEqual([['1', '2'], ['4', '3']]);
+  });
+  it('counts days by the date in India', () => {
+    // 00:10 on 2 Jan in India
+    const now = Date.parse('2027-01-01T18:40:00Z');
+    expect([todayInIndia(now), daysSince('2027-01-01T18:20:00Z', now), daysSince('2027-01-01T18:35:00Z', now)]).toEqual(['2027-01-02', 1, 0]);
+  });
+});

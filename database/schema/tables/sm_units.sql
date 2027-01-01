@@ -1,3 +1,4 @@
+-- atlas:import bi_dispatches.sql
 -- atlas:import sm_blocks.sql
 -- atlas:import sp_packs.sql
 -- atlas:import mf_packs.sql
@@ -21,6 +22,7 @@ CREATE TABLE "sm_units" (
   "removed_reason" text NULL,
   "freed_by" uuid NULL,
   "freed_reason" text NULL,
+  "dispatch_id" uuid NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "sm_units_number_key" UNIQUE ("number"),
   CONSTRAINT "sm_units_mf_pack_id_key" UNIQUE ("mf_pack_id"),
@@ -30,6 +32,7 @@ CREATE TABLE "sm_units" (
   CONSTRAINT "sm_units_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "sm_units_ended_by_fkey" FOREIGN KEY ("ended_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
   CONSTRAINT "sm_units_freed_by_fkey" FOREIGN KEY ("freed_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
+  CONSTRAINT "sm_units_dispatch_id_fkey" FOREIGN KEY ("dispatch_id") REFERENCES "bi_dispatches" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "sm_units_stage_check" CHECK (stage = ANY (ARRAY['before_packing'::text, 'finished'::text])),
   CONSTRAINT "sm_units_status_check" CHECK (status = ANY (ARRAY['in_stock'::text, 'dispatched'::text, 'removed'::text])),
   CONSTRAINT "sm_units_serial_check" CHECK ((length(btrim(serial)) >= 1) AND (length(serial) <= 60)),
@@ -41,6 +44,8 @@ CREATE TABLE "sm_units" (
 CREATE INDEX "sm_units_stock_idx" ON "sm_units" ("pack_model_id", "stage") WHERE (status = 'in_stock'::text);
 -- create index "sm_units_block_id_idx" to table: "sm_units"
 CREATE INDEX "sm_units_block_id_idx" ON "sm_units" ("block_id");
+-- create index "sm_units_dispatch_id_idx" to table: "sm_units"
+CREATE INDEX "sm_units_dispatch_id_idx" ON "sm_units" ("dispatch_id");
 -- create index "sm_units_serial_key" to table: "sm_units"
 CREATE UNIQUE INDEX "sm_units_serial_key" ON "sm_units" ((upper(serial))) WHERE (status <> 'removed'::text);
 -- set comment to table: "sm_units"

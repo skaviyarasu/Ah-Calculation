@@ -1,3 +1,5 @@
+-- atlas:import contacts.sql
+
 -- create "sm_blocks" table
 CREATE TABLE "sm_blocks" (
   "id" uuid NOT NULL DEFAULT gen_random_uuid(),
@@ -12,10 +14,12 @@ CREATE TABLE "sm_blocks" (
   "ended_at" timestamptz NULL,
   "ended_by" uuid NULL,
   "end_reason" text NULL,
+  "contact_id" uuid NULL,
   PRIMARY KEY ("id"),
   CONSTRAINT "sm_blocks_number_key" UNIQUE ("number"),
   CONSTRAINT "sm_blocks_blocked_by_fkey" FOREIGN KEY ("blocked_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "sm_blocks_ended_by_fkey" FOREIGN KEY ("ended_by") REFERENCES "auth"."users" ("id") ON UPDATE NO ACTION ON DELETE SET NULL,
+  CONSTRAINT "sm_blocks_contact_id_fkey" FOREIGN KEY ("contact_id") REFERENCES "contacts" ("id") ON UPDATE NO ACTION ON DELETE RESTRICT,
   CONSTRAINT "sm_blocks_customer_name_check" CHECK ((length(btrim(customer_name)) >= 1) AND (length(customer_name) <= 120)),
   CONSTRAINT "sm_blocks_note_check" CHECK (length(note) <= 500),
   CONSTRAINT "sm_blocks_end_reason_check" CHECK (length(end_reason) <= 500),

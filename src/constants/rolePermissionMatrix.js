@@ -374,6 +374,7 @@ export const PERMISSION_MATRIX = [
           delete: [makeEntry('delete_invoices', 'invoices', 'Delete invoices', 'Void or delete invoices when necessary.')],
           approve: [makeEntry('approve_invoices', 'invoices', 'Approve invoices', 'Authorise invoices for release to customers.')],
           others: [
+            makeEntry('bill_dispatches', 'invoices', 'Bill dispatches', 'Opens Sales → Billing: dispatched batteries still to bill, fill in the Busy invoice number.'),
             makeEntry('send_invoices', 'invoices', 'Send invoices', 'Distribute invoices via email or sharing links.'),
             makeEntry('record_invoice_payments', 'invoices', 'Record payments', 'Capture customer payments and allocate against invoices.'),
             makeEntry('write_off_invoices', 'invoices', 'Write-off invoices', 'Write off irrecoverable balances or bad debt.')

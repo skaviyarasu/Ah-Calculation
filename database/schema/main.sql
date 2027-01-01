@@ -718,3 +718,14 @@
 -- atlas:import policies/material_moves_readable.sql
 -- atlas:import policies/work_order_requests_readable.sql
 -- atlas:import policies/work_order_request_lines_readable.sql
+-- atlas:import tables/bi_order_prices.sql
+-- atlas:import tables/bi_dispatches.sql
+-- atlas:import tables/bi_dispatch_lines.sql
+-- atlas:import functions/bi_can.sql
+-- atlas:import functions/bi_check_terms.sql
+-- atlas:import functions/bi_set_order_terms.sql
+-- atlas:import functions/bi_set_dispatch_terms.sql
+-- atlas:import functions/bi_mark_billed.sql
+-- atlas:import functions/bi_save_customer.sql
+-- atlas:import functions/bi_orders.sql
+-- atlas:import functions/bi_dispatch_list.sql
