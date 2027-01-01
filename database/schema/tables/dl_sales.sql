@@ -11,9 +11,9 @@ CREATE TABLE "dl_sales" (
   "customer_address" text NOT NULL,
   "vehicle" text NULL,
   "sold_on" date NOT NULL,
-  "warranty_name" text NOT NULL,
+  "warranty_months" integer NOT NULL,
   "warranty_until" date NOT NULL,
-  "card_path" text NOT NULL,
+  "card_path" text NULL,
   "next_follow_up" date NULL,
   "created_by" uuid NULL DEFAULT auth.uid(),
   "created_at" timestamptz NOT NULL DEFAULT now(),
@@ -37,6 +37,6 @@ CREATE UNIQUE INDEX "dl_sales_unit_id_key" ON "dl_sales" ("unit_id") WHERE (canc
 -- create index "dl_sales_contact_id_idx" to table: "dl_sales"
 CREATE INDEX "dl_sales_contact_id_idx" ON "dl_sales" ("contact_id");
 -- set comment to table: "dl_sales"
-COMMENT ON TABLE "dl_sales" IS 'Dealers: a battery the dealer sold to a customer, with the photo of the signed warranty card (bucket dealer-warranty-cards). The warranty runs from sold_on. next_follow_up = when the dealer contacts the customer next, every 3 months until the warranty ends (null = no more). One sale per battery; a wrong one is cancelled with a reason by the sales admin. Read and written only by the dl_ functions.';
+COMMENT ON TABLE "dl_sales" IS 'Dealers: a battery the dealer sold to a customer, with the photo of the signed warranty card (bucket dealer-warranty-cards). The warranty runs warranty_months from sold_on. card_path null = an older sale the dealer entered without the card. next_follow_up = when the dealer contacts the customer next, every 3 months until the warranty ends (null = no more). One sale per battery; a wrong one is cancelled with a reason by the sales admin. Read and written only by the dl_ functions.';
 -- enable row-level security for "dl_sales" table
 ALTER TABLE "dl_sales" ENABLE ROW LEVEL SECURITY;

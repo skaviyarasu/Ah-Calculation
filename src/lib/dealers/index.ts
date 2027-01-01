@@ -34,7 +34,8 @@ export interface Sale {
   vehicle: string | null;
   sold_on: string;
   warranty_until: string;
-  card_path: string;
+  /** null = an older sale without the card */
+  card_path: string | null;
   /** null = no more follow-ups */
   next_follow_up: string | null;
   /** the newest first */
@@ -49,16 +50,33 @@ export interface DealerBattery {
   capacity_ah: number;
   dealer_id: string;
   dealer_name: string;
-  /** the day it left Genie */
-  received_on: string;
+  /** of this battery model; null = not set, no sale can be registered */
+  warranty_months: number | null;
+  /** the day it left Genie; null = entered by the dealer */
+  received_on: string | null;
+  /** from before the app, entered by the dealer; the sales admin accepts it */
+  entered: { id: string; on: string; accepted: boolean } | null;
   sale: Sale | null;
 }
 export type SoldBattery = DealerBattery & { sale: Sale };
 
+export interface BatteryModel {
+  id: string;
+  chemistry: string;
+  voltage_v: number;
+  capacity_ah: number;
+  active: boolean;
+  warranty_months: number | null;
+}
+
 export interface DealerData {
   /** null = this login is not linked to a dealer */
   dealer: string | null;
-  warranty: { name: string; months: number | null; terms: string | null } | null;
+  /** the warranty terms, when Genie has typed them */
+  terms: string | null;
+  models: BatteryModel[];
+  /** older batteries Genie did not accept in the last 30 days */
+  not_accepted: { serial: string; reason: string }[];
   batteries: DealerBattery[];
 }
 
@@ -81,12 +99,28 @@ export function buyerProblem(b: BuyerInput): string | null {
   return b.address.trim() ? null : 'Type the customer address.';
 }
 
-export function saleProblem(b: BuyerInput, soldOn: string, hasCard: boolean, receivedOn: string, today: string): string | null {
+/** Only a sale from before the day the dealer entered the battery may be without the signed card. */
+export const cardNeeded = (battery: DealerBattery, soldOn: string): boolean => !battery.entered || soldOn >= battery.entered.on;
+
+export function saleProblem(b: BuyerInput, soldOn: string, hasCard: boolean, battery: DealerBattery, today: string): string | null {
   const problem = buyerProblem(b);
   if (problem) return problem;
-  if (!soldOn || soldOn > today || soldOn < receivedOn) return 'Check the date of sale: from the day the battery left Genie until today.';
-  return hasCard ? null : 'Add a photo of the signed warranty card.';
+  if (battery.entered ? !soldOn || soldOn > today : !soldOn || soldOn > today || soldOn < (battery.received_on ?? '')) return battery.entered ? 'Check the date of sale: today or earlier.' : 'Check the date of sale: from the day the battery left Genie until today.';
+  return hasCard || !cardNeeded(battery, soldOn) ? null : 'Add a photo of the signed warranty card.';
 }
+
+/** One serial number per line, or with commas; spaces around them and repeats are left out. */
+export function serialList(typed: string): string[] {
+  const seen = new Map<string, string>();
+  for (const s of typed.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean)) if (!seen.has(s.toUpperCase())) seen.set(s.toUpperCase(), s);
+  return [...seen.values()];
+}
+
+/** Warranty months typed by the sales admin, or null when it is not 1 to 240. */
+export const monthsValue = (typed: string): number | null => (/^\d{1,3}$/.test(typed.trim()) && Number(typed) >= 1 && Number(typed) <= 240 ? Number(typed) : null);
+
+/** Entered by a dealer and not checked yet, the oldest first. */
+export const toCheck = (list: DealerBattery[]): DealerBattery[] => list.filter((b) => b.entered && !b.entered.accepted).sort((a, b) => (a.entered?.on ?? '').localeCompare(b.entered?.on ?? ''));
 
 /** Whole days from one date to another (YYYY-MM-DD). */
 export const daysBetween = (from: string, to: string): number => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);

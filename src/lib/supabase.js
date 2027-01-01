@@ -4592,6 +4592,23 @@ export const dealers = {
     return data
   },
 
+  /** Batteries from before the app, by serial number; the sales admin checks them. */
+  async addOld(modelId, serials) {
+    spData(await supabase.rpc('dl_add_old', { p_model: modelId, p_serials: serials }))
+  },
+
+  async checkOld(enteredIds, accept, reason) {
+    spData(await supabase.rpc('dl_check_old', { p_entries: enteredIds, p_accept: accept, p_reason: reason || null }))
+  },
+
+  async setWarranty(modelId, months) {
+    spData(await supabase.rpc('dl_set_warranty', { p_model: modelId, p_months: months }))
+  },
+
+  async addCard(saleId, cardPath) {
+    spData(await supabase.rpc('dl_add_card', { p_sale: saleId, p_card: cardPath }))
+  },
+
   async registerSale(batteryId, buyer, soldOn, cardPath) {
     spData(await supabase.rpc('dl_register_sale', { p_unit: batteryId, p_sale: { ...buyer, sold_on: soldOn, card_path: cardPath } }))
   },

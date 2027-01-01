@@ -3,7 +3,7 @@ import { smallPhoto } from '../vehicleService/CheckPhoto.tsx';
 import { ErrorBox, errorText } from '../vehicleService/ui.tsx';
 
 /** The signed warranty card: take or choose a photo (onPick), or open the saved one (load). */
-export default function CardPhoto({ picked, onPick, load, disabled }: { picked?: Blob | null; onPick?: (photo: Blob) => void; load?: () => Promise<Blob>; disabled?: boolean }) {
+export default function CardPhoto({ picked, onPick, load, disabled }: { picked?: Blob | null; onPick?: (photo: Blob) => unknown; load?: () => Promise<Blob>; disabled?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const [saved, setSaved] = useState<Blob | null>(null);
   const [url, setUrl] = useState<string | null>(null);
@@ -48,7 +48,7 @@ export default function CardPhoto({ picked, onPick, load, disabled }: { picked?:
             }}
           />
           <button type="button" className="genie-btn-secondary self-start" disabled={disabled || busy} onClick={() => input.current?.click()}>
-            {busy ? 'One moment…' : picked ? 'Take the photo again' : 'Photo of the signed warranty card'}
+            {busy ? 'One moment…' : picked ? 'Take the photo again' : 'Photo of signed card'}
           </button>
         </>
       )}

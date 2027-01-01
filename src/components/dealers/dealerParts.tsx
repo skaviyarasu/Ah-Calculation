@@ -11,11 +11,17 @@ export interface DealersApi extends Pick<CustomersApi, 'customers'> {
   load(): Promise<DealerData>;
   uploadCard(batteryId: string, photo: Blob): Promise<string>;
   getCard(path: string): Promise<Blob>;
-  registerSale(batteryId: string, buyer: BuyerInput, soldOn: string, cardPath: string): Promise<void>;
+  /** cardPath null = an older sale without the card */
+  registerSale(batteryId: string, buyer: BuyerInput, soldOn: string, cardPath: string | null): Promise<void>;
+  /** the card of an older sale registered without it */
+  addCard(saleId: string, cardPath: string): Promise<void>;
+  addOld(modelId: string, serials: string[]): Promise<void>;
   changeCustomer(saleId: string, buyer: BuyerInput): Promise<void>;
   followUp(saleId: string, how: ContactHow, result: ContactResult, note: string): Promise<void>;
   /** sales admin */
   cancelSale(saleId: string, reason: string): Promise<void>;
+  checkOld(enteredIds: string[], accept: boolean, reason: string): Promise<void>;
+  setWarranty(modelId: string, months: number): Promise<void>;
   logins(): Promise<DealerLogin[]>;
   /** contactId null = no longer linked */
   linkLogin(userId: string, contactId: string | null): Promise<void>;
@@ -95,6 +101,11 @@ export function DoneNote({ text }: { text: string | null }) {
 }
 
 export const batteryLine = (b: DealerBattery) => `${modelLabel(b)} · serial ${b.serial}`;
+
+/** An older battery the dealer entered: shown until the sales admin has accepted it. */
+export function NotChecked({ b, manage }: { b: DealerBattery; manage?: boolean }) {
+  return b.entered && !b.entered.accepted ? <span className="text-xs text-genie-warning-fg">{manage ? 'Older battery, still to check' : 'Waiting for Genie to check this battery'}</span> : null;
+}
 
 /** Name, mobile, address and vehicle of the customer. */
 export function BuyerFields({ value, onChange }: { value: BuyerInput; onChange: (b: BuyerInput) => void }) {
@@ -178,6 +189,7 @@ export function SaleCard({ b, api, busy, act, today, manage }: { b: SoldBattery;
       <div className="flex flex-col gap-1 text-sm">
         {manage && <span>Dealer: {b.dealer_name}</span>}
         <span>{batteryLine(b)}</span>
+        <NotChecked b={b} manage={manage} />
         <span className="break-words text-genie-text-secondary">{[s.phone, s.address, s.vehicle].filter(Boolean).join(' · ')}</span>
         <span className="text-xs text-genie-text-secondary">
           Sold {showDay(s.sold_on)} · {s.warranty_until >= today ? 'warranty until' : 'warranty ended'} {showDay(s.warranty_until)}
@@ -225,7 +237,9 @@ export function SaleCard({ b, api, busy, act, today, manage }: { b: SoldBattery;
               Note the follow-up
             </button>
           </div>
-          <CardPhoto key={s.card_path} load={() => api.getCard(s.card_path)} />
+          {s.card_path !== null && <CardPhoto key={s.card_path} load={() => api.getCard(s.card_path ?? '')} />}
+          {s.card_path === null && manage && <p className="text-sm text-genie-text-secondary">No photo of the signed warranty card</p>}
+          {s.card_path === null && !manage && <CardPhoto key="none" disabled={busy} onPick={(photo) => act(async () => api.addCard(s.id, await api.uploadCard(b.id, photo)), 'Warranty card saved.')} />}
           <div className="flex flex-wrap items-center gap-4">
             {s.contacts.length > 0 && <LinkButton onClick={() => setHistory(!history)}>{history ? 'Hide follow-ups' : `Follow-ups done (${s.contacts.length})`}</LinkButton>}
             <LinkButton onClick={() => { setBuyer(buyerInput(s)); setForm('customer'); }}>Change customer details</LinkButton>

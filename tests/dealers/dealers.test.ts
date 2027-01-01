@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { DealerBattery, FollowUp, Sale, SoldBattery } from '../../src/lib/dealers/index.ts';
-import { EMPTY_BUYER, buyerProblem, dealerSummaries, dueNow, dueText, findBatteries, fullPhone, isBehind, openProblem, saleProblem, whatsAppLink } from '../../src/lib/dealers/index.ts';
+import { EMPTY_BUYER, buyerProblem, cardNeeded, dealerSummaries, dueNow, dueText, findBatteries, fullPhone, isBehind, monthsValue, openProblem, saleProblem, serialList, toCheck, whatsAppLink } from '../../src/lib/dealers/index.ts';
 import { READ_FUNCTIONS } from '../../src/lib/supabaseRoute.ts';
 
 const today = '2027-01-10';
 const buyer = { name: 'Ravi', phone: '90000 00001', address: 'Salem', vehicle: '' };
 const contact = (result: FollowUp['result'], note: string | null = null): FollowUp => ({ on: today, how: 'call', result, note });
 const sold = (id: string, next: string | null, over: Partial<Sale> = {}, dealer = 'A'): SoldBattery => ({
-  id, serial: `GN-${id}`, chemistry: 'LFP', voltage_v: 60.8, capacity_ah: 30, dealer_id: dealer, dealer_name: `Dealer ${dealer}`, received_on: '2026-09-01',
+  id, serial: `GN-${id}`, chemistry: 'LFP', voltage_v: 60.8, capacity_ah: 30, dealer_id: dealer, dealer_name: `Dealer ${dealer}`, received_on: '2026-09-01', warranty_months: 36, entered: null,
   sale: { id: `s${id}`, name: 'Ravi', phone: '9000000001', address: 'Salem', vehicle: null, sold_on: '2026-10-01', warranty_until: '2029-09-30', card_path: 'x', next_follow_up: next, contacts: [], ...over },
 });
 const stock = (id: string): DealerBattery => ({ ...sold(id, null), sale: null });
@@ -18,10 +18,22 @@ describe('dealers', () => {
     expect(buyerProblem({ ...buyer, phone: '12345' })).toMatch(/mobile/);
     expect(buyerProblem({ ...buyer, address: ' ' })).toMatch(/address/);
     expect(buyerProblem(buyer)).toBeNull();
-    expect(saleProblem(buyer, '2027-01-11', true, '2026-09-01', today)).toMatch(/date/);
-    expect(saleProblem(buyer, '2026-08-31', true, '2026-09-01', today)).toMatch(/date/);
-    expect(saleProblem(buyer, today, false, '2026-09-01', today)).toMatch(/warranty card/);
-    expect(saleProblem(buyer, today, true, '2026-09-01', today)).toBeNull();
+    expect(saleProblem(buyer, '2027-01-11', true, stock('1'), today)).toMatch(/date/);
+    expect(saleProblem(buyer, '2026-08-31', true, stock('1'), today)).toMatch(/date/);
+    expect(saleProblem(buyer, today, false, stock('1'), today)).toMatch(/warranty card/);
+    expect(saleProblem(buyer, today, true, stock('1'), today)).toBeNull();
+  });
+  it('an older battery: an earlier sale may be without the card, a new one not', () => {
+    const old: DealerBattery = { ...stock('1'), received_on: null, entered: { id: 'e', on: '2027-01-05', accepted: false } };
+    expect(saleProblem(buyer, '2025-03-01', false, old, today)).toBeNull();
+    expect(saleProblem(buyer, '2027-01-05', false, old, today)).toMatch(/warranty card/);
+    expect(saleProblem(buyer, '2027-01-11', true, old, today)).toMatch(/today or earlier/);
+    expect(cardNeeded(stock('1'), '2026-12-01')).toBe(true);
+    expect(toCheck([old, stock('2'), { ...old, id: '3', entered: { id: 'f', on: '2027-01-01', accepted: true } }]).map((b) => b.id)).toEqual(['1']);
+  });
+  it('reads typed serial numbers and months', () => {
+    expect(serialList(' GN-1\n\ngn-1, GN-2 ;GN-3')).toEqual(['GN-1', 'GN-2', 'GN-3']);
+    expect([monthsValue('36'), monthsValue('0'), monthsValue('241'), monthsValue('3 years'), monthsValue('')]).toEqual([36, null, null, null, null]);
   });
   it('lists follow-ups due within a week, the longest waiting first', () => {
     const list = [sold('1', '2027-01-17'), sold('2', '2027-01-18'), sold('3', '2026-12-30'), sold('4', null), stock('5')];
