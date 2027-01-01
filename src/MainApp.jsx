@@ -29,6 +29,8 @@ import Leads from "./components/sales/Leads";
 import ExpoLeads from "./components/marketing/ExpoLeads";
 import ProductionLine from "./components/production/ProductionLine";
 import Billing from "./components/billing/Billing";
+import Dealers from "./components/dealers/Dealers";
+import MyBatteries from "./components/dealers/MyBatteries";
 import Supermarket from "./components/supermarket/Supermarket";
 import Materials from "./components/materials/Materials";
 import Targets from "./components/sales/Targets";
@@ -46,11 +48,12 @@ import { useCellGroupingAccess } from "./hooks/useCellGroupingAccess";
 import { useVehicleServiceAccess } from "./hooks/useVehicleServiceAccess";
 import { useSalesAccess } from "./hooks/useSalesAccess";
 import { useBillingAccess } from "./hooks/useBillingAccess";
+import { useDealerAccess } from "./hooks/useDealerAccess";
 import { useMarketingAccess } from "./hooks/useMarketingAccess";
 import { useProductionAccess } from "./hooks/useProductionAccess";
 import { useJobOptimizerAccess } from "./hooks/useJobOptimizerAccess";
 import { landingView } from "./lib/landing";
-import { auth, billing, cellGrouping, expoLeads, materials, priceCalculator, production, salesActivities, salesDashboard, salesGoals, salesLeads, salesTargets, supermarket, vehicleService } from "./lib/supabase";
+import { auth, billing, cellGrouping, dealers, expoLeads, materials, priceCalculator, production, salesActivities, salesDashboard, salesGoals, salesLeads, salesTargets, supermarket, vehicleService } from "./lib/supabase";
 import { ROLE_METADATA } from "./constants/rolePermissionMatrix";
 
 // Office-network restriction for Group cells (database/20_cell_grouping_office_network.sql)
@@ -234,6 +237,12 @@ function MainApp() {
   useEffect(() => {
     if (!billingLoading && currentView === "billing" && !canViewBilling) setCurrentView("ah-balancer");
   }, [currentView, canViewBilling, billingLoading]);
+  // Dealers (supermarket phase 4): a dealer sees only My batteries; the sales admin sees every dealer.
+  const { isDealer, canManage: canManageDealers, loading: dealerLoading } = useDealerAccess(isAdmin, loading);
+  useEffect(() => {
+    if (dealerLoading) return;
+    if ((currentView === "my-batteries" && !isDealer) || (currentView === "dealers" && !canManageDealers)) setCurrentView("ah-balancer");
+  }, [currentView, isDealer, canManageDealers, dealerLoading]);
   const billingAccess = useMemo(() => ({ canBill, canPrice }), [canBill, canPrice]);
 
   // Redirect away from inventory/accounting views if user doesn't have permission
@@ -247,6 +256,12 @@ function MainApp() {
   // Genie sidebar groups (value stream). Each group only appears when it has an item the user may open.
   const navigationGroups = useMemo(() => forDevice(
     [
+      {
+        id: "dealer",
+        label: "My shop",
+        breadcrumb: "My shop",
+        items: isDealer ? [{ id: "my-batteries", label: "My batteries", description: "Batteries in your shop, register a sale with the signed warranty card, customers to contact" }] : [],
+      },
       {
         id: "production",
         label: "Production",
@@ -322,6 +337,7 @@ function MainApp() {
           ...(canUsePriceCalculator ? [{ id: "sales-targets", label: "Targets", description: "Monthly kWh and revenue target against orders won (KAN-145)" }] : []),
           ...(canUsePriceCalculator ? [{ id: "supermarket", label: "Supermarket", description: "Batteries in stock: check an order, block stock for 1 hour, confirm or release" }] : []),
           ...(canViewBilling ? [{ id: "billing", label: "Billing", description: "Batteries that left and are not billed yet; fill in the Busy invoice number" }] : []),
+          ...(canManageDealers ? [{ id: "dealers", label: "Dealers", description: "Batteries and customers of each dealer, late follow-ups, warranty cards, dealer logins" }] : []),
           ...(canUsePriceCalculator ? [{ id: "sales-price-lists", label: "Price lists", description: "Choose the lead, tick the batteries, send the price list; price lists sent (KAN-143)" }] : []),
           ...(canUsePriceCalculator ? [{ id: "sales-leads", label: "Leads", description: "Your leads, the batteries they want and their price lists (KAN-141)" }] : []),
           ...(canUsePriceCalculator ? [{ id: "sales-price-calculator", label: "Price calculator", description: "Price of LFP and NMC packs: V × Ah × price per Wh, with 18% GST" }] : []),
@@ -353,12 +369,12 @@ function MainApp() {
       },
     ].filter((group) => group.items.length > 0),
     touchOnly
-  ), [canViewInventory, isAdmin, canUseJobOptimizer, canAdminGrading, canUseCellGrouping, canViewJobCards, canManageJobCards, canManageServiceSetup, canRecordOwnWork, canSeeCost, canUsePriceCalculator, canManagePrices, canRecordExpoLeads, canViewProduction, canManageWorkOrders, canViewBilling, touchOnly]);
+  ), [canViewInventory, isAdmin, canUseJobOptimizer, canAdminGrading, canUseCellGrouping, canViewJobCards, canManageJobCards, canManageServiceSetup, canRecordOwnWork, canSeeCost, canUsePriceCalculator, canManagePrices, canRecordExpoLeads, canViewProduction, canManageWorkOrders, canViewBilling, isDealer, canManageDealers, touchOnly]);
 
   // KAN-112: a page restored after a refresh that is not in the menu (any more) goes to the default page:
   // Job Optimizer when the person may use it (KAN-168), else the first page in their menu (on a phone or
   // tablet, KAN-114, the first page they may use there).
-  const accessLoading = loading || groupingLoading || serviceLoading || salesLoading || marketingLoading || productionLoading || optimizerLoading;
+  const accessLoading = loading || groupingLoading || serviceLoading || salesLoading || marketingLoading || productionLoading || optimizerLoading || billingLoading || dealerLoading;
   useEffect(() => {
     if (accessLoading) return;
     if (navigationGroups.some((g) => g.items.some((i) => i.id === currentView))) return;
@@ -571,6 +587,8 @@ function MainApp() {
             {currentView === "materials" && canManageWorkOrders && <Materials api={materials} />}
             {currentView === "supermarket" && canViewSupermarket && <Supermarket api={supermarket} access={supermarketAccess} meId={currentUser?.id ?? null} />}
             {currentView === "billing" && canViewBilling && <Billing api={billing} access={billingAccess} />}
+            {currentView === "my-batteries" && isDealer && <MyBatteries api={dealers} />}
+            {currentView === "dealers" && canManageDealers && <Dealers api={dealers} />}
             {currentView === "production-line" && canViewProduction && <ProductionLine api={production} isAdmin={canAdminProduction} canRecord={canRecordProduction} canManageOrders={canManageWorkOrders} />}
             {currentView === "inventory" && <InventoryManagement />}
             {currentView === "accounting" && <AccountingDashboard />}

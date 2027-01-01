@@ -33,3 +33,14 @@ CREATE POLICY "Check photos added" ON storage.objects
 DROP POLICY IF EXISTS "Check photos read" ON storage.objects;
 CREATE POLICY "Check photos read" ON storage.objects
   FOR SELECT TO authenticated USING (bucket_id = 'service-check-photos' AND public.vs_check_photo_allowed(name, false));
+
+-- Photos of signed warranty cards (private; needs dl_card_allowed)
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES ('dealer-warranty-cards', 'dealer-warranty-cards', false, 3145728, ARRAY['image/jpeg'])
+ON CONFLICT (id) DO UPDATE SET public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+DROP POLICY IF EXISTS "Warranty cards added" ON storage.objects;
+CREATE POLICY "Warranty cards added" ON storage.objects
+  FOR INSERT TO authenticated WITH CHECK (bucket_id = 'dealer-warranty-cards' AND public.dl_card_allowed(name, true));
+DROP POLICY IF EXISTS "Warranty cards read" ON storage.objects;
+CREATE POLICY "Warranty cards read" ON storage.objects
+  FOR SELECT TO authenticated USING (bucket_id = 'dealer-warranty-cards' AND public.dl_card_allowed(name, false));

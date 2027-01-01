@@ -51,6 +51,10 @@ export const ROLE_METADATA = {
     label: 'Production planner',
     description: 'Creates, changes and cancels production work orders (customer, promised date, batteries) and sees the line, output, bottleneck and times. Does not start or finish packs (KAN-255).'
   },
+  dealer: {
+    label: 'Dealer',
+    description: 'For dealers outside the company: sees only the batteries sent to them, registers sales with the signed warranty card and follows up with their customers. Link the login to the dealer in Sales → Dealers. Do not combine with other roles.'
+  },
   operator: {
     label: 'Operator',
     description: 'Processes cell grading reports with the grouping rules published by an administrator.'

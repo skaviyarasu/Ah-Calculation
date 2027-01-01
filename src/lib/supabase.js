@@ -4557,6 +4557,62 @@ export const billing = {
   }
 }
 
+// Dealers (supermarket phase 4): own batteries, sales with the signed warranty card, follow-ups (migration 20270102090000_dealers).
+export const dealers = {
+  /** isDealer: the Dealer role; canManage: sales admin. */
+  async getAccess() {
+    const check = async (what) => {
+      const { data, error } = await supabase.rpc('dl_can', { p_what: what })
+      if (error) {
+        console.error(`Error checking dealers ${what}:`, error)
+        return false
+      }
+      return Boolean(data)
+    }
+    const [isDealer, canManage] = await Promise.all([check('dealer'), check('manage')])
+    return { isDealer, canManage }
+  },
+
+  /** A dealer: the own batteries; the sales admin: those of every dealer. */
+  load: async () => spData(await supabase.rpc('dl_batteries')),
+  logins: async () => spData(await supabase.rpc('dl_login_list')) || [],
+  customers: () => loadCustomers(),
+
+  // Private bucket, one file per photo (battery id / file).
+  async uploadCard(batteryId, photo) {
+    const path = `${batteryId}/${crypto.randomUUID()}.jpg`
+    const { error } = await supabase.storage.from('dealer-warranty-cards').upload(path, photo, { contentType: 'image/jpeg', upsert: false })
+    if (error) throw new Error(`The photo was not saved: ${error.message}. Try again.`)
+    return path
+  },
+
+  async getCard(path) {
+    const { data, error } = await supabase.storage.from('dealer-warranty-cards').download(path)
+    if (error) throw new Error(`Could not open the photo: ${error.message}`)
+    return data
+  },
+
+  async registerSale(batteryId, buyer, soldOn, cardPath) {
+    spData(await supabase.rpc('dl_register_sale', { p_unit: batteryId, p_sale: { ...buyer, sold_on: soldOn, card_path: cardPath } }))
+  },
+
+  async changeCustomer(saleId, buyer) {
+    spData(await supabase.rpc('dl_change_customer', { p_sale: saleId, p_customer: buyer }))
+  },
+
+  async followUp(saleId, how, result, note) {
+    spData(await supabase.rpc('dl_follow_up', { p_sale: saleId, p_how: how, p_result: result, p_note: note || null }))
+  },
+
+  async cancelSale(saleId, reason) {
+    spData(await supabase.rpc('dl_cancel_sale', { p_sale: saleId, p_reason: reason }))
+  },
+
+  async linkLogin(userId, contactId) {
+    spData(await supabase.rpc('dl_link_login', { p_user: userId, p_contact: contactId }))
+  }
+}
+
 export const supermarket = {
   /** Stock per battery, the blocks and batteries the user may see (a salesperson: the own ones), and names. */
   async load() {
