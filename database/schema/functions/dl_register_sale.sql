@@ -36,7 +36,7 @@ BEGIN
   END IF;
   SELECT (timezone('Asia/Kolkata', d.dispatched_at))::date, (timezone('Asia/Kolkata', e.entered_at))::date, p.warranty_months INTO v_left, v_entered, v_months
     FROM sm_units u JOIN sp_packs p ON p.id = u.pack_model_id LEFT JOIN bi_dispatches d ON d.id = u.dispatch_id
-    LEFT JOIN dl_entered e ON e.unit_id = u.id AND e.rejected_at IS NULL WHERE u.id = p_unit;
+    LEFT JOIN dl_entered e ON e.unit_id = u.id WHERE u.id = p_unit;
   IF EXISTS (SELECT 1 FROM dl_sales WHERE unit_id = p_unit AND cancelled_at IS NULL) THEN
     RAISE EXCEPTION 'The sale of this battery is already registered.' USING ERRCODE = 'check_violation';
   END IF;
@@ -56,7 +56,7 @@ BEGIN
   IF v_months IS NULL THEN
     RAISE EXCEPTION 'Genie has not set the warranty of this battery yet. Ask Genie, then register the sale.' USING ERRCODE = 'check_violation';
   END IF;
-  -- an older sale, from before the battery was entered, may be without the card
+  -- an older sale, from before the battery was loaded, may be without the card
   IF v_card IS NOT NULL OR v_entered IS NULL OR v_sold >= v_entered THEN
     PERFORM dl_check_card(p_unit, v_card);
   END IF;
@@ -68,4 +68,4 @@ BEGIN
 END;
 $$;
 -- set comment to function: "dl_register_sale"
-COMMENT ON FUNCTION "dl_register_sale" IS 'Dealers: the dealer sold one of the own batteries: {name, phone, address, vehicle, sold_on, card_path}. The warranty (months of this battery) starts on the day of sale; the first follow-up is due 3 months later. Without the card only for a battery the dealer entered, sold before that day.';
+COMMENT ON FUNCTION "dl_register_sale" IS 'Dealers: the dealer sold one of the own batteries: {name, phone, address, vehicle, sold_on, card_path}. The warranty (months of this battery) starts on the day of sale; the first follow-up is due 3 months later. Without the card only for a battery from before the app, sold before the day it was loaded.';

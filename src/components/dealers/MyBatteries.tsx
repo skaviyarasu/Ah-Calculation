@@ -1,19 +1,19 @@
 import React, { useState } from 'react';
 import { todayInIndia } from '../../lib/billing/index.ts';
 import type { DealerBattery, DealerData } from '../../lib/dealers/index.ts';
-import { EMPTY_BUYER, cardNeeded, dueNow, findBatteries, isSold, saleProblem, serialList, showDay } from '../../lib/dealers/index.ts';
+import { EMPTY_BUYER, cardNeeded, dueNow, findBatteries, isSold, saleProblem, showDay } from '../../lib/dealers/index.ts';
 import { modelLabel } from '../../lib/production/index.ts';
 import { Tabs } from '../production/productionParts.tsx';
 import { ErrorBox, Field, KindNotice, field } from '../vehicleService/ui.tsx';
 import CardPhoto from './CardPhoto.tsx';
 import type { Act, DealersApi } from './dealerParts.tsx';
-import { BuyerFields, DoneNote, Loading, NotChecked, SaleCard, useLoaded } from './dealerParts.tsx';
+import { BuyerFields, DoneNote, Loading, SaleCard, useLoaded } from './dealerParts.tsx';
 
 export type MyBatteriesTab = 'follow' | 'stock' | 'sold';
 const SHOWN = 30;
 
 /** The dealer's own page: customers to contact, batteries to sell, batteries sold. */
-export default function MyBatteries({ api, nowMs, initialTab, initialSell, initialAdd = false }: { api: DealersApi; nowMs?: number; initialTab?: MyBatteriesTab; initialSell?: string; initialAdd?: boolean }) {
+export default function MyBatteries({ api, nowMs, initialTab, initialSell }: { api: DealersApi; nowMs?: number; initialTab?: MyBatteriesTab; initialSell?: string }) {
   const { data, error, done, busy, act, clear, retry } = useLoaded(api.load);
   const [picked, setTab] = useState<MyBatteriesTab | null>(initialTab ?? null);
   const [find, setFind] = useState('');
@@ -43,12 +43,6 @@ export default function MyBatteries({ api, nowMs, initialTab, initialSell, initi
       />
       <ErrorBox message={error} />
       <DoneNote text={done} />
-      {data.not_accepted.length > 0 && tab === 'stock' && (
-        <KindNotice title="Genie did not accept these older batteries" next="Check the serial number on the battery, or ask Genie.">
-          {data.not_accepted.map((x) => `${x.serial}: ${x.reason}`).join(' · ')}
-        </KindNotice>
-      )}
-      {tab === 'stock' && <OldBatteries models={data.models} api={api} busy={busy} act={act} startOpen={initialAdd} />}
       {all.length > 0 && (
         <Field label={tab === 'stock' ? 'Find by serial number' : 'Find by customer, mobile or serial number'} className="basis-auto">
           <input className={field} value={find} onChange={(e) => setFind(e.target.value)} />
@@ -60,48 +54,6 @@ export default function MyBatteries({ api, nowMs, initialTab, initialSell, initi
       )}
       {shown.length > SHOWN && <p className="text-xs text-genie-text-secondary">Showing {SHOWN} of {shown.length}. Type above to find one.</p>}
     </div>
-  );
-}
-
-/** Batteries the dealer got before the app, in the shop or already sold, by serial number. */
-function OldBatteries({ models, api, busy, act, startOpen }: { models: DealerData['models']; api: DealersApi; busy: boolean; act: Act; startOpen: boolean }) {
-  const [open, setOpen] = useState(startOpen);
-  const [model, setModel] = useState('');
-  const [typed, setTyped] = useState('');
-  const serials = serialList(typed);
-  if (!open)
-    return (
-      <button type="button" className="genie-btn-secondary self-start" onClick={() => setOpen(true)}>
-        Add older batteries
-      </button>
-    );
-  return (
-    <section className="genie-card" aria-label="Add older batteries">
-      <span className="text-base font-semibold">Add older batteries</span>
-      <p className="text-sm text-genie-text-secondary">Batteries you got before this app, still in your shop or already sold. Genie checks them. For a sold one, press Register sale next and choose the day you sold it.</p>
-      <Field label="Battery" className="basis-auto">
-        <select className={field} value={model} onChange={(e) => setModel(e.target.value)}>
-          <option value="">Choose the battery</option>
-          {models.map((m) => (
-            <option key={m.id} value={m.id}>
-              {modelLabel(m)}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field label="Serial numbers, one on each line" className="basis-auto">
-        <textarea className={`${field} h-auto py-3`} rows={4} value={typed} onChange={(e) => setTyped(e.target.value)} />
-      </Field>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className="genie-btn-primary" disabled={busy || !model || !serials.length || serials.length > 100} onClick={async () => (await act(() => api.addOld(model, serials), `${serials.length} ${serials.length === 1 ? 'battery' : 'batteries'} added. Genie will check ${serials.length === 1 ? 'it' : 'them'}.`)) && (setTyped(''), setOpen(false))}>
-          {serials.length ? `Add ${serials.length} ${serials.length === 1 ? 'battery' : 'batteries'}` : 'Add batteries'}
-        </button>
-        <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => setOpen(false)}>
-          Back
-        </button>
-      </div>
-      {serials.length > 100 && <p className="text-sm text-genie-text-secondary">Add at most 100 at a time.</p>}
-    </section>
   );
 }
 
@@ -128,8 +80,7 @@ function StockCard({ b, api, terms, busy, act, today, startOpen }: { b: DealerBa
       <div className="flex flex-col gap-1 text-sm">
         <span className="text-base font-semibold">{modelLabel(b)}</span>
         <span>Serial number {b.serial}</span>
-        <span className="text-xs text-genie-text-secondary">{b.received_on ? `Left Genie ${showDay(b.received_on)}` : 'Added by you'}</span>
-        <NotChecked b={b} />
+        <span className="text-xs text-genie-text-secondary">{b.received_on ? `Left Genie ${showDay(b.received_on)}` : 'Bought before this app'}</span>
       </div>
       {!open && (
         <button type="button" className="genie-btn-secondary self-start" disabled={busy || b.warranty_months === null} onClick={() => setOpen(true)}>

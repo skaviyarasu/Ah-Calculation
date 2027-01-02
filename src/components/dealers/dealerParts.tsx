@@ -7,7 +7,7 @@ import type { CustomersApi } from '../billing/Terms.tsx';
 import { ErrorBox, Field, KindNotice, LinkButton, errorText, field } from '../vehicleService/ui.tsx';
 import CardPhoto from './CardPhoto.tsx';
 
-export interface DealersApi extends Pick<CustomersApi, 'customers'> {
+export interface DealersApi extends CustomersApi {
   load(): Promise<DealerData>;
   uploadCard(batteryId: string, photo: Blob): Promise<string>;
   getCard(path: string): Promise<Blob>;
@@ -15,12 +15,12 @@ export interface DealersApi extends Pick<CustomersApi, 'customers'> {
   registerSale(batteryId: string, buyer: BuyerInput, soldOn: string, cardPath: string | null): Promise<void>;
   /** the card of an older sale registered without it */
   addCard(saleId: string, cardPath: string): Promise<void>;
-  addOld(modelId: string, serials: string[]): Promise<void>;
   changeCustomer(saleId: string, buyer: BuyerInput): Promise<void>;
   followUp(saleId: string, how: ContactHow, result: ContactResult, note: string): Promise<void>;
   /** sales admin */
   cancelSale(saleId: string, reason: string): Promise<void>;
-  checkOld(enteredIds: string[], accept: boolean, reason: string): Promise<void>;
+  loadBatteries(dealerId: string, modelId: string, serials: string[]): Promise<void>;
+  removeLoaded(batteryId: string): Promise<void>;
   setWarranty(modelId: string, months: number): Promise<void>;
   logins(): Promise<DealerLogin[]>;
   /** contactId null = no longer linked */
@@ -101,11 +101,6 @@ export function DoneNote({ text }: { text: string | null }) {
 }
 
 export const batteryLine = (b: DealerBattery) => `${modelLabel(b)} · serial ${b.serial}`;
-
-/** An older battery the dealer entered: shown until the sales admin has accepted it. */
-export function NotChecked({ b, manage }: { b: DealerBattery; manage?: boolean }) {
-  return b.entered && !b.entered.accepted ? <span className="text-xs text-genie-warning-fg">{manage ? 'Older battery, still to check' : 'Waiting for Genie to check this battery'}</span> : null;
-}
 
 /** Name, mobile, address and vehicle of the customer. */
 export function BuyerFields({ value, onChange }: { value: BuyerInput; onChange: (b: BuyerInput) => void }) {
@@ -189,7 +184,6 @@ export function SaleCard({ b, api, busy, act, today, manage }: { b: SoldBattery;
       <div className="flex flex-col gap-1 text-sm">
         {manage && <span>Dealer: {b.dealer_name}</span>}
         <span>{batteryLine(b)}</span>
-        <NotChecked b={b} manage={manage} />
         <span className="break-words text-genie-text-secondary">{[s.phone, s.address, s.vehicle].filter(Boolean).join(' · ')}</span>
         <span className="text-xs text-genie-text-secondary">
           Sold {showDay(s.sold_on)} · {s.warranty_until >= today ? 'warranty until' : 'warranty ended'} {showDay(s.warranty_until)}

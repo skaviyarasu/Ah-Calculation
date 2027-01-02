@@ -148,23 +148,27 @@ INSERT INTO sm_units (number, serial, pack_model_id, stage, status, ended_at) VA
 CREATE TEMP TABLE before AS SELECT count(*) AS n FROM sm_units WHERE status = 'in_stock';
 GRANT SELECT ON before TO authenticated;
 SET ROLE authenticated;
-CREATE FUNCTION pg_temp.old(VARIADIC s text[]) RETURNS text LANGUAGE sql AS $$ SELECT pg_temp.error_of(format('SELECT dl_add_old(%L, %L)', '40000000-0000-0000-0000-0000005c0002', s)) $$;
+CREATE FUNCTION pg_temp.old(VARIADIC s text[]) RETURNS text LANGUAGE sql AS $$ SELECT pg_temp.error_of(format('SELECT dl_load(%L, %L, %L)', '70000000-0000-0000-0000-0000005c00a1', '40000000-0000-0000-0000-0000005c0002', s)) $$;
 CREATE FUNCTION pg_temp.b(serial text) RETURNS jsonb LANGUAGE sql AS $$ SELECT b FROM jsonb_array_elements(dl_batteries()->'batteries') b WHERE b->>'serial' = serial $$;
 CREATE FUNCTION pg_temp.sell(serial text, sold date) RETURNS text LANGUAGE sql AS $$
   SELECT pg_temp.error_of(format('SELECT dl_register_sale(%L, %L)', pg_temp.b(serial)->>'id', jsonb_build_object('name', 'Mala', 'phone', '9000000003', 'address', 'Erode', 'sold_on', sold))) $$;
-CREATE FUNCTION pg_temp.check_old(serial text, yes boolean, reason text DEFAULT NULL) RETURNS text LANGUAGE sql AS $$
-  SELECT pg_temp.error_of(format('SELECT dl_check_old(ARRAY[%L]::uuid[], %L, %L)', pg_temp.b(serial)->'entered'->>'id', yes, reason)) $$;
-SELECT pg_temp.be('c1');
-SELECT pg_temp.ok('only a linked dealer enters older batteries', pg_temp.old('X-1') LIKE '%not linked%');
+CREATE FUNCTION pg_temp.unload(serial text) RETURNS text LANGUAGE sql AS $$ SELECT pg_temp.error_of(format('SELECT dl_unload(%L)', pg_temp.b(serial)->>'id')) $$;
 SELECT pg_temp.be('a1');
-SELECT pg_temp.ok('a dealer enters older batteries; blank lines are left out', pg_temp.old('OLD-1', ' old-2 ', '', 'OLD-3') IS NULL AND pg_temp.b('old-2')->'entered'->>'accepted' = 'false' AND (pg_temp.b('OLD-1')->>'warranty_months')::int = 12);
-SELECT pg_temp.ok('no serial, the same twice or already in the list is refused', pg_temp.old(' ') LIKE 'Type the serial%' AND pg_temp.old('OLD-9', 'old-9') LIKE '%already in your list%' AND pg_temp.old('OLD-2') LIKE '%already in your list%' AND pg_temp.b('OLD-9') IS NULL);
-SELECT pg_temp.ok('a battery in Genie''s stock or with another dealer is refused', pg_temp.old('GN-T-9') LIKE '%Ask Genie.' AND pg_temp.old('gn-t-4') LIKE '%Ask Genie.');
-SELECT pg_temp.ok('a battery Genie knows as dispatched is taken over with its own model', pg_temp.old('GN-T-8') IS NULL AND pg_temp.b('GN-T-8')->>'chemistry' = 'LFP');
+SELECT pg_temp.ok('a dealer neither loads nor removes batteries', pg_temp.old('X-1') LIKE 'Only the sales admin%' AND pg_temp.unload('GN-T-3') LIKE 'Only the sales admin%');
+SELECT pg_temp.be('c1');
+SELECT pg_temp.ok('nor does a salesperson', pg_temp.old('X-1') LIKE 'Only the sales admin%');
+SELECT pg_temp.be('b1');
+SELECT pg_temp.ok('the sales admin loads batteries for a dealer; blank lines are left out', pg_temp.old('OLD-1', ' old-2 ', '', 'OLD-3') IS NULL AND pg_temp.b('old-2')->>'dealer_name' = 'Dealer A' AND (pg_temp.b('OLD-1')->>'warranty_months')::int = 12);
+SELECT pg_temp.ok('no serial, the same twice or already loaded is refused, and then nothing is loaded', pg_temp.old(' ') LIKE 'Type the serial%' AND pg_temp.old('OLD-9', 'old-9') LIKE '%already with a dealer%' AND pg_temp.old('OLD-8', 'OLD-2') LIKE '%already with a dealer%' AND pg_temp.b('OLD-9') IS NULL AND pg_temp.b('OLD-8') IS NULL);
+SELECT pg_temp.ok('a battery in stock or dispatched in the app is refused', pg_temp.old('GN-T-9') LIKE '%still in stock%' AND pg_temp.old('gn-t-4') LIKE '%already with a dealer%');
+SELECT pg_temp.ok('a battery Genie knows as dispatched goes to the dealer with its own model', pg_temp.old('GN-T-8') IS NULL AND pg_temp.b('GN-T-8')->>'chemistry' = 'LFP');
+SELECT pg_temp.ok('a battery dispatched in the app cannot be removed this way', pg_temp.unload('GN-T-3') = 'Battery not found.');
+SELECT pg_temp.be('a1');
+SELECT pg_temp.ok('the dealer sees them', pg_temp.b('OLD-1') IS NOT NULL AND pg_temp.b('OLD-3')->>'loaded_on' = pg_temp.day()::text);
 SELECT pg_temp.ok('an older sale is registered without the card; the warranty is that of the battery', pg_temp.sell('OLD-1', pg_temp.day() - 100) IS NULL AND (pg_temp.b('OLD-1')->'sale'->>'warranty_until')::date = (pg_temp.day() - 100 + interval '12 months' - interval '1 day')::date
   AND pg_temp.b('OLD-1')->'sale'->>'card_path' IS NULL AND pg_temp.b('OLD-1')->'sale'->>'next_follow_up' IS NOT NULL);
 SELECT pg_temp.ok('no follow-up when the warranty has already ended', pg_temp.sell('GN-T-8', pg_temp.day() - 2000) IS NULL AND pg_temp.b('GN-T-8')->'sale'->>'next_follow_up' IS NULL);
-SELECT pg_temp.ok('a sale from today on needs the card, also for an entered battery', pg_temp.sell('old-2', pg_temp.day()) LIKE '%signed warranty card%');
+SELECT pg_temp.ok('a sale from today on needs the card, also for a loaded battery', pg_temp.sell('old-2', pg_temp.day()) LIKE '%signed warranty card%');
 RESET ROLE;
 CREATE TEMP TABLE o AS SELECT (SELECT id FROM sm_units WHERE serial = 'OLD-1') AS u;
 GRANT SELECT ON o TO authenticated;
@@ -172,15 +176,12 @@ DO $$ BEGIN IF to_regclass('storage.objects') IS NOT NULL THEN INSERT INTO stora
 SET ROLE authenticated;
 CREATE FUNCTION pg_temp.add_card() RETURNS text LANGUAGE sql AS $$ SELECT pg_temp.error_of(format('SELECT dl_add_card(%L, %L)', pg_temp.b('OLD-1')->'sale'->>'id', (SELECT u FROM o) || '/a0000000-0000-0000-0000-000000000001.jpg')) $$;
 SELECT pg_temp.ok('the card is added later, once', pg_temp.add_card() IS NULL AND pg_temp.b('OLD-1')->'sale'->>'card_path' IS NOT NULL AND pg_temp.add_card() LIKE 'Add a photo%');
-SELECT pg_temp.ok('a dealer does not accept the own batteries', pg_temp.check_old('OLD-1', true) LIKE 'Only the sales admin%');
-SELECT pg_temp.ok('entered batteries never count as stock', (SELECT count(*) FROM sm_stock()) = 0);
+SELECT pg_temp.ok('loaded batteries never count as stock', (SELECT count(*) FROM sm_stock()) = 0);
 SELECT pg_temp.be('a2');
-SELECT pg_temp.ok('another dealer does not see them or take the serial', pg_temp.b('OLD-1') IS NULL AND pg_temp.old('OLD-1') LIKE '%Ask Genie.');
+SELECT pg_temp.ok('another dealer does not see them or sell them', pg_temp.b('OLD-1') IS NULL AND pg_temp.error_of(format('SELECT dl_register_sale(%L, %L)', (SELECT u FROM o), '{"name": "X", "phone": "9000000009", "address": "X"}')) = 'Battery not found.');
 SELECT pg_temp.be('b1');
-SELECT pg_temp.ok('the sales admin accepts, or not with a reason', pg_temp.check_old('OLD-1', true) IS NULL AND pg_temp.b('OLD-1')->'entered'->>'accepted' = 'true' AND pg_temp.check_old('OLD-1', false, 'x') LIKE '%already checked%' AND pg_temp.check_old('old-2', false) LIKE 'Type why%'
-  AND pg_temp.check_old('old-2', false, 'Not a Genie battery') IS NULL AND pg_temp.check_old('GN-T-8', false, 'Sent to another dealer') IS NULL);
+SELECT pg_temp.ok('a battery loaded by mistake is removed, not once it is sold, and can be loaded again', pg_temp.unload('OLD-1') LIKE '%Cancel the sale first%' AND pg_temp.unload('old-2') IS NULL AND pg_temp.b('old-2') IS NULL AND pg_temp.old('OLD-2') IS NULL AND pg_temp.b('OLD-2') IS NOT NULL);
 SELECT pg_temp.be('a1');
-SELECT pg_temp.ok('the dealer sees why; the sale is cancelled and the serial is free again', pg_temp.b('old-2') IS NULL AND pg_temp.b('GN-T-8') IS NULL AND dl_batteries()->'not_accepted' @> '[{"serial": "old-2", "reason": "Not a Genie battery"}]' AND pg_temp.old('OLD-2', 'GN-T-8') IS NULL AND pg_temp.b('GN-T-8')->'sale' = 'null');
 RESET ROLE;
 SELECT pg_temp.ok('the supermarket stock did not change', (SELECT count(*) FROM sm_units WHERE status = 'in_stock') = (SELECT n FROM before));
 SET ROLE authenticated;

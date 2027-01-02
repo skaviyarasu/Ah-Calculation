@@ -52,10 +52,10 @@ export interface DealerBattery {
   dealer_name: string;
   /** of this battery model; null = not set, no sale can be registered */
   warranty_months: number | null;
-  /** the day it left Genie; null = entered by the dealer */
+  /** the day it left Genie; null = sold to the dealer before the app */
   received_on: string | null;
-  /** from before the app, entered by the dealer; the sales admin accepts it */
-  entered: { id: string; on: string; accepted: boolean } | null;
+  /** the day the sales admin loaded it, for a battery from before the app */
+  loaded_on: string | null;
   sale: Sale | null;
 }
 export type SoldBattery = DealerBattery & { sale: Sale };
@@ -75,8 +75,6 @@ export interface DealerData {
   /** the warranty terms, when Genie has typed them */
   terms: string | null;
   models: BatteryModel[];
-  /** older batteries Genie did not accept in the last 30 days */
-  not_accepted: { serial: string; reason: string }[];
   batteries: DealerBattery[];
 }
 
@@ -99,13 +97,13 @@ export function buyerProblem(b: BuyerInput): string | null {
   return b.address.trim() ? null : 'Type the customer address.';
 }
 
-/** Only a sale from before the day the dealer entered the battery may be without the signed card. */
-export const cardNeeded = (battery: DealerBattery, soldOn: string): boolean => !battery.entered || soldOn >= battery.entered.on;
+/** Only a sale from before the day an older battery was loaded may be without the signed card. */
+export const cardNeeded = (battery: DealerBattery, soldOn: string): boolean => battery.loaded_on === null || soldOn >= battery.loaded_on;
 
 export function saleProblem(b: BuyerInput, soldOn: string, hasCard: boolean, battery: DealerBattery, today: string): string | null {
   const problem = buyerProblem(b);
   if (problem) return problem;
-  if (battery.entered ? !soldOn || soldOn > today : !soldOn || soldOn > today || soldOn < (battery.received_on ?? '')) return battery.entered ? 'Check the date of sale: today or earlier.' : 'Check the date of sale: from the day the battery left Genie until today.';
+  if (battery.loaded_on ? !soldOn || soldOn > today : !soldOn || soldOn > today || soldOn < (battery.received_on ?? '')) return battery.loaded_on ? 'Check the date of sale: today or earlier.' : 'Check the date of sale: from the day the battery left Genie until today.';
   return hasCard || !cardNeeded(battery, soldOn) ? null : 'Add a photo of the signed warranty card.';
 }
 
@@ -119,8 +117,8 @@ export function serialList(typed: string): string[] {
 /** Warranty months typed by the sales admin, or null when it is not 1 to 240. */
 export const monthsValue = (typed: string): number | null => (/^\d{1,3}$/.test(typed.trim()) && Number(typed) >= 1 && Number(typed) <= 240 ? Number(typed) : null);
 
-/** Entered by a dealer and not checked yet, the oldest first. */
-export const toCheck = (list: DealerBattery[]): DealerBattery[] => list.filter((b) => b.entered && !b.entered.accepted).sort((a, b) => (a.entered?.on ?? '').localeCompare(b.entered?.on ?? ''));
+/** Loaded for a dealer and not sold yet, the newest first. */
+export const loadedUnsold = (list: DealerBattery[]): DealerBattery[] => list.filter((b) => b.loaded_on && !b.sale).sort((a, b) => (b.loaded_on ?? '').localeCompare(a.loaded_on ?? ''));
 
 /** Whole days from one date to another (YYYY-MM-DD). */
 export const daysBetween = (from: string, to: string): number => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);

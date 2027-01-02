@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { DealerBattery, FollowUp, Sale, SoldBattery } from '../../src/lib/dealers/index.ts';
-import { EMPTY_BUYER, buyerProblem, cardNeeded, dealerSummaries, dueNow, dueText, findBatteries, fullPhone, isBehind, monthsValue, openProblem, saleProblem, serialList, toCheck, whatsAppLink } from '../../src/lib/dealers/index.ts';
+import { EMPTY_BUYER, buyerProblem, cardNeeded, dealerSummaries, dueNow, dueText, findBatteries, fullPhone, isBehind, loadedUnsold, monthsValue, openProblem, saleProblem, serialList, whatsAppLink } from '../../src/lib/dealers/index.ts';
 import { READ_FUNCTIONS } from '../../src/lib/supabaseRoute.ts';
 
 const today = '2027-01-10';
 const buyer = { name: 'Ravi', phone: '90000 00001', address: 'Salem', vehicle: '' };
 const contact = (result: FollowUp['result'], note: string | null = null): FollowUp => ({ on: today, how: 'call', result, note });
 const sold = (id: string, next: string | null, over: Partial<Sale> = {}, dealer = 'A'): SoldBattery => ({
-  id, serial: `GN-${id}`, chemistry: 'LFP', voltage_v: 60.8, capacity_ah: 30, dealer_id: dealer, dealer_name: `Dealer ${dealer}`, received_on: '2026-09-01', warranty_months: 36, entered: null,
+  id, serial: `GN-${id}`, chemistry: 'LFP', voltage_v: 60.8, capacity_ah: 30, dealer_id: dealer, dealer_name: `Dealer ${dealer}`, received_on: '2026-09-01', warranty_months: 36, loaded_on: null,
   sale: { id: `s${id}`, name: 'Ravi', phone: '9000000001', address: 'Salem', vehicle: null, sold_on: '2026-10-01', warranty_until: '2029-09-30', card_path: 'x', next_follow_up: next, contacts: [], ...over },
 });
 const stock = (id: string): DealerBattery => ({ ...sold(id, null), sale: null });
@@ -24,12 +24,12 @@ describe('dealers', () => {
     expect(saleProblem(buyer, today, true, stock('1'), today)).toBeNull();
   });
   it('an older battery: an earlier sale may be without the card, a new one not', () => {
-    const old: DealerBattery = { ...stock('1'), received_on: null, entered: { id: 'e', on: '2027-01-05', accepted: false } };
+    const old: DealerBattery = { ...stock('1'), received_on: null, loaded_on: '2027-01-05' };
     expect(saleProblem(buyer, '2025-03-01', false, old, today)).toBeNull();
     expect(saleProblem(buyer, '2027-01-05', false, old, today)).toMatch(/warranty card/);
     expect(saleProblem(buyer, '2027-01-11', true, old, today)).toMatch(/today or earlier/);
     expect(cardNeeded(stock('1'), '2026-12-01')).toBe(true);
-    expect(toCheck([old, stock('2'), { ...old, id: '3', entered: { id: 'f', on: '2027-01-01', accepted: true } }]).map((b) => b.id)).toEqual(['1']);
+    expect(loadedUnsold([old, stock('2'), { ...old, id: '3', loaded_on: '2027-01-08' }, { ...sold('4', null), loaded_on: '2027-01-01' }]).map((b) => b.id)).toEqual(['3', '1']);
   });
   it('reads typed serial numbers and months', () => {
     expect(serialList(' GN-1\n\ngn-1, GN-2 ;GN-3')).toEqual(['GN-1', 'GN-2', 'GN-3']);

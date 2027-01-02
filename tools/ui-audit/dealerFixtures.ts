@@ -1,11 +1,11 @@
 import type { DealersApi } from '../../src/components/dealers/dealerParts.tsx';
 import type { DealerBattery, DealerLogin } from '../../src/lib/dealers/index.ts';
-import { customers } from './billingFixtures.ts';
+import { billingApi, customers } from './billingFixtures.ts';
 
 /** Dealers sample data (not real): one follow-up late, one due soon, one with a problem, one dealer more than a week behind. */
 export const DEALERS_NOW = Date.parse('2027-01-04T08:30:00Z');
 const model = { chemistry: 'LFP', voltage_v: 60.8, capacity_ah: 30 };
-const a = { ...model, warranty_months: 36, entered: null, dealer_id: 'c1', dealer_name: 'Kumar Batteries', received_on: '2026-09-20' };
+const a = { ...model, warranty_months: 36, loaded_on: null, dealer_id: 'c1', dealer_name: 'Kumar Batteries', received_on: '2026-09-20' };
 const sale = (id: string, name: string, sold_on: string, next_follow_up: string | null) => ({
   id, name, phone: '9000000011', address: '4 Sample Street, Salem', vehicle: 'Sample scooter TN 00 AA 0001', sold_on, warranty_until: `${Number(sold_on.slice(0, 4)) + 3}${sold_on.slice(4)}`, card_path: `${id}/x.jpg`, next_follow_up, contacts: [],
 });
@@ -18,8 +18,8 @@ const list: DealerBattery[] = [
   { ...a, dealer_id: 'c2', dealer_name: 'Murugan Traders', id: 'u6', serial: 'GN-26-0106', sale: sale('s6', 'Latha', '2026-09-22', '2026-12-22') },
 ];
 list.push(
-  { ...a, id: 'u7', serial: 'GN-24-0007', received_on: null, entered: { id: 'e7', on: '2027-01-03', accepted: false }, sale: null },
-  { ...a, id: 'u8', serial: 'GN-24-0008', received_on: null, entered: { id: 'e8', on: '2027-01-03', accepted: false }, sale: { ...sale('s8', 'Bharathi', '2025-06-10', '2027-03-10'), card_path: null } },
+  { ...a, id: 'u7', serial: 'GN-24-0007', received_on: null, loaded_on: '2027-01-03', sale: null },
+  { ...a, id: 'u8', serial: 'GN-24-0008', received_on: null, loaded_on: '2027-01-03', sale: { ...sale('s8', 'Bharathi', '2025-06-10', '2027-03-10'), card_path: null } },
 );
 const models = [
   { id: 'm1', ...model, active: true, warranty_months: 36 },
@@ -31,20 +31,15 @@ const logins: DealerLogin[] = [
 ];
 const saleOf = (id: string) => list.find((b) => b.sale?.id === id)?.sale;
 const api = (own: boolean): DealersApi => ({
-  load: async () => structuredClone({ dealer: own ? 'Kumar Batteries' : null, terms: null, models, not_accepted: own ? [{ serial: 'GN-24-9999', reason: 'Not in our records' }] : [], batteries: list.filter((b) => !own || b.dealer_id === 'c1') }),
+  load: async () => structuredClone({ dealer: own ? 'Kumar Batteries' : null, terms: null, models, batteries: list.filter((b) => !own || b.dealer_id === 'c1') }),
   customers: async () => structuredClone(customers),
+  saveCustomer: billingApi.saveCustomer,
   logins: async () => structuredClone(logins),
   uploadCard: async (id) => `${id}/new.jpg`,
   getCard: async () => new Blob([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0))], { type: 'image/png' }),
   addCard: async (id, path) => void Object.assign(saleOf(id) ?? {}, { card_path: path }),
-  addOld: async (_model, serials) => serials.forEach((serial) => list.push({ ...a, id: serial, serial, received_on: null, entered: { id: `e-${serial}`, on: '2027-01-04', accepted: false }, sale: null })),
-  checkOld: async (ids, accept) => {
-    for (const id of ids) {
-      const i = list.findIndex((b) => b.entered?.id === id);
-      if (!accept) list.splice(i, 1);
-      else list[i].entered = { id, on: '2027-01-03', accepted: true };
-    }
-  },
+  loadBatteries: async (_dealer, _model, serials) => serials.forEach((serial) => list.push({ ...a, id: serial, serial, received_on: null, loaded_on: '2027-01-04', sale: null })),
+  removeLoaded: async (id) => void list.splice(list.findIndex((b) => b.id === id), 1),
   setWarranty: async (id, months) => models.forEach((m) => m.id === id && (m.warranty_months = months)),
   registerSale: async (id, buyer, sold_on, card_path) => void Object.assign(list.find((b) => b.id === id) ?? {}, { sale: { ...sale(`s-${id}`, buyer.name, sold_on, '2027-04-04'), ...buyer, card_path } }),
   changeCustomer: async (id, buyer) => void Object.assign(saleOf(id) ?? {}, buyer),

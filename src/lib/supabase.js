@@ -4578,6 +4578,8 @@ export const dealers = {
   logins: async () => spData(await supabase.rpc('dl_login_list')) || [],
   customers: () => loadCustomers(),
 
+  saveCustomer: (id, customer) => saveCustomer(id, customer),
+
   // Private bucket, one file per photo (battery id / file).
   async uploadCard(batteryId, photo) {
     const path = `${batteryId}/${crypto.randomUUID()}.jpg`
@@ -4592,13 +4594,13 @@ export const dealers = {
     return data
   },
 
-  /** Batteries from before the app, by serial number; the sales admin checks them. */
-  async addOld(modelId, serials) {
-    spData(await supabase.rpc('dl_add_old', { p_model: modelId, p_serials: serials }))
+  /** Sales admin: batteries sold to the dealer before the app, by serial number. */
+  async loadBatteries(dealerId, modelId, serials) {
+    spData(await supabase.rpc('dl_load', { p_contact: dealerId, p_model: modelId, p_serials: serials }))
   },
 
-  async checkOld(enteredIds, accept, reason) {
-    spData(await supabase.rpc('dl_check_old', { p_entries: enteredIds, p_accept: accept, p_reason: reason || null }))
+  async removeLoaded(batteryId) {
+    spData(await supabase.rpc('dl_unload', { p_unit: batteryId }))
   },
 
   async setWarranty(modelId, months) {
