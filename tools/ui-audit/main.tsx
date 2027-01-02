@@ -155,7 +155,6 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'dealer-sold': { label: 'My batteries', render: () => <MyBatteries api={dealerApi} nowMs={DEALERS_NOW} initialTab="sold" /> },
   'dealers-load': { label: 'Dealers', render: () => <Dealers api={dealersApi} nowMs={DEALERS_NOW} initialTab="load" initialDealer="c1" /> },
   'dealers-load-pick': { label: 'Dealers', render: () => <Dealers api={dealersApi} nowMs={DEALERS_NOW} initialTab="load" /> },
-  'dealers-warranty': { label: 'Dealers', render: () => <Dealers api={dealersApi} nowMs={DEALERS_NOW} initialTab="warranty" /> },
   'dealers-list': { label: 'Dealers', render: () => <Dealers api={dealersApi} nowMs={DEALERS_NOW} /> },
   'dealers-customers': { label: 'Dealers', render: () => <Dealers api={dealersApi} nowMs={DEALERS_NOW} initialTab="customers" /> },
   'dealers-logins': { label: 'Dealers', render: () => <Dealers api={dealersApi} nowMs={DEALERS_NOW} initialTab="logins" /> },

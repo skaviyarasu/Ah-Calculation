@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { todayInIndia } from '../../lib/billing/index.ts';
+import { todayInIndia, warrantyText } from '../../lib/billing/index.ts';
 import type { DealerBattery, DealerData } from '../../lib/dealers/index.ts';
-import { EMPTY_BUYER, cardNeeded, dueNow, findBatteries, isSold, saleProblem, showDay, warrantyText } from '../../lib/dealers/index.ts';
+import { EMPTY_BUYER, batteryWarranty, cardNeeded, dueNow, findBatteries, isSold, saleProblem, showDay } from '../../lib/dealers/index.ts';
 import { modelLabel } from '../../lib/production/index.ts';
 import { Tabs } from '../production/productionParts.tsx';
 import { ErrorBox, Field, KindNotice, field } from '../vehicleService/ui.tsx';
@@ -59,6 +59,7 @@ export default function MyBatteries({ api, nowMs, initialTab, initialSell }: { a
 
 function StockCard({ b, api, terms, busy, act, today, startOpen }: { b: DealerBattery; api: DealersApi; terms: string | null; busy: boolean; act: Act; today: string; startOpen: boolean }) {
   const [open, setOpen] = useState(startOpen);
+  const warranty = batteryWarranty(b);
   const [buyer, setBuyer] = useState(EMPTY_BUYER);
   const [soldOn, setSoldOn] = useState(today);
   const [card, setCard] = useState<Blob | null>(null);
@@ -87,6 +88,7 @@ function StockCard({ b, api, terms, busy, act, today, startOpen }: { b: DealerBa
           Register sale
         </button>
       )}
+      {!open && warranty && <p className="text-sm text-genie-text-secondary">Warranty: {warrantyText(warranty)}</p>}
       {b.warranty_months === null && <p className="text-sm text-genie-text-secondary">Genie has not set the warranty of this battery yet. Ask Genie before you register a sale.</p>}
       {open && (
         <div className="flex flex-col gap-4">
@@ -96,7 +98,7 @@ function StockCard({ b, api, terms, busy, act, today, startOpen }: { b: DealerBa
           </Field>
           <CardPhoto picked={card} disabled={busy} onPick={(p) => { setCard(p); setCardPath(null); }} />
           <p className="text-sm text-genie-text-secondary">
-            Warranty from the date of sale: {warrantyText(b.warranty_months ?? 0, b.replacement_months ?? 0)}.{terms ? ` ${terms}` : ''} {cardNeeded(b, soldOn) ? 'The customer signs the warranty card before you take the photo.' : 'For this older sale you can add the card later if you do not have it now.'}
+            Warranty from the date of sale: {warranty ? warrantyText(warranty) : ''}.{terms ? ` ${terms}` : ''} {cardNeeded(b, soldOn) ? 'The customer signs the warranty card before you take the photo.' : 'For this older sale you can add the card later if you do not have it now.'}
           </p>
           {tried && problem && <KindNotice title="Not saved yet." next={problem} />}
           <div className="flex flex-wrap gap-2">

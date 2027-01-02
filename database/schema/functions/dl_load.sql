@@ -6,7 +6,7 @@
 -- atlas:import ../tables/sp_packs.sql
 
 -- create "dl_load" function
-CREATE FUNCTION "dl_load" ("p_contact" uuid, "p_model" uuid, "p_serials" text[]) RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET "search_path" = public AS $$
+CREATE FUNCTION "dl_load" ("p_contact" uuid, "p_model" uuid, "p_serials" text[], "p_replacement" integer, "p_service" integer) RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET "search_path" = public AS $$
 DECLARE
   v_serials text[] := ARRAY(SELECT btrim(s) FROM unnest(p_serials) s WHERE btrim(s) <> '');
   v_serial text;
@@ -26,6 +26,9 @@ BEGIN
   IF cardinality(v_serials) NOT BETWEEN 1 AND 500 THEN
     RAISE EXCEPTION 'Type the serial numbers (1 to 500 at a time).' USING ERRCODE = 'check_violation';
   END IF;
+  IF p_replacement IS NULL OR p_service IS NULL OR p_replacement NOT BETWEEN 0 AND 240 OR p_service NOT BETWEEN 0 AND 240 OR p_replacement + p_service NOT BETWEEN 1 AND 240 THEN
+    RAISE EXCEPTION 'Type the warranty in months: replacement, then service (1 to 240 in all).' USING ERRCODE = 'check_violation';
+  END IF;
   PERFORM pg_advisory_xact_lock(hashtext('sm_stock'));
   FOREACH v_serial IN ARRAY v_serials LOOP
     IF length(v_serial) > 60 THEN
@@ -44,10 +47,10 @@ BEGIN
       INSERT INTO sm_units (number, serial, pack_model_id, stage, status, ended_at, ended_by)
       VALUES ('OB-' || lpad(v_n::text, GREATEST(5, length(v_n::text)), '0'), v_serial, p_model, 'finished', 'dispatched', now(), auth.uid()) RETURNING * INTO v_unit;
     END IF;
-    INSERT INTO dl_entered (unit_id, contact_id, was_known) VALUES (v_unit.id, p_contact, v_known);
+    INSERT INTO dl_entered (unit_id, contact_id, was_known, replacement_months, service_months) VALUES (v_unit.id, p_contact, v_known, p_replacement, p_service);
   END LOOP;
   RETURN cardinality(v_serials);
 END;
 $$;
 -- set comment to function: "dl_load"
-COMMENT ON FUNCTION "dl_load" IS 'Dealers, sales admin: batteries sold to a dealer before the app, by serial number (number OB-NNNNN in the supermarket, never in stock). All or nothing. A battery the supermarket knows as dispatched without a dealer is given to the dealer with its own model.';
+COMMENT ON FUNCTION "dl_load" IS 'Dealers, sales admin: batteries sold to a dealer before the app, by serial number (number OB-NNNNN in the supermarket, never in stock), all with this warranty. All or nothing. A battery the supermarket knows as dispatched without a dealer is given to the dealer with its own model.';

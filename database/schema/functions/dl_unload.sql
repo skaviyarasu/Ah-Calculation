@@ -26,4 +26,4 @@ BEGIN
 END;
 $$;
 -- set comment to function: "dl_unload"
-COMMENT ON FUNCTION "dl_unload" IS 'Dealers, sales admin: a battery loaded by mistake (wrong dealer, model or serial number), while its sale is not registered; it can be loaded again.';
+COMMENT ON FUNCTION "dl_unload" IS 'Dealers, sales admin: a battery loaded by mistake (wrong dealer, model, warranty or serial number), while its sale is not registered; it can be loaded again.';

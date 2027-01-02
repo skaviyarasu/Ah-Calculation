@@ -36,8 +36,10 @@ BEGIN
     UPDATE sm_units u SET dispatch_id = v_id
      WHERE u.id = ANY (p_units) AND u.block_id IS NOT DISTINCT FROM v_from.block_id
        AND (v_from.block_id IS NOT NULL OR u.mf_pack_id IN (SELECT id FROM mf_packs WHERE work_order_id = v_from.work_order_id));
-    INSERT INTO bi_dispatch_lines (dispatch_id, pack_model_id, quantity, unit_price, gst_pct)
+    INSERT INTO bi_dispatch_lines (dispatch_id, pack_model_id, quantity, unit_price, replacement_months, service_months, gst_pct)
     SELECT v_id, u.pack_model_id, count(*), (SELECT unit_price FROM bi_order_prices WHERE block_id = v_from.block_id AND pack_model_id = u.pack_model_id),
+           (SELECT replacement_months FROM bi_order_prices WHERE block_id = v_from.block_id AND pack_model_id = u.pack_model_id),
+           (SELECT service_months FROM bi_order_prices WHERE block_id = v_from.block_id AND pack_model_id = u.pack_model_id),
            COALESCE((SELECT r.gst_pct FROM sp_rates r JOIN sp_packs s ON s.chemistry = r.chemistry WHERE s.id = u.pack_model_id), 18)
       FROM sm_units u WHERE u.dispatch_id = v_id GROUP BY u.pack_model_id;
   END LOOP;

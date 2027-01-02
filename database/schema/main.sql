@@ -772,8 +772,9 @@
 -- atlas:import functions/dl_add_card.sql
 -- atlas:import functions/dl_load.sql
 -- atlas:import functions/dl_unload.sql
--- atlas:import functions/dl_set_warranty.sql
 -- atlas:import functions/dl_follow_up.sql
 -- atlas:import functions/dl_link_login.sql
 -- atlas:import functions/dl_login_list.sql
 -- atlas:import functions/dl_batteries.sql
+-- atlas:import functions/dl_keep_warranty.sql
+-- atlas:import triggers/bi_dispatch_lines_bi_dispatch_lines_keep_warranty.sql

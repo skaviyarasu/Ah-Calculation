@@ -42,10 +42,10 @@ const data: SupermarketData = {
     ...[8, 9, 10, 11].map((n) => unit(n, 'm2', 'finished')),
   ],
   terms: [
-    { block_id: 'b1', contact_id: null, contact_name: null, prices: {}, dispatched: 0, billed: 0, invoices: null },
-    { block_id: 'b2', contact_id: 'c1', contact_name: 'Kumar Batteries', prices: { m1: 48500 }, dispatched: 2, billed: 1, invoices: 'G/2026-27/0412' },
-    { block_id: 'b4', contact_id: null, contact_name: null, prices: {}, dispatched: 0, billed: 0, invoices: null },
-    { block_id: 'b3', contact_id: null, contact_name: null, prices: {}, dispatched: 0, billed: 0, invoices: null },
+    { block_id: 'b1', contact_id: null, contact_name: null, prices: {}, warranty: {}, dispatched: 0, billed: 0, invoices: null },
+    { block_id: 'b2', contact_id: 'c1', contact_name: 'Kumar Batteries', prices: { m1: 48500 }, warranty: { m1: { replacement: 24, service: 12 } }, dispatched: 2, billed: 1, invoices: 'G/2026-27/0412' },
+    { block_id: 'b4', contact_id: null, contact_name: null, prices: {}, warranty: {}, dispatched: 0, billed: 0, invoices: null },
+    { block_id: 'b3', contact_id: null, contact_name: null, prices: {}, warranty: {}, dispatched: 0, billed: 0, invoices: null },
   ],
   names: { 'u-me': 'Anu', 'u-2': 'Bala' },
 };
@@ -55,7 +55,7 @@ export const supermarketApi: SupermarketApi = {
   load: async () => structuredClone(data),
   customers: billingApi.customers,
   saveCustomer: billingApi.saveCustomer,
-  setTerms: async (id, contact_id, prices) => void Object.assign(data.terms.find((t) => t.block_id === id) ?? {}, { contact_id, prices }),
+  setTerms: async (id, contact_id, prices, warranty) => void Object.assign(data.terms.find((t) => t.block_id === id) ?? {}, { contact_id, prices, warranty }),
   block: async () => 'b9', confirm: async (id) => void Object.assign(data.blocks.find((b) => b.id === id) ?? {}, { status: 'confirmed' }), askWorkOrder: async () => 'b9', release: noop, extend: noop, loadStock: async (_m, _s, n) => n, markPacked: noop, dispatch: noop, remove: noop, free: noop,
 };
 export const SALES = { canBlock: true, canLead: false, canManage: false, canPack: false };

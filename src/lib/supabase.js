@@ -4552,8 +4552,8 @@ export const billing = {
     spData(await supabase.rpc('bi_mark_billed', { p_dispatch: dispatchId, p_invoice: invoiceNo, p_date: date }))
   },
 
-  async setDispatchTerms(dispatchId, customerId, prices) {
-    spData(await supabase.rpc('bi_set_dispatch_terms', { p_dispatch: dispatchId, p_contact: customerId, p_prices: prices }))
+  async setDispatchTerms(dispatchId, customerId, prices, warranty) {
+    spData(await supabase.rpc('bi_set_dispatch_terms', { p_dispatch: dispatchId, p_contact: customerId, p_prices: prices, p_warranty: warranty }))
   }
 }
 
@@ -4595,16 +4595,12 @@ export const dealers = {
   },
 
   /** Sales admin: batteries sold to the dealer before the app, by serial number. */
-  async loadBatteries(dealerId, modelId, serials) {
-    spData(await supabase.rpc('dl_load', { p_contact: dealerId, p_model: modelId, p_serials: serials }))
+  async loadBatteries(dealerId, modelId, serials, warranty) {
+    spData(await supabase.rpc('dl_load', { p_contact: dealerId, p_model: modelId, p_serials: serials, p_replacement: warranty.replacement, p_service: warranty.service }))
   },
 
   async removeLoaded(batteryId) {
     spData(await supabase.rpc('dl_unload', { p_unit: batteryId }))
-  },
-
-  async setWarranty(modelId, replacement, service) {
-    spData(await supabase.rpc('dl_set_warranty', { p_model: modelId, p_replacement: replacement, p_service: service }))
   },
 
   async addCard(saleId, cardPath) {
@@ -4665,9 +4661,9 @@ export const supermarket = {
   customers: () => loadCustomers(),
   saveCustomer: (id, customer) => saveCustomer(id, customer),
 
-  /** Salesperson or sales admin: customer and price before GST of each battery. */
-  async setTerms(blockId, customerId, prices) {
-    spData(await supabase.rpc('bi_set_order_terms', { p_block: blockId, p_contact: customerId, p_prices: prices }))
+  /** Salesperson or sales admin: customer, and price before GST and warranty of each battery. */
+  async setTerms(blockId, customerId, prices, warranty) {
+    spData(await supabase.rpc('bi_set_order_terms', { p_block: blockId, p_contact: customerId, p_prices: prices, p_warranty: warranty }))
   },
 
   /** Sales: hold free stock for 1 hour; lines [{ pack_model_id, wanted, block }]. Returns the block id. */

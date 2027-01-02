@@ -2,7 +2,7 @@ import { gstOn } from '../priceCalculator/index.ts';
 import { modelLabel } from '../production/index.ts';
 
 /**
- * Billing (supermarket phase 3): the salesperson sets the customer and the price of each battery on the order, every
+ * Billing (supermarket phase 3): the salesperson sets the customer, the price and the warranty of each battery on the order, every
  * dispatch is one entry to bill, and accounts makes the invoice in Busy and fills in its number here.
  * The database decides (functions bi_*, migration 20270101090000_billing).
  */
@@ -20,6 +20,13 @@ export interface Customer {
 
 export type CustomerInput = Record<'name' | 'person' | 'phone' | 'gstin' | 'address' | 'city' | 'state' | 'pin', string>;
 
+/** Months of replacement and then months of service, from the day the battery is sold to the user. */
+export interface Warranty {
+  replacement: number;
+  service: number;
+}
+export type TypedWarranty = Record<keyof Warranty, string>;
+
 /** What the salesperson agreed on an order, and how far it is billed. */
 export interface OrderTerms {
   block_id: string;
@@ -27,6 +34,8 @@ export interface OrderTerms {
   contact_name: string | null;
   /** pack model id -> price of one battery before GST */
   prices: Record<string, number>;
+  /** pack model id -> warranty; set together with the price */
+  warranty: Record<string, Warranty>;
   dispatched: number;
   billed: number;
   invoices: string | null;
@@ -41,6 +50,9 @@ export interface DispatchLine {
   /** of one battery, before GST; null = the salesperson has not set it */
   unit_price: number | null;
   gst_pct: number;
+  /** null with the price */
+  replacement_months: number | null;
+  service_months: number | null;
   /** serial numbers, or the battery number where there is none */
   serials: string[];
 }
@@ -69,9 +81,41 @@ export function priceValue(text: string): number | null {
   return /^\d{1,8}(\.\d{1,2})?$/.test(t) && Number(t) > 0 ? Number(t) : null;
 }
 
-export function termsProblem(customerId: string, modelIds: string[], prices: Record<string, string>): string | null {
+const monthsValue = (typed: string): number | null => (/^\d{1,3}$/.test(typed.trim()) ? Number(typed) : null);
+/** The typed months, or null: both must be there (0 = none), 1 to 240 in all. */
+export function warrantyValue(typed: TypedWarranty | undefined): Warranty | null {
+  const replacement = monthsValue(typed?.replacement ?? '');
+  const service = monthsValue(typed?.service ?? '');
+  if (replacement === null || service === null) return null;
+  return replacement + service >= 1 && replacement + service <= 240 ? { replacement, service } : null;
+}
+
+const months = (n: number) => `${n} ${n === 1 ? 'month' : 'months'}`;
+/** "24 months replacement, then 12 months service" */
+export const warrantyText = (w: Warranty): string => [...(w.replacement ? [`${months(w.replacement)} replacement`] : []), ...(w.service ? [`${months(w.service)} service`] : [])].join(', then ');
+
+/** The warranty as the Busy invoice prints it under the battery. */
+export function warrantyOnInvoice(w: Warranty): string[] {
+  const long = (n: number) => (n % 12 ? `${n} MONTH${n === 1 ? '' : 'S'}` : `${n / 12} YEAR${n === 12 ? '' : 'S'}`);
+  return [
+    `BATTERY COVERS ${long(w.replacement + w.service)} WARRANTY`,
+    ...(w.replacement ? [`${long(w.replacement)} REPLACEMENT WARRANTY`] : []),
+    ...(w.service ? [`${long(w.service)} SERVICE WARRANTY`] : []),
+    'EVERY 3 MONTHS BATTERY HEALTH',
+    'NEED TO CHECK',
+    'NEED YOUR SUPPORT WITHOUT FAIL',
+    'IF NOT WARRANTY IS VOID',
+    'WARRANTY WILL NOT COVER',
+    'INCASE OF WATER LOGGED',
+    'SHORT CIRCUIT PACK OPENED',
+  ];
+}
+export const lineWarranty = (l: DispatchLine): Warranty | null => (l.replacement_months === null || l.service_months === null ? null : { replacement: l.replacement_months, service: l.service_months });
+
+export function termsProblem(customerId: string, modelIds: string[], prices: Record<string, string>, warranty: Record<string, TypedWarranty>): string | null {
   if (!customerId) return 'Choose the dealer or customer.';
-  return modelIds.some((id) => priceValue(prices[id] ?? '') === null) ? 'Type the price of each battery before GST.' : null;
+  if (modelIds.some((id) => priceValue(prices[id] ?? '') === null)) return 'Type the price of each battery before GST.';
+  return modelIds.some((id) => !warrantyValue(warranty[id])) ? 'Type the warranty months of each battery. Type 0 where there is none.' : null;
 }
 
 export const hasAllPrices = (terms: OrderTerms | undefined, modelIds: string[]): boolean => Boolean(terms?.contact_id) && modelIds.every((id) => terms?.prices[id] !== undefined);
@@ -154,7 +198,10 @@ export function invoiceText(d: Dispatch): string {
     ...(c?.phone ? [`Phone: ${c.phone}`] : []),
     `Dispatch ${d.number}, order ${d.order_number}`,
     '',
-    ...d.lines.map((l) => `${modelLabel(l)} x ${l.quantity}${l.unit_price === null ? '' : ` @ ${money(l.unit_price)} = ${money((Math.round(l.unit_price * 100) * l.quantity) / 100)} + ${l.gst_pct}% GST`}\nSerial numbers: ${l.serials.join(', ')}`),
+    ...d.lines.map((l) => {
+      const w = lineWarranty(l);
+      return [`${modelLabel(l)} x ${l.quantity}${l.unit_price === null ? '' : ` @ ${money(l.unit_price)} = ${money((Math.round(l.unit_price * 100) * l.quantity) / 100)} + ${l.gst_pct}% GST`}`, `Serial numbers: ${l.serials.join(', ')}`, ...(w ? warrantyOnInvoice(w) : [])].join('\n');
+    }),
     ...(t.value === null ? [] : ['', `Before GST: ${money(t.value)}`, ...taxParts(t.gst, taxPlace(c)).map((x) => `${x.label}: ${money(x.amount)}`), `Total: ${money(t.total)}`]),
   ].join('\n');
 }

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { loadErrorText, readWithRetry, unsavedText } from '../../lib/connection.ts';
-import type { Dispatch } from '../../lib/billing/index.ts';
-import { addressText, billed, customerInput, daysSince, invoiceText, taxParts, taxPlace, toBill, todayInIndia, totalOf } from '../../lib/billing/index.ts';
+import type { Dispatch, DispatchLine, Warranty } from '../../lib/billing/index.ts';
+import { addressText, billed, customerInput, daysSince, invoiceText, lineWarranty, taxParts, taxPlace, toBill, todayInIndia, totalOf, warrantyText } from '../../lib/billing/index.ts';
 import { inr } from '../../lib/priceCalculator/index.ts';
 import { modelLabel } from '../../lib/production/index.ts';
 import { Tabs, showDate } from '../production/productionParts.tsx';
@@ -12,8 +12,8 @@ import { CustomerForm, TermsForm } from './Terms.tsx';
 export interface BillingApi extends CustomersApi {
   list(): Promise<Dispatch[]>;
   markBilled(dispatchId: string, invoiceNo: string, date: string): Promise<void>;
-  /** sales admin: customer and price of a customer work order, which has no salesperson */
-  setDispatchTerms(dispatchId: string, customerId: string, prices: Record<string, number>): Promise<void>;
+  /** sales admin: customer, price and warranty of a customer work order, which has no salesperson */
+  setDispatchTerms(dispatchId: string, customerId: string, prices: Record<string, number>, warranty: Record<string, Warranty>): Promise<void>;
 }
 
 export interface BillingAccess {
@@ -24,6 +24,11 @@ export interface BillingAccess {
 }
 
 export type BillingTab = 'open' | 'billed' | 'dealers';
+const warrantyOf = (lines: DispatchLine[]): Record<string, Warranty> =>
+  Object.fromEntries(lines.flatMap((l) => {
+    const w = lineWarranty(l);
+    return w ? [[l.pack_model_id, w]] : [];
+  }));
 type Act = (fn: () => Promise<unknown>) => Promise<boolean>;
 const SHOWN = 30;
 
@@ -163,7 +168,9 @@ function DispatchCard({ d, api, access, busy, act, now, onDone }: { d: Dispatch;
         </span>
       </div>
       <ul className="flex flex-col divide-y divide-genie-border border-y border-genie-border">
-        {d.lines.map((l) => (
+        {d.lines.map((l) => {
+          const w = lineWarranty(l);
+          return (
           <li key={l.pack_model_id} className="flex flex-col gap-1 py-2 text-sm">
             <span className="flex flex-wrap justify-between gap-x-4">
               <span className="font-semibold">
@@ -171,10 +178,12 @@ function DispatchCard({ d, api, access, busy, act, now, onDone }: { d: Dispatch;
               </span>
               {l.unit_price !== null && <span>{inr((Math.round(l.unit_price * 100) * l.quantity) / 100)}</span>}
             </span>
-            <span className="text-xs text-genie-text-secondary">{l.unit_price === null ? 'Price missing' : `${inr(l.unit_price)} each before GST, ${l.gst_pct}% GST`}</span>
+            <span className="text-xs text-genie-text-secondary">{l.unit_price === null ? 'Price and warranty missing' : `${inr(l.unit_price)} each before GST, ${l.gst_pct}% GST`}</span>
             <span className="break-words text-xs text-genie-text-secondary">Serial numbers: {l.serials.join(', ')}</span>
+            {w && <span className="text-xs text-genie-text-secondary">Warranty: {warrantyText(w)}</span>}
           </li>
-        ))}
+          );
+        })}
       </ul>
       {ready && (
         <p className="text-sm">
@@ -182,7 +191,7 @@ function DispatchCard({ d, api, access, busy, act, now, onDone }: { d: Dispatch;
         </p>
       )}
       {!ready && !(access.canPrice && form === 'terms') && (
-        <KindNotice title="The price is missing." next={d.block_id ? `${d.salesperson ?? 'The salesperson'} or the sales admin adds it on order ${d.order_number} in the Supermarket.` : access.canPrice ? 'Add the dealer and the price.' : 'Ask the sales admin to add it here.'} />
+        <KindNotice title="The price and warranty are missing." next={d.block_id ? `${d.salesperson ?? 'The salesperson'} or the sales admin adds them on order ${d.order_number} in the Supermarket.` : access.canPrice ? 'Add the dealer, the price and the warranty.' : 'Ask the sales admin to add them here.'} />
       )}
       {form === 'terms' && (
         <TermsForm
@@ -191,10 +200,11 @@ function DispatchCard({ d, api, access, busy, act, now, onDone }: { d: Dispatch;
           customerId={c?.id ?? null}
           models={d.lines.map((l) => ({ id: l.pack_model_id, label: modelLabel(l), quantity: l.quantity }))}
           prices={Object.fromEntries(d.lines.filter((l) => l.unit_price !== null).map((l) => [l.pack_model_id, l.unit_price as number]))}
+          warranty={warrantyOf(d.lines)}
           busy={busy}
-          saveLabel="Save dealer and price"
+          saveLabel="Save these terms"
           onBack={() => setForm(null)}
-          onSave={async (customerId, prices) => (await act(() => api.setDispatchTerms(d.id, customerId, prices))) && setForm(null)}
+          onSave={async (customerId, prices, warranty) => (await act(() => api.setDispatchTerms(d.id, customerId, prices, warranty))) && setForm(null)}
         />
       )}
       {form === 'customer' && c && (
@@ -228,7 +238,7 @@ function DispatchCard({ d, api, access, busy, act, now, onDone }: { d: Dispatch;
           )}
           {access.canPrice && !d.billed_at && !d.block_id && (
             <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => setForm('terms')}>
-              {ready ? 'Change price' : 'Add dealer and price'}
+              {ready ? 'Change price or warranty' : 'Add price and warranty'}
             </button>
           )}
           {c && <LinkButton onClick={() => setForm('customer')}>{c.gstin && c.address ? 'Change customer details' : 'Complete customer details'}</LinkButton>}

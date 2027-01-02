@@ -3,11 +3,11 @@
 -- atlas:import dl_dealer.sql
 -- atlas:import dl_next_follow_up.sql
 -- atlas:import dl_unit_dealer.sql
+-- atlas:import ../tables/bi_dispatch_lines.sql
 -- atlas:import ../tables/bi_dispatches.sql
 -- atlas:import ../tables/dl_entered.sql
 -- atlas:import ../tables/dl_sales.sql
 -- atlas:import ../tables/sm_units.sql
--- atlas:import ../tables/sp_packs.sql
 
 -- create "dl_register_sale" function
 CREATE FUNCTION "dl_register_sale" ("p_unit" uuid, "p_sale" jsonb) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET "search_path" = public AS $$
@@ -35,8 +35,9 @@ BEGIN
   IF dl_unit_dealer(p_unit) IS DISTINCT FROM v_dealer THEN
     RAISE EXCEPTION 'Battery not found.' USING ERRCODE = 'no_data_found';
   END IF;
-  SELECT (timezone('Asia/Kolkata', d.dispatched_at))::date, (timezone('Asia/Kolkata', e.entered_at))::date, p.warranty_months, p.replacement_months INTO v_left, v_entered, v_months, v_replace
-    FROM sm_units u JOIN sp_packs p ON p.id = u.pack_model_id LEFT JOIN bi_dispatches d ON d.id = u.dispatch_id
+  SELECT (timezone('Asia/Kolkata', d.dispatched_at))::date, (timezone('Asia/Kolkata', e.entered_at))::date, COALESCE(e.replacement_months + e.service_months, l.replacement_months + l.service_months), COALESCE(e.replacement_months, l.replacement_months) INTO v_left, v_entered, v_months, v_replace
+    FROM sm_units u LEFT JOIN bi_dispatches d ON d.id = u.dispatch_id
+    LEFT JOIN bi_dispatch_lines l ON l.dispatch_id = u.dispatch_id AND l.pack_model_id = u.pack_model_id
     LEFT JOIN dl_entered e ON e.unit_id = u.id WHERE u.id = p_unit;
   IF EXISTS (SELECT 1 FROM dl_sales WHERE unit_id = p_unit AND cancelled_at IS NULL) THEN
     RAISE EXCEPTION 'The sale of this battery is already registered.' USING ERRCODE = 'check_violation';
@@ -69,4 +70,4 @@ BEGIN
 END;
 $$;
 -- set comment to function: "dl_register_sale"
-COMMENT ON FUNCTION "dl_register_sale" IS 'Dealers: the dealer sold one of the own batteries: {name, phone, address, vehicle, sold_on, card_path}. The warranty (months of this battery) starts on the day of sale; the first follow-up is due 3 months later. Without the card only for a battery from before the app, sold before the day it was loaded.';
+COMMENT ON FUNCTION "dl_register_sale" IS 'Dealers: the dealer sold one of the own batteries: {name, phone, address, vehicle, sold_on, card_path}. The warranty (of its order, or typed when it was loaded) starts on the day of sale; the first follow-up is due 3 months later. Without the card only for a battery from before the app, sold before the day it was loaded.';

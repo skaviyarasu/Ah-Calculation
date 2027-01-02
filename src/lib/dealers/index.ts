@@ -1,3 +1,4 @@
+import type { Warranty } from '../billing/index.ts';
 import { modelLabel } from '../production/index.ts';
 
 /**
@@ -52,7 +53,7 @@ export interface DealerBattery {
   capacity_ah: number;
   dealer_id: string;
   dealer_name: string;
-  /** of this battery model; null = not set, no sale can be registered */
+  /** of its order, or typed when it was loaded; null = not set, no sale can be registered */
   warranty_months: number | null;
   /** the first part of warranty_months */
   replacement_months: number | null;
@@ -70,9 +71,6 @@ export interface BatteryModel {
   voltage_v: number;
   capacity_ah: number;
   active: boolean;
-  warranty_months: number | null;
-  /** the first part of warranty_months */
-  replacement_months: number | null;
 }
 
 export interface DealerData {
@@ -120,15 +118,8 @@ export function serialList(typed: string): string[] {
   return [...seen.values()];
 }
 
-/** Months typed by the sales admin (0 to 240), or null. */
-export const monthsValue = (typed: string): number | null => (/^\d{1,3}$/.test(typed.trim()) && Number(typed) <= 240 ? Number(typed) : null);
-
-const months = (n: number) => `${n} ${n === 1 ? 'month' : 'months'}`;
-/** "36 months: 24 months replacement, then 12 months service" */
-export function warrantyText(total: number, replacement: number): string {
-  if (replacement === 0) return `${months(total)} service`;
-  return replacement >= total ? `${months(total)} replacement` : `${months(total)}: ${months(replacement)} replacement, then ${months(total - replacement)} service`;
-}
+/** Replacement and service months, or null while the order has none. */
+export const batteryWarranty = (b: DealerBattery): Warranty | null => (b.warranty_months === null ? null : { replacement: b.replacement_months ?? 0, service: b.warranty_months - (b.replacement_months ?? 0) });
 /** What the customer gets today, and until when. */
 export function warrantyNow(s: Sale, today: string): string {
   if (s.warranty_until < today) return `warranty ended ${showDay(s.warranty_until)}`;

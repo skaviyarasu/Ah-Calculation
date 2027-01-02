@@ -3,6 +3,7 @@ import { loadErrorText, readWithRetry, unsavedText } from '../../lib/connection.
 import type { BuyerInput, ContactHow, ContactResult, DealerBattery, DealerData, DealerLogin, SoldBattery } from '../../lib/dealers/index.ts';
 import { HOW, RESULTS, buyerInput, buyerProblem, dueText, fullPhone, openProblem, showDay, warrantyNow, whatsAppLink } from '../../lib/dealers/index.ts';
 import { modelLabel } from '../../lib/production/index.ts';
+import type { Warranty } from '../../lib/billing/index.ts';
 import type { CustomersApi } from '../billing/Terms.tsx';
 import { ErrorBox, Field, KindNotice, LinkButton, errorText, field } from '../vehicleService/ui.tsx';
 import CardPhoto from './CardPhoto.tsx';
@@ -19,10 +20,8 @@ export interface DealersApi extends CustomersApi {
   followUp(saleId: string, how: ContactHow, result: ContactResult, note: string): Promise<void>;
   /** sales admin */
   cancelSale(saleId: string, reason: string): Promise<void>;
-  loadBatteries(dealerId: string, modelId: string, serials: string[]): Promise<void>;
+  loadBatteries(dealerId: string, modelId: string, serials: string[], warranty: Warranty): Promise<void>;
   removeLoaded(batteryId: string): Promise<void>;
-  /** months of replacement, then months of service */
-  setWarranty(modelId: string, replacement: number, service: number): Promise<void>;
   logins(): Promise<DealerLogin[]>;
   /** contactId null = no longer linked */
   linkLogin(userId: string, contactId: string | null): Promise<void>;

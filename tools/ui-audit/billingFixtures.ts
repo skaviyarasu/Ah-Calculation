@@ -15,13 +15,13 @@ const list: Dispatch[] = [
   {
     ...base, id: 'd1', number: 'DS-2027-0001', dispatched_at: at(-3), block_id: 'b2', order_number: 'BL-2027-0002', customer_name: 'Kumar Batteries', contact: customers[0],
     lines: [
-      { ...model.m1, quantity: 2, unit_price: 48500, gst_pct: 18, serials: ['GN-24-0117', 'GN-24-0118'] },
-      { ...model.m2, quantity: 6, unit_price: 21250.5, gst_pct: 18, serials: [1, 2, 3, 4, 5, 6].map((n) => `WO-2026-0004-0${n}`) },
+      { ...model.m1, quantity: 2, unit_price: 48500, replacement_months: 24, service_months: 12, gst_pct: 18, serials: ['GN-24-0117', 'GN-24-0118'] },
+      { ...model.m2, quantity: 6, unit_price: 21250.5, replacement_months: 0, service_months: 18, gst_pct: 18, serials: [1, 2, 3, 4, 5, 6].map((n) => `WO-2026-0004-0${n}`) },
     ],
   },
-  { ...base, id: 'd2', number: 'DS-2027-0002', dispatched_at: at(-1), block_id: 'b4', order_number: 'BL-2027-0004', customer_name: 'Murugan Traders', contact: null, lines: [{ ...model.m2, quantity: 1, unit_price: null, gst_pct: 18, serials: ['SM-00012'] }] },
-  { ...base, id: 'd3', number: 'DS-2027-0003', dispatched_at: at(0), block_id: null, order_number: 'WO-2027-0003', salesperson: null, customer_name: 'Selvi Autos', contact: null, lines: [{ ...model.m1, quantity: 1, unit_price: null, gst_pct: 18, serials: ['WO-2027-0003-01'] }] },
-  { ...base, id: 'd4', number: 'DS-2026-0009', dispatched_at: at(-6), block_id: 'b0', order_number: 'BL-2026-0009', customer_name: 'Murugan', contact: customers[1], lines: [{ ...model.m2, quantity: 2, unit_price: 21000, gst_pct: 18, serials: ['SM-00002', 'SM-00003'] }], invoice_no: 'G/2026-27/0412', invoice_date: '2026-12-30', billed_at: at(-5), billed_by: 'Kala' },
+  { ...base, id: 'd2', number: 'DS-2027-0002', dispatched_at: at(-1), block_id: 'b4', order_number: 'BL-2027-0004', customer_name: 'Murugan Traders', contact: null, lines: [{ ...model.m2, quantity: 1, unit_price: null, replacement_months: null, service_months: null, gst_pct: 18, serials: ['SM-00012'] }] },
+  { ...base, id: 'd3', number: 'DS-2027-0003', dispatched_at: at(0), block_id: null, order_number: 'WO-2027-0003', salesperson: null, customer_name: 'Selvi Autos', contact: null, lines: [{ ...model.m1, quantity: 1, unit_price: null, replacement_months: null, service_months: null, gst_pct: 18, serials: ['WO-2027-0003-01'] }] },
+  { ...base, id: 'd4', number: 'DS-2026-0009', dispatched_at: at(-6), block_id: 'b0', order_number: 'BL-2026-0009', customer_name: 'Murugan', contact: customers[1], lines: [{ ...model.m2, quantity: 2, unit_price: 21000, replacement_months: 24, service_months: 12, gst_pct: 18, serials: ['SM-00002', 'SM-00003'] }], invoice_no: 'G/2026-27/0412', invoice_date: '2026-12-30', billed_at: at(-5), billed_by: 'Kala' },
 ];
 export const billingApi: BillingApi = {
   list: async () => structuredClone(list),
@@ -32,10 +32,10 @@ export const billingApi: BillingApi = {
     return 'new';
   },
   markBilled: async (id, invoice_no, invoice_date) => void Object.assign(list.find((d) => d.id === id) ?? {}, { invoice_no, invoice_date, billed_at: at(0), billed_by: 'Kala' }),
-  setDispatchTerms: async (id, customerId, prices) => {
+  setDispatchTerms: async (id, customerId, prices, warranty) => {
     const d = list.find((x) => x.id === id);
     if (!d) return;
     d.contact = customers.find((c) => c.id === customerId) ?? null;
-    d.lines.forEach((l) => (l.unit_price = prices[l.pack_model_id]));
+    d.lines.forEach((l) => Object.assign(l, { unit_price: prices[l.pack_model_id], replacement_months: warranty[l.pack_model_id].replacement, service_months: warranty[l.pack_model_id].service }));
   },
 };

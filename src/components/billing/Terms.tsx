@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import type { Customer, CustomerInput } from '../../lib/billing/index.ts';
-import { EMPTY_CUSTOMER, addressText, customerProblem, findCustomers, priceValue, sameName, termsProblem } from '../../lib/billing/index.ts';
+import type { Customer, CustomerInput, TypedWarranty, Warranty } from '../../lib/billing/index.ts';
+import { EMPTY_CUSTOMER, addressText, customerProblem, findCustomers, priceValue, sameName, termsProblem, warrantyText, warrantyValue } from '../../lib/billing/index.ts';
 import { inr } from '../../lib/priceCalculator/index.ts';
 import { ErrorBox, Field, KindNotice, LinkButton, errorText, field } from '../vehicleService/ui.tsx';
 
@@ -47,15 +47,30 @@ export function CustomerForm({ initial, busy, saveLabel, onSave, onBack }: { ini
   );
 }
 
+/** Months of replacement and then of service; 0 where there is none. */
+export function WarrantyFields({ typed, onType }: { typed: TypedWarranty | undefined; onType: (part: keyof Warranty, value: string) => void }) {
+  return (
+    <>
+      <Field label="Replacement warranty (months)">
+        <input className={field} inputMode="numeric" maxLength={3} value={typed?.replacement ?? ''} onChange={(e) => onType('replacement', e.target.value)} />
+      </Field>
+      <Field label="Then service warranty (months)">
+        <input className={field} inputMode="numeric" maxLength={3} value={typed?.service ?? ''} onChange={(e) => onType('service', e.target.value)} />
+      </Field>
+    </>
+  );
+}
+
 const SHOWN = 6;
 
-/** Customer and price of each battery: asked when the salesperson confirms an order, and to change them later. */
+/** Customer, and price and warranty of each battery: asked when the salesperson confirms an order, and to change them later. */
 export function TermsForm({
   api,
   typedName,
   customerId,
   models,
   prices: initialPrices,
+  warranty: initialWarranty,
   busy,
   saveLabel,
   children,
@@ -68,10 +83,11 @@ export function TermsForm({
   customerId: string | null;
   models: { id: string; label: string; quantity: number }[];
   prices: Record<string, number>;
+  warranty: Record<string, Warranty>;
   busy: boolean;
   saveLabel: string;
   children?: React.ReactNode;
-  onSave: (customerId: string, prices: Record<string, number>) => unknown;
+  onSave: (customerId: string, prices: Record<string, number>, warranty: Record<string, Warranty>) => unknown;
   onBack: () => void;
 }) {
   const [customers, setCustomers] = useState<Customer[] | null>(null);
@@ -82,6 +98,8 @@ export function TermsForm({
   const [error, setError] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const [prices, setPrices] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(initialPrices).map(([id, p]) => [id, String(p)])));
+  const [warranty, setWarranty] = useState<Record<string, TypedWarranty>>(() => Object.fromEntries(Object.entries(initialWarranty).map(([id, w]) => [id, { replacement: String(w.replacement), service: String(w.service) }])));
+  const typeWarranty = (id: string, part: keyof Warranty, value: string) => setWarranty({ ...warranty, [id]: { ...(warranty[id] ?? { replacement: '', service: '' }), [part]: value } });
 
   const load = async () => {
     setError(null);
@@ -98,7 +116,7 @@ export function TermsForm({
 
   const customer = customers?.find((c) => c.id === picked);
   const found = findCustomers(customers ?? [], find);
-  const problem = termsProblem(picked, models.map((m) => m.id), prices);
+  const problem = termsProblem(picked, models.map((m) => m.id), prices, warranty);
   const value = models.reduce((n, m) => n + (priceValue(prices[m.id] ?? '') ?? 0) * m.quantity, 0);
 
   const add = async (input: CustomerInput) => {
@@ -154,14 +172,24 @@ export function TermsForm({
       )}
       {customers && !adding && (
         <>
-          <div className="flex flex-wrap gap-3">
-            {models.map((m) => (
-              <Field key={m.id} label={`Price of one ${m.label}, before GST (₹)`}>
-                <input className={field} inputMode="decimal" value={prices[m.id] ?? ''} onChange={(e) => setPrices({ ...prices, [m.id]: e.target.value })} />
-              </Field>
-            ))}
-            {children}
-          </div>
+          {models.map((m) => {
+            const typed = warrantyValue(warranty[m.id]);
+            return (
+              <div key={m.id} role="group" aria-label={m.label} className="flex flex-col gap-2 border-t border-genie-border pt-3">
+                <span className="text-sm font-semibold">
+                  {m.label} × {m.quantity}
+                </span>
+                <div className="flex flex-wrap gap-3">
+                  <Field label="Price of one, before GST (₹)">
+                    <input className={field} inputMode="decimal" value={prices[m.id] ?? ''} onChange={(e) => setPrices({ ...prices, [m.id]: e.target.value })} />
+                  </Field>
+                  <WarrantyFields typed={warranty[m.id]} onType={(part, value) => typeWarranty(m.id, part, value)} />
+                </div>
+                {typed && <p className="text-xs text-genie-text-secondary">Warranty from the day of sale to the user: {warrantyText(typed)}</p>}
+              </div>
+            );
+          })}
+          {children && <div className="flex flex-wrap gap-3">{children}</div>}
           {value > 0 && <p className="text-sm">Order value before GST: <span className="font-semibold">{inr(value)}</span></p>}
           {tried && problem && <KindNotice title="Not saved yet." next={problem} />}
           <div className="flex flex-wrap gap-2">
@@ -171,7 +199,7 @@ export function TermsForm({
               disabled={busy}
               onClick={() => {
                 setTried(true);
-                if (!problem) onSave(picked, Object.fromEntries(models.map((m) => [m.id, priceValue(prices[m.id])!])));
+                if (!problem) onSave(picked, Object.fromEntries(models.map((m) => [m.id, priceValue(prices[m.id])!])), Object.fromEntries(models.map((m) => [m.id, warrantyValue(warranty[m.id])!])));
               }}
             >
               {saveLabel}

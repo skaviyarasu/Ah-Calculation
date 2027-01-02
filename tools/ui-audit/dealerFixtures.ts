@@ -18,12 +18,12 @@ const list: DealerBattery[] = [
   { ...a, dealer_id: 'c2', dealer_name: 'Murugan Traders', id: 'u6', serial: 'GN-26-0106', sale: sale('s6', 'Latha', '2026-09-22', '2026-12-22') },
 ];
 list.push(
-  { ...a, id: 'u7', serial: 'GN-24-0007', received_on: null, loaded_on: '2027-01-03', sale: null },
+  { ...a, warranty_months: 12, replacement_months: 0, id: 'u7', serial: 'GN-24-0007', received_on: null, loaded_on: '2027-01-03', sale: null },
   { ...a, id: 'u8', serial: 'GN-24-0008', received_on: null, loaded_on: '2027-01-03', sale: { ...sale('s8', 'Bharathi', '2025-06-10', '2027-03-10'), card_path: null } },
 );
 const models = [
-  { id: 'm1', ...model, active: true, warranty_months: 36 as number | null, replacement_months: 24 as number | null },
-  { id: 'm2', chemistry: 'NMC', voltage_v: 49.3, capacity_ah: 27, active: true, warranty_months: null as number | null, replacement_months: null as number | null },
+  { id: 'm1', ...model, active: true },
+  { id: 'm2', chemistry: 'NMC', voltage_v: 49.3, capacity_ah: 27, active: true },
 ];
 const logins: DealerLogin[] = [
   { user_id: 'l1', name: 'Kumar', email: 'kumar@example.com', contact_id: 'c1', last_sign_in: '2027-01-02T05:00:00Z' },
@@ -38,9 +38,8 @@ const api = (own: boolean): DealersApi => ({
   uploadCard: async (id) => `${id}/new.jpg`,
   getCard: async () => new Blob([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0))], { type: 'image/png' }),
   addCard: async (id, path) => void Object.assign(saleOf(id) ?? {}, { card_path: path }),
-  loadBatteries: async (_dealer, _model, serials) => serials.forEach((serial) => list.push({ ...a, id: serial, serial, received_on: null, loaded_on: '2027-01-04', sale: null })),
+  loadBatteries: async (_dealer, _model, serials, w) => serials.forEach((serial) => list.push({ ...a, warranty_months: w.replacement + w.service, replacement_months: w.replacement, id: serial, serial, received_on: null, loaded_on: '2027-01-04', sale: null })),
   removeLoaded: async (id) => void list.splice(list.findIndex((b) => b.id === id), 1),
-  setWarranty: async (id, replacement, service) => models.forEach((m) => m.id === id && Object.assign(m, { warranty_months: replacement + service, replacement_months: replacement })),
   registerSale: async (id, buyer, sold_on, card_path) => void Object.assign(list.find((b) => b.id === id) ?? {}, { sale: { ...sale(`s-${id}`, buyer.name, sold_on, '2027-04-04'), ...buyer, card_path } }),
   changeCustomer: async (id, buyer) => void Object.assign(saleOf(id) ?? {}, buyer),
   followUp: async (id, how, result, note) => {
