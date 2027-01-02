@@ -54,31 +54,27 @@ describe('need lines as the customer says them', () => {
   });
 });
 
-describe('kWh and expected revenue', () => {
+describe('kWh and batteries', () => {
   it('uses the customer spec until a pack is chosen', () => {
-    const f = needFigures(need({ chemistry: 'LFP' }), packs, rates);
+    const f = needFigures(need({ chemistry: 'LFP' }), packs);
     expect(f.kwh).toBe(30.24);
     expect(f.kwhEach).toBe(1.512);
-    expect(f.revenue).toBe(359856); // 1512 Wh x 11.9 = 17992.80 x 20
   });
   it('uses our pack once matched (51.2 V 32 Ah instead of 48 V 31.5 Ah)', () => {
-    const f = needFigures(need({ pack_id: 'l51-32' }), packs, rates);
+    const f = needFigures(need({ pack_id: 'l51-32' }), packs);
     expect(f.pack?.id).toBe('l51-32');
     expect(f.chemistry).toBe('LFP');
     expect(f.kwh).toBe(32.768);
-    expect(f.revenue).toBe(389939.2); // 1638.4 Wh x 11.9 = 19496.96 x 20
   });
-  it('has no revenue while the chemistry is unknown', () => {
-    expect(needFigures(need({}), packs, rates).revenue).toBeNull();
-    expect(needFigures(need({ chemistry: 'NMC' }), packs, []).revenue).toBeNull();
+  it('KAN-275: a need carries no price', () => {
+    expect(Object.keys(needFigures(need({ chemistry: 'LFP' }), packs))).not.toContain('revenue');
   });
   it('adds the lines of a lead', () => {
-    const t = leadTotals([need({ chemistry: 'LFP' }), need({ pack_id: 'n48-26', quantity: 2 }), need({ voltage_v: 60, capacity_ah: 30, quantity: 1 })], packs, rates);
+    const t = leadTotals([need({ chemistry: 'LFP' }), need({ pack_id: 'n48-26', quantity: 2 }), need({ voltage_v: 60, capacity_ah: 30, quantity: 1 })], packs);
     expect(t.kwh).toBe(34.536); // 30.24 + 2.496 + 1.8, exact
-    expect(t.revenue).toBe(359856 + 32198.4); // NMC 1248 Wh x 12.9 = 16099.20 x 2
-    expect(t.unpriced).toBe(1);
+    expect(t.pieces).toBe(23);
     expect(t.lines).toBe(3);
-    expect(leadTotals([], packs, rates)).toEqual({ kwh: 0, revenue: 0, unpriced: 0, lines: 0 });
+    expect(leadTotals([], packs)).toEqual({ kwh: 0, pieces: 0, lines: 0 });
   });
 });
 

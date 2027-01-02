@@ -366,7 +366,7 @@ function LeadList({
   const typeCount = (t: LeadType) => leads.filter((l) => (!owner || l.owner_id === owner) && inStage(l) && typeOf(l) === t).length;
   // KAN-258: how many leads ask for each kind, before the enquiry filter
   const enquiryCounts = countByEnquiry(leads.filter((l) => (!owner || l.owner_id === owner) && inStage(l) && matchesLead(l, query))).filter((c) => c.count > 0);
-  const kwhOf = useMemo(() => new Map(leads.map((l) => [l.id, leadTotals(l.needs ?? [], packs, rates).kwh])), [leads, packs, rates]);
+  const kwhOf = useMemo(() => new Map(leads.map((l) => [l.id, leadTotals(l.needs ?? [], packs).kwh])), [leads, packs]);
   const shownKwh = sumKwh(shown.map((l) => kwhOf.get(l.id) ?? 0));
   const shownWeighted = sumKwh(shown.map((l) => weighted(kwhOf.get(l.id) ?? 0, stageOf(l), chances)));
   const ownerIds = [...new Set(leads.map((l) => l.owner_id))];
@@ -807,7 +807,7 @@ function LeadPage({
       <LeadStatusCard key={`${lead.id}-${lead.updated_at}`} api={api} lead={lead} chances={chances} onChanged={onChanged} onError={onError} />
       <LeadActivitiesCard key={`act-${lead.id}-${lead.stage}`} api={api} lead={lead} ownerName={isAdmin && lead.owner_id !== meId ? ownerName : null} onError={onError} />
       <LeadChallengesCard api={api} lead={lead} isAdmin={isAdmin} me={meId} onError={onError} />
-      {(battery || (lead.needs ?? []).length > 0) && <NeedsCard api={api} lead={lead} packs={packs} rates={rates} chances={chances} onChanged={onChanged} onError={onError} />}
+      {(battery || (lead.needs ?? []).length > 0) && <NeedsCard api={api} lead={lead} packs={packs} chances={chances} onChanged={onChanged} onError={onError} />}
       {battery && lead.stage !== 'lost' && (
         <LeadGoalCard api={api} lead={lead} meId={meId} ownerName={ownerName} packs={packs} rates={rates} onOpenPlan={onSetGoal} onReviewPlan={onReviewPlan} onError={onError} />
       )}

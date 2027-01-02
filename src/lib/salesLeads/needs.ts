@@ -1,14 +1,13 @@
 /**
  * KAN-144: what a lead asks for, in kWh. The customer says it their way ("48 V 31.5 Ah, 20 pieces"); the
  * salesperson records it as a need line and the app converts it to kWh (48 × 31.5 / 1000 × 20 = 30.24 kWh).
- * Once a line is matched to one of our packs, kWh and price come from our pack (51.2 V instead of 48 V).
- * Expected revenue (before GST) = pack price from the price per Wh × quantity. A lead also has a type (end
+ * Once a line is matched to one of our packs, kWh comes from our pack (51.2 V instead of 48 V). KAN-275: a need says
+ * what is moving, not the price; money is on goals, price lists and orders. A lead also has a type (end
  * customer, or dealer whose quantity is per month), a stage with a chance of closing, and an expected close month.
  */
 import { englishProblem } from '../speech/script.ts';
 import { kwh, sumKwh, wh } from '../energy/index.ts';
-import type { Chemistry, Pack, Rate } from '../priceCalculator/index.ts';
-import { packPrice } from '../priceCalculator/index.ts';
+import type { Chemistry, Pack } from '../priceCalculator/index.ts';
 
 export type LeadType = 'end_customer' | 'dealer';
 export type Stage = 'lead' | 'prospect' | 'negotiation' | 'customer' | 'lost';
@@ -116,38 +115,31 @@ export interface NeedFigures {
   /** kWh of one battery and of the whole line. */
   kwhEach: number;
   kwh: number;
-  /** Price before GST of the whole line, or null when the chemistry or its price per Wh is not known. */
-  revenue: number | null;
 }
 
-/** kWh and expected revenue of one need line. */
-export function needFigures(need: LeadNeed, packs: Pack[], rates: Rate[]): NeedFigures {
+/** kWh of one need line. */
+export function needFigures(need: LeadNeed, packs: Pack[]): NeedFigures {
   const pack = need.pack_id ? packs.find((p) => p.id === need.pack_id) ?? null : null;
   const chemistry = pack?.chemistry ?? need.chemistry ?? null;
   const voltage = Number(pack?.voltage_v ?? need.voltage_v);
   const ah = Number(pack?.capacity_ah ?? need.capacity_ah);
   const quantity = Number(need.quantity);
-  const rate = chemistry ? rates.find((r) => r.chemistry === chemistry) : undefined;
-  const revenue = rate ? Math.round(packPrice({ voltage_v: voltage, capacity_ah: ah }, Number(rate.rate_per_wh)) * 100 * quantity) / 100 : null;
-  return { pack, chemistry, voltage, ah, quantity, kwhEach: kwh(voltage, ah), kwh: kwh(voltage, ah, quantity), revenue };
+  return { pack, chemistry, voltage, ah, quantity, kwhEach: kwh(voltage, ah), kwh: kwh(voltage, ah, quantity) };
 }
 
 export interface LeadTotals {
   kwh: number;
-  /** Expected revenue before GST of the lines with a known price. */
-  revenue: number;
-  /** Lines without a price (chemistry not known yet, or no price per Wh). */
-  unpriced: number;
+  /** Batteries asked for. */
+  pieces: number;
   lines: number;
 }
 
-/** kWh and expected revenue of all of a lead's need lines. */
-export function leadTotals(needs: LeadNeed[], packs: Pack[], rates: Rate[]): LeadTotals {
-  const figs = needs.map((n) => needFigures(n, packs, rates));
+/** Batteries and kWh of all of a lead's need lines. */
+export function leadTotals(needs: LeadNeed[], packs: Pack[]): LeadTotals {
+  const figs = needs.map((n) => needFigures(n, packs));
   return {
     kwh: sumKwh(figs.map((f) => f.kwh)),
-    revenue: Math.round(figs.reduce((a, f) => a + Math.round((f.revenue ?? 0) * 100), 0)) / 100,
-    unpriced: figs.filter((f) => f.revenue === null).length,
+    pieces: figs.reduce((a, f) => a + f.quantity, 0),
     lines: figs.length,
   };
 }

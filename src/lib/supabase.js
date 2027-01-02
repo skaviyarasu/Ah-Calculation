@@ -4016,11 +4016,6 @@ export const salesLeads = {
     return (spData(await supabase.from('sp_price_lists').select('*').order('made_at', { ascending: false }).limit(limit)) || []).map(toPriceList)
   },
 
-  /** KAN-233: price lists dated in [from, to) for the value quoted (own leads'; admin: all). */
-  async listPriceListsBetween(from, to) {
-    return (spData(await supabase.from('sp_price_lists').select('*').gte('list_date', from).lt('list_date', to).order('made_at', { ascending: false })) || []).map(toPriceList)
-  },
-
   /** KAN-233: the price lists orders were placed from. */
   async listOrderedPriceListIds() {
     const rows = spData(await supabase.from('sp_orders').select('price_list_id').not('price_list_id', 'is', null)) || []
@@ -4290,7 +4285,6 @@ export const salesActivities = {
 // KAN-148: sales dashboard, read only; row-level security gives a salesperson their own rows and the admin all.
 export const salesDashboard = {
   listPacks: priceCalculator.listPacks,
-  listRates: priceCalculator.listRates,
   listLeads: salesLeads.listLeads,
   listStageChances: salesLeads.listStageChances,
   listSalespeople: salesLeads.listSalespeople,
@@ -4299,9 +4293,7 @@ export const salesDashboard = {
   listPlans: (...a) => salesGoals.listPlans(...a),
   listGoals: (...a) => salesGoals.listGoals(...a),
   listPlannedActivities: (...a) => salesActivities.listPlannedActivities(...a),
-  listChallenges: (...a) => salesActivities.listChallenges(...a),
-  // KAN-233 / KAN-253: price lists dated from `from` up to (not including) `to`, for value quoted
-  listPriceLists: (...a) => salesLeads.listPriceListsBetween(...a)
+  listChallenges: (...a) => salesActivities.listChallenges(...a)
 }
 
 // KAN-226: expo leads (Marketing). A member sees their own leads; the marketing admin (admin_marketing) and the

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import type { Chemistry, Pack, Rate } from '../../lib/priceCalculator/index.ts';
-import { CHEMISTRIES, inr, packLabel } from '../../lib/priceCalculator/index.ts';
+import type { Chemistry, Pack } from '../../lib/priceCalculator/index.ts';
+import { CHEMISTRIES, packLabel } from '../../lib/priceCalculator/index.ts';
 import { kwhText } from '../../lib/energy/index.ts';
 import type { Lead } from '../../lib/salesLeads/index.ts';
 import type { Chances, LeadNeed, LeadType, NeedInput, NeedRow, Stage, StageChance, StatusInput, StatusRow } from '../../lib/salesLeads/needs.ts';
@@ -130,13 +130,12 @@ export function LeadStatusCard({ api, lead, chances, onChanged, onError }: { api
 
 /**
  * What the customer asks for, as they say it (48 V 31.5 Ah × 20), turned into kWh; matched to one of our
- * packs, kWh and the expected revenue (before GST) come from our pack and its price per Wh.
+ * packs, kWh comes from our pack. KAN-275: no price here; a goal gives the revenue for the warranty chosen.
  */
 export function NeedsCard({
   api,
   lead,
   packs,
-  rates,
   chances,
   onChanged,
   onError,
@@ -144,7 +143,6 @@ export function NeedsCard({
   api: LeadNeedsApi;
   lead: Lead;
   packs: Pack[];
-  rates: Rate[];
   chances: Chances;
   onChanged: (lead: Lead) => void;
   onError: (m: string | null) => void;
@@ -155,7 +153,8 @@ export function NeedsCard({
   const needs = lead.needs ?? [];
   const dealer = (lead.lead_type ?? 'end_customer') === 'dealer';
   const stage = lead.stage ?? 'lead';
-  const totals = leadTotals(needs, packs, rates);
+  const totals = leadTotals(needs, packs);
+  const unmatched = needs.filter((n) => !needFigures(n, packs).pack).length;
   const problem = needProblem(draft);
   const typed = problem ? null : cleanNeed(draft);
 
@@ -190,7 +189,7 @@ export function NeedsCard({
       <div>
         <h3 className="genie-card-title">What {lead.name} needs</h3>
         <p className="text-xs text-genie-text-secondary">
-          Type what the customer asks for, in volts, Ah and how many{dealer ? ' per month' : ''}. kWh = V × Ah ÷ 1000 × quantity. Choose one of our packs for each line to use our pack's kWh and price.
+          Type what the customer asks for, in volts, Ah and how many{dealer ? ' per month' : ''}. kWh = V × Ah ÷ 1000 × quantity. Choose one of our packs for each line to see which model is moving; kWh then comes from our pack.
         </p>
       </div>
 
@@ -203,9 +202,9 @@ export function NeedsCard({
           </p>
         </div>
         <div className="genie-kpi">
-          <p className="text-sm font-medium text-genie-text-secondary">Expected revenue (before GST)</p>
-          <p className="break-words text-[28px] font-semibold text-genie-text">{inr(totals.revenue)}</p>
-          <p className="min-h-[17px] text-xs text-genie-text-secondary">{totals.unpriced ? `${totals.unpriced} ${totals.unpriced === 1 ? 'line' : 'lines'} without a price: choose the chemistry or a pack` : dealer ? 'per month' : ''}</p>
+          <p className="text-sm font-medium text-genie-text-secondary">{dealer ? 'Batteries per month' : 'Batteries'}</p>
+          <p className="break-words text-[28px] font-semibold text-genie-text">{totals.pieces.toLocaleString('en-IN')}</p>
+          <p className="min-h-[17px] text-xs text-genie-text-secondary">{unmatched ? `${unmatched} ${unmatched === 1 ? 'line' : 'lines'} without one of our packs` : ''}</p>
         </div>
       </div>
 
@@ -214,7 +213,7 @@ export function NeedsCard({
       ) : (
         <ul className="flex flex-col divide-y divide-genie-border">
           {needs.map((n) => {
-            const f = needFigures(n, packs, rates);
+            const f = needFigures(n, packs);
             const offers = f.pack ? [] : suggestPacks(n, packs);
             return (
               <li key={n.id} className="flex flex-col gap-2 py-3">
@@ -229,7 +228,6 @@ export function NeedsCard({
                   </span>
                   <span className="text-sm text-genie-text">
                     <span className="font-semibold">{kwhText(f.kwh)}</span>
-                    {f.revenue !== null ? ` · ${inr(f.revenue)}` : ''}
                   </span>
                 </div>
                 {f.pack ? (
@@ -300,7 +298,7 @@ export function NeedsCard({
           </button>
           {typed && (
             <span className="text-sm text-genie-text-secondary">
-              {needSpec(typed)} × {typed.quantity} = <span className="font-semibold text-genie-text">{kwhText(needFigures({ ...typed, id: '', lead_id: '', pack_id: null, created_at: '' }, packs, rates).kwh)}</span>
+              {needSpec(typed)} × {typed.quantity} = <span className="font-semibold text-genie-text">{kwhText(needFigures({ ...typed, id: '', lead_id: '', pack_id: null, created_at: '' }, packs).kwh)}</span>
             </span>
           )}
         </div>

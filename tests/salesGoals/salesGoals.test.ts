@@ -75,7 +75,7 @@ describe('goal input', () => {
 
 describe('checks', () => {
   it('weights by the stage chance and counts orders of the month on the lead', () => {
-    const c = checkGoal(goal, lead({}), packs, rates, DEFAULT_CHANCES, [order({}), order({ order_date: '2026-11-30' }), order({ owner_id: 'bala' })], '2026-12-16');
+    const c = checkGoal(goal, lead({}), packs, DEFAULT_CHANCES, [order({}), order({ order_date: '2026-11-30' }), order({ owner_id: 'bala' })], '2026-12-16');
     expect(c.needKwh).toBe(14.4);
     expect(c.chance).toBe(40);
     expect(c.weightedKwh).toBe(5.76);
@@ -85,15 +85,15 @@ describe('checks', () => {
     expect(c.warnings).toEqual([]);
   });
   it('warns above the need, on a lost lead, and past the close-by date', () => {
-    expect(checkGoal({ ...goal, goal_kwh: 20 }, lead({}), packs, rates, DEFAULT_CHANCES, [], '2026-12-16').warnings[0]).toMatch(/above what the lead needs/);
-    const lost = checkGoal(goal, lead({ stage: 'lost', lost_reason: 'price' }), packs, rates, DEFAULT_CHANCES, [], '2026-12-16');
+    expect(checkGoal({ ...goal, goal_kwh: 20 }, lead({}), packs, DEFAULT_CHANCES, [], '2026-12-16').warnings[0]).toMatch(/above what the lead needs/);
+    const lost = checkGoal(goal, lead({ stage: 'lost', lost_reason: 'price' }), packs, DEFAULT_CHANCES, [], '2026-12-16');
     expect(lost.weightedKwh).toBe(0);
     expect(lost.warnings[0]).toMatch(/lost \(price\)/);
-    expect(checkGoal({ ...goal, close_by: '2026-12-10' }, lead({}), packs, rates, DEFAULT_CHANCES, [], '2026-12-16').warnings).toContain('The close-by date has passed and the goal is not reached.');
-    expect(checkGoal(goal, lead({ needs: [] }), packs, rates, DEFAULT_CHANCES, [], '2026-12-16').warnings[0]).toMatch(/No need recorded/);
+    expect(checkGoal({ ...goal, close_by: '2026-12-10' }, lead({}), packs, DEFAULT_CHANCES, [], '2026-12-16').warnings).toContain('The close-by date has passed and the goal is not reached.');
+    expect(checkGoal(goal, lead({ needs: [] }), packs, DEFAULT_CHANCES, [], '2026-12-16').warnings[0]).toMatch(/No need recorded/);
   });
   it('sums goals, the gap to target and about how many more leads', () => {
-    const c = checkGoal(goal, lead({}), packs, rates, DEFAULT_CHANCES, [], '2026-12-16');
+    const c = checkGoal(goal, lead({}), packs, DEFAULT_CHANCES, [], '2026-12-16');
     const s = summarize([{ goal, check: c }, { goal, check: c }], { kwh_target: 20, revenue_target: 100000 });
     expect(s.goalKwh).toBe(28.8);
     expect(s.weightedKwh).toBe(11.52);

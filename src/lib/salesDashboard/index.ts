@@ -1,13 +1,14 @@
 /**
- * KAN-148: sales dashboard. Pure figures for one salesperson's month and for the team: target vs achieved (kWh,
- * revenue before GST), goals of the approved plan (reached / on track / at risk with the reason), weighted pipeline,
- * activities and challenges, and top leads. KAN-233: the value quoted on price lists in the month.
+ * KAN-148: sales dashboard. Pure figures for one salesperson's month and for the team: orders won against the
+ * approved goals (kWh, revenue before GST; KAN-275) with the admin's target beside, goals of the approved plan
+ * (reached / on track / at risk with the reason), weighted pipeline, what is moving, activities, challenges, top leads.
  */
 import { sumKwh } from '../energy/index.ts';
-import type { Pack, Rate } from '../priceCalculator/index.ts';
-import type { Lead, SentPriceList } from '../salesLeads/index.ts';
+import type { Pack } from '../priceCalculator/index.ts';
+import { packLabel } from '../priceCalculator/index.ts';
+import type { Lead } from '../salesLeads/index.ts';
 import type { Chances } from '../salesLeads/needs.ts';
-import { leadTotals } from '../salesLeads/needs.ts';
+import { leadTotals, needFigures } from '../salesLeads/needs.ts';
 import type { Achieved, Order, Target } from '../salesTargets/index.ts';
 import { achieved, inMonth, monthEnd, percentOf, remaining } from '../salesTargets/index.ts';
 import type { Goal, GoalPlan } from '../salesGoals/index.ts';
@@ -52,19 +53,17 @@ export function daysLeft(month: string, today: string): number {
  * Weighted kWh of a salesperson's open leads: need kWh × stage chance. Lost leads count nothing; a customer counts
  * only when a dealer (their monthly reorder), since a one-off customer has already ordered.
  */
-export function pipeline(leads: Lead[], ownerId: string | null, packs: Pack[], rates: Rate[], chances: Chances): { leads: number; kwh: number; weightedKwh: number; weightedRevenue: number } {
+export function pipeline(leads: Lead[], ownerId: string | null, packs: Pack[], chances: Chances): { leads: number; kwh: number; weightedKwh: number } {
   const open = leads.filter((l) => (ownerId === null || l.owner_id === ownerId) && countsInPipeline(l));
   let w = 0;
-  let wr = 0;
   const all: number[] = [];
   for (const l of open) {
-    const t = leadTotals(l.needs ?? [], packs, rates);
+    const t = leadTotals(l.needs ?? [], packs);
     const c = chances[l.stage ?? 'lead'] ?? 0;
     all.push(t.kwh);
     w += Math.round(t.kwh * c * 1000);
-    wr += Math.round(t.revenue * c);
   }
-  return { leads: open.length, kwh: sumKwh(all), weightedKwh: w / 100000, weightedRevenue: wr / 100 };
+  return { leads: open.length, kwh: sumKwh(all), weightedKwh: w / 100000 };
 }
 
 const countsInPipeline = (l: Lead): boolean => {
@@ -72,16 +71,57 @@ const countsInPipeline = (l: Lead): boolean => {
   return s !== 'lost' && (s !== 'customer' || l.lead_type === 'dealer');
 };
 
+const sumMoney = (values: number[]): number => Math.round(values.reduce((a, v) => a + Math.round(Number(v) * 100), 0)) / 100;
+const goalTotals = (goals: Goal[]) => ({ kwh: sumKwh(goals.map((g) => Number(g.goal_kwh))), revenue: sumMoney(goals.map((g) => g.goal_revenue)) });
+
+/** KAN-275: a battery that open leads ask for. */
+export interface MovingRow {
+  key: string;
+  label: string;
+  /** Our pack; null = what the customer asked for, none of our packs chosen yet. */
+  pack: Pack | null;
+  pieces: number;
+  kwh: number;
+  leads: number;
+}
+
+/** KAN-275: what open leads ask for per battery model, most pieces first (same leads as the pipeline; a dealer's quantity is per month). */
+export function moving(leads: Lead[], ownerId: string | null, packs: Pack[]): MovingRow[] {
+  const by = new Map<string, { label: string; pack: Pack | null; pieces: number; kwh: number[]; leads: Set<string> }>();
+  for (const l of leads) {
+    if ((ownerId !== null && l.owner_id !== ownerId) || !countsInPipeline(l)) continue;
+    for (const n of l.needs ?? []) {
+      const f = needFigures(n, packs);
+      const key = f.pack ? f.pack.id : `${f.voltage}|${f.ah}|${f.chemistry ?? ''}`;
+      const row = by.get(key) ?? { label: f.pack ? packLabel(f.pack) : `${f.chemistry ? `${f.chemistry} ` : ''}${f.voltage} V ${f.ah} Ah`, pack: f.pack, pieces: 0, kwh: [], leads: new Set<string>() };
+      row.pieces += f.quantity;
+      row.kwh.push(f.kwh);
+      row.leads.add(l.id);
+      by.set(key, row);
+    }
+  }
+  return [...by.entries()]
+    .map(([key, r]) => ({ key, label: r.label, pack: r.pack, pieces: r.pieces, kwh: sumKwh(r.kwh), leads: r.leads.size }))
+    .sort((a, b) => b.pieces - a.pieces || b.kwh - a.kwh || a.label.localeCompare(b.label));
+}
+
 export interface PersonMonth {
   ownerId: string;
   target: Target | null;
   achieved: Achieved;
+  /** KAN-275: kWh and revenue (before GST) of the approved goals; 0 until the plan is approved. */
+  goalKwh: number;
+  goalRevenue: number;
+  /** Goals set but not counted yet: the plan, or goals added later, not approved. */
+  waitingKwh: number;
+  waitingRevenue: number;
+  /** Orders won against the approved goals (null without one). */
   kwhPct: number | null;
   revenuePct: number | null;
   kwhLeft: number | null;
   revenueLeft: number | null;
   daysLeft: number;
-  /** kWh still needed per day left (null without a target or days). */
+  /** kWh still needed per day left to reach the goals (null without goals or days). */
   kwhPerDay: number | null;
   deliveredKwh: number;
   paidKwh: number;
@@ -100,8 +140,6 @@ export interface PersonMonth {
   openChallenges: number;
   /** Raised to the admin and not yet replied to. */
   waitingReply: number;
-  /** KAN-233: value quoted on price lists dated in the month. */
-  quoted: Quoted;
 }
 
 export interface MonthData {
@@ -113,49 +151,9 @@ export interface MonthData {
   goals: Goal[];
   leads: Lead[];
   packs: Pack[];
-  rates: Rate[];
   chances: Chances;
   acts: Activity[];
   challenges: Challenge[];
-  /** KAN-233: price lists dated in the month (own leads'; admin: all). */
-  priceLists?: SentPriceList[];
-}
-
-export interface Quoted {
-  /** Value before GST of the latest price list per lead in the month. */
-  value: number;
-  kwh: number;
-  leads: number;
-  /** Price lists with quantities sent in the month (re-sends left out). */
-  lists: number;
-  /** Order value placed from those price lists. */
-  won: number;
-}
-
-/**
- * KAN-233: the value quoted in a month: for each lead, the latest price list with quantities dated in the month
- * (a lead quoted twice counts once, at the newer value; re-sends are left out). Credited to the lead's salesperson
- * (as orders are); ownerId null = everyone. `won` = order value placed from any of the month's price lists.
- */
-export function quoted(lists: SentPriceList[], leads: Pick<Lead, 'id' | 'owner_id'>[], orders: Order[], ownerId: string | null, month: string): Quoted {
-  const owner = new Map(leads.map((l) => [l.id, l.owner_id]));
-  const mine = lists.filter(
-    (p) => !p.resent_from && p.value_excl_gst !== null && p.value_excl_gst !== undefined && inMonth(p.list_date, month) && (ownerId === null || (owner.get(p.lead_id) ?? p.made_by) === ownerId)
-  );
-  const latest = new Map<string, SentPriceList>();
-  for (const p of mine) {
-    const at = latest.get(p.lead_id);
-    if (!at || p.made_at > at.made_at) latest.set(p.lead_id, p);
-  }
-  const ids = new Set(mine.map((p) => p.id));
-  const kept = [...latest.values()];
-  return {
-    value: Math.round(kept.reduce((a, p) => a + Math.round(Number(p.value_excl_gst) * 100), 0)) / 100,
-    kwh: sumKwh(kept.map((p) => Number(p.kwh ?? 0))),
-    leads: kept.length,
-    lists: mine.length,
-    won: Math.round(orders.filter((o) => o.price_list_id && ids.has(o.price_list_id)).reduce((a, o) => a + Math.round(Number(o.value_excl_gst) * 100), 0)) / 100,
-  };
 }
 
 export function personMonth(ownerId: string, d: MonthData): PersonMonth {
@@ -167,34 +165,41 @@ export function personMonth(ownerId: string, d: MonthData): PersonMonth {
   const acts = d.acts.filter((x) => x.owner_id === ownerId);
   const goals = d.goals.filter((g) => g.owner_id === ownerId && g.month === d.month && goalCounts(g)).map((g) => goalStatus(g, leads.get(g.lead_id), d.orders, acts, d.today));
   const days = daysLeft(d.month, d.today);
-  const kwhLeft = target ? remaining(a.kwh, target.kwh_target) : null;
+  const counted = plan?.status === 'approved';
+  const set = d.goals.filter((g) => g.owner_id === ownerId && g.month === d.month && g.added_status !== 'declined');
+  const approved = goalTotals(counted ? set.filter(goalCounts) : []);
+  const waiting = goalTotals(counted ? set.filter((g) => !goalCounts(g)) : set);
+  const kwhLeft = approved.kwh > 0 ? remaining(a.kwh, approved.kwh) : null;
   const b = todayBuckets(acts, d.today);
   const ch = d.challenges.filter((c) => c.owner_id === ownerId && c.status === 'open');
   return {
     ownerId,
     target,
     achieved: a,
-    kwhPct: percentOf(a.kwh, target?.kwh_target),
-    revenuePct: percentOf(a.revenue, target?.revenue_target),
+    goalKwh: approved.kwh,
+    goalRevenue: approved.revenue,
+    waitingKwh: waiting.kwh,
+    waitingRevenue: waiting.revenue,
+    kwhPct: percentOf(a.kwh, approved.kwh || null),
+    revenuePct: percentOf(a.revenue, approved.revenue || null),
     kwhLeft,
-    revenueLeft: target ? Math.max(0, Math.round((Number(target.revenue_target) - a.revenue) * 100) / 100) : null,
+    revenueLeft: approved.revenue > 0 ? Math.max(0, Math.round((approved.revenue - a.revenue) * 100) / 100) : null,
     daysLeft: days,
     kwhPerDay: kwhLeft !== null && kwhLeft > 0 && days > 0 ? Math.ceil((kwhLeft / days) * 100) / 100 : null,
     deliveredKwh: sumKwh(mine.filter((o) => o.delivered_on).map((o) => Number(o.kwh))),
     paidKwh: sumKwh(mine.filter((o) => o.paid_on).map((o) => Number(o.kwh))),
     plan,
     addedWaiting: d.goals.filter((g) => g.owner_id === ownerId && g.month === d.month && g.added_status === 'waiting').length,
-    goalsCounted: plan?.status === 'approved',
+    goalsCounted: counted,
     goals,
     reached: goals.filter((g) => g.state === 'reached').length,
     onTrack: goals.filter((g) => g.state === 'on_track').length,
     atRisk: goals.filter((g) => g.state === 'at_risk').length,
-    pipeline: pipeline(d.leads, ownerId, d.packs, d.rates, d.chances),
+    pipeline: pipeline(d.leads, ownerId, d.packs, d.chances),
     overdue: b.overdue.length,
     dueToday: b.today.length,
     openChallenges: ch.length,
     waitingReply: ch.filter((c) => c.raised && !c.admin_reply).length,
-    quoted: quoted(d.priceLists ?? [], d.leads, d.orders, ownerId, d.month),
   };
 }
 
@@ -202,6 +207,11 @@ export interface TeamMonth {
   people: (PersonMonth & { name: string })[];
   kwhTarget: number;
   revenueTarget: number;
+  /** Approved goals of everyone, and goals not approved yet. */
+  goalKwh: number;
+  goalRevenue: number;
+  waitingKwh: number;
+  waitingRevenue: number;
   achieved: Achieved;
   kwhPct: number | null;
   revenuePct: number | null;
@@ -211,7 +221,6 @@ export interface TeamMonth {
   overdue: number;
   waitingReply: number;
   pipeline: ReturnType<typeof pipeline>;
-  quoted: Quoted;
 }
 
 export function teamMonth(people: { user_id: string; name: string }[], d: MonthData): TeamMonth {
@@ -219,19 +228,24 @@ export function teamMonth(people: { user_id: string; name: string }[], d: MonthD
   const kwhTarget = sumKwh(rows.map((r) => Number(r.target?.kwh_target ?? 0)));
   const revenueTarget = Math.round(rows.reduce((s, r) => s + Math.round(Number(r.target?.revenue_target ?? 0) * 100), 0)) / 100;
   const a = achieved(d.orders, null, d.month);
+  const goalKwh = sumKwh(rows.map((r) => r.goalKwh));
+  const goalRevenue = sumMoney(rows.map((r) => r.goalRevenue));
   return {
     people: rows,
     kwhTarget,
     revenueTarget,
     achieved: a,
-    kwhPct: percentOf(a.kwh, kwhTarget),
-    revenuePct: percentOf(a.revenue, revenueTarget),
+    goalKwh,
+    goalRevenue,
+    waitingKwh: sumKwh(rows.map((r) => r.waitingKwh)),
+    waitingRevenue: sumMoney(rows.map((r) => r.waitingRevenue)),
+    kwhPct: percentOf(a.kwh, goalKwh || null),
+    revenuePct: percentOf(a.revenue, goalRevenue || null),
     plansWaiting: rows.filter((r) => r.plan?.status === 'submitted' || r.addedWaiting > 0).length,
     goalsAtRisk: rows.reduce((s, r) => s + (r.goalsCounted ? r.atRisk : 0), 0),
     overdue: rows.reduce((s, r) => s + r.overdue, 0),
     waitingReply: rows.reduce((s, r) => s + r.waitingReply, 0),
-    pipeline: pipeline(d.leads, null, d.packs, d.rates, d.chances),
-    quoted: quoted(d.priceLists ?? [], d.leads, d.orders, null, d.month),
+    pipeline: pipeline(d.leads, null, d.packs, d.chances),
   };
 }
 
@@ -253,10 +267,10 @@ export function topWon(orders: Order[], leads: Lead[], month: string, limit = 5)
 }
 
 /** Open leads with the most weighted need kWh, most first. */
-export function topOpen(leads: Lead[], packs: Pack[], rates: Rate[], chances: Chances, limit = 5): TopLead[] {
+export function topOpen(leads: Lead[], packs: Pack[], chances: Chances, limit = 5): TopLead[] {
   return leads
     .filter(countsInPipeline)
-    .map((l) => ({ lead: l, kwh: Math.round(leadTotals(l.needs ?? [], packs, rates).kwh * (chances[l.stage ?? 'lead'] ?? 0) * 1000) / 100000 }))
+    .map((l) => ({ lead: l, kwh: Math.round(leadTotals(l.needs ?? [], packs).kwh * (chances[l.stage ?? 'lead'] ?? 0) * 1000) / 100000 }))
     .filter((x) => x.kwh > 0)
     .sort((a, b) => b.kwh - a.kwh || a.lead.name.localeCompare(b.lead.name))
     .slice(0, limit);
