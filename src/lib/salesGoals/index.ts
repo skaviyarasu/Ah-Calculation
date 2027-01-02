@@ -192,10 +192,10 @@ export interface GoalCheck {
   warnings: string[];
 }
 
-export function checkGoal(goal: Pick<Goal, 'goal_kwh' | 'goal_revenue' | 'close_by' | 'month' | 'owner_id' | 'lead_id'>, lead: Lead | undefined, packs: Pack[], rates: Rate[], chances: Chances, orders: Order[], today: string): GoalCheck {
+export function checkGoal(goal: Pick<Goal, 'goal_kwh' | 'goal_revenue' | 'close_by' | 'month' | 'owner_id' | 'lead_id'>, lead: Lead | undefined, packs: Pack[], chances: Chances, orders: Order[], today: string): GoalCheck {
   const stage: Stage = lead?.stage ?? 'lead';
   const chance = chances[stage] ?? 0;
-  const needKwh = lead ? leadTotals(lead.needs ?? [], packs, rates).kwh : 0;
+  const needKwh = lead ? leadTotals(lead.needs ?? [], packs).kwh : 0;
   const won = orders.filter((o) => o.lead_id === goal.lead_id && o.owner_id === goal.owner_id && inMonth(o.order_date, goal.month));
   const wonKwh = sumKwh(won.map((o) => Number(o.kwh)));
   const wonRevenue = Math.round(won.reduce((a, o) => a + Math.round(Number(o.value_excl_gst) * 100), 0)) / 100;

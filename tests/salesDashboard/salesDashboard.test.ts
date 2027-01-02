@@ -1,15 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { Pack, Rate } from '../../src/lib/priceCalculator/index.ts';
+import type { Pack } from '../../src/lib/priceCalculator/index.ts';
 import type { Lead } from '../../src/lib/salesLeads/index.ts';
 import { DEFAULT_CHANCES } from '../../src/lib/salesLeads/needs.ts';
 import type { Order, Target } from '../../src/lib/salesTargets/index.ts';
 import type { Goal, GoalPlan } from '../../src/lib/salesGoals/index.ts';
 import type { Activity } from '../../src/lib/salesActivities/index.ts';
 import type { MonthData } from '../../src/lib/salesDashboard/index.ts';
-import { daysLeft, goalStatus, personMonth, pipeline, teamMonth, topOpen, topWon } from '../../src/lib/salesDashboard/index.ts';
+import { daysLeft, goalStatus, moving, personMonth, pipeline, teamMonth, topOpen, topWon } from '../../src/lib/salesDashboard/index.ts';
 
 const packs: Pack[] = [{ id: 'p', chemistry: 'LFP', voltage_v: 48, capacity_ah: 30, active: true }];
-const rates: Rate[] = [{ chemistry: 'LFP', rate_per_wh: 10, gst_pct: 18, updated_at: '' }];
 const need = (lead: string, qty: number) => ({ id: `n${lead}`, lead_id: lead, voltage_v: 48, capacity_ah: 30, quantity: qty, chemistry: 'LFP' as const, use_for: null, pack_id: 'p', created_at: '' });
 const lead = (o: Partial<Lead>): Lead => ({ id: 'l1', owner_id: 'anu', name: 'Ravi', phone: '9', location: 'X', created_at: '', updated_at: '', pack_ids: [], stage: 'prospect', needs: [need(o.id ?? 'l1', 10)], ...o });
 const order = (o: Partial<Order>): Order => ({
@@ -42,12 +41,12 @@ describe('month figures', () => {
   });
   it('pipeline: weighted by stage, lost out, one-off customers out, dealer customers in', () => {
     const leads = [lead({ id: 'a', stage: 'prospect' }), lead({ id: 'b', stage: 'lost' }), lead({ id: 'c', stage: 'customer' }), lead({ id: 'd', stage: 'customer', lead_type: 'dealer' }), lead({ id: 'e', owner_id: 'bala' })];
-    const p = pipeline(leads, 'anu', packs, rates, DEFAULT_CHANCES);
-    expect(p).toEqual({ leads: 2, kwh: 28.8, weightedKwh: 20.16, weightedRevenue: 201600 });
-    expect(pipeline(leads, null, packs, rates, DEFAULT_CHANCES).leads).toBe(3);
+    const p = pipeline(leads, 'anu', packs, DEFAULT_CHANCES);
+    expect(p).toEqual({ leads: 2, kwh: 28.8, weightedKwh: 20.16 });
+    expect(pipeline(leads, null, packs, DEFAULT_CHANCES).leads).toBe(3);
   });
   const d: MonthData = {
-    month: '2026-12-01', today: '2026-12-16', targets: [target], packs, rates, chances: DEFAULT_CHANCES,
+    month: '2026-12-01', today: '2026-12-16', targets: [target], packs, chances: DEFAULT_CHANCES,
     orders: [order({ delivered_on: '2026-12-12' }), order({ id: 'o2', lead_id: 'l2', kwh: 4, value_excl_gst: 40000, is_repeat: true, paid_on: '2026-12-14' }), order({ id: 'o3', owner_id: 'bala', lead_id: 'l3', kwh: 6 })],
     plans: [plan('approved')], goals: [goal({}), goal({ id: 'g2', lead_id: 'l2', goal_kwh: 4 })],
     leads: [lead({}), lead({ id: 'l2', name: 'Kumar', stage: 'customer' }), lead({ id: 'l3', owner_id: 'bala', name: 'Lakshmi', stage: 'negotiation' })],
@@ -56,8 +55,9 @@ describe('month figures', () => {
   };
   it('one salesperson: target, per day, goals, to do', () => {
     const p = personMonth('anu', d);
-    expect([p.achieved.kwh, p.achieved.revenue, p.kwhPct, p.revenuePct, p.kwhLeft, p.revenueLeft]).toEqual([14, 140000, 35, 35, 26, 260000]);
-    expect(p.kwhPerDay).toBe(1.63);
+    expect([p.achieved.kwh, p.achieved.revenue, p.kwhPct, p.revenuePct, p.kwhLeft, p.revenueLeft]).toEqual([14, 140000, 76, 49, 4.4, 148000]); // against goals of 18.4 kWh, 288000
+    expect([p.goalKwh, p.goalRevenue, p.waitingKwh]).toEqual([18.4, 288000, 0]);
+    expect(p.kwhPerDay).toBe(0.28);
     expect([p.deliveredKwh, p.paidKwh]).toEqual([10, 4]);
     expect(p.goalsCounted).toBe(true);
     expect([p.reached, p.onTrack, p.atRisk]).toEqual([1, 0, 1]);
@@ -66,7 +66,8 @@ describe('month figures', () => {
   });
   it('team: sum of targets, at risk only from approved plans', () => {
     const t = teamMonth([{ user_id: 'anu', name: 'Anu' }, { user_id: 'bala', name: 'Bala' }], d);
-    expect([t.kwhTarget, t.revenueTarget, t.achieved.kwh, t.kwhPct, t.goalsAtRisk, t.overdue, t.waitingReply]).toEqual([40, 400000, 20, 50, 1, 1, 1]);
+    expect([t.kwhTarget, t.revenueTarget, t.achieved.kwh, t.kwhPct, t.goalsAtRisk, t.overdue, t.waitingReply]).toEqual([40, 400000, 20, 109, 1, 1, 1]);
+    expect([t.goalKwh, t.goalRevenue, t.revenuePct]).toEqual([18.4, 288000, Math.round((t.achieved.revenue / 288000) * 100)]);
     expect(teamMonth([{ user_id: 'anu', name: 'Anu' }], { ...d, plans: [plan('submitted')] })).toMatchObject({ goalsAtRisk: 0, plansWaiting: 1 });
     // KAN-273: a goal added after approval waits for the admin and is left out until then
     const added = { ...d, goals: [...d.goals, { ...goal({ id: 'g3', lead_id: 'l9' }), added_status: 'waiting' as const }, { ...goal({ id: 'g4', lead_id: 'l8' }), added_status: 'declined' as const }] };
@@ -76,30 +77,30 @@ describe('month figures', () => {
   });
   it('top leads', () => {
     expect(topWon(d.orders, d.leads, '2026-12-01').map((x) => [x.lead.name, x.kwh])).toEqual([['Ravi', 10], ['Lakshmi', 6], ['Kumar', 4]]);
-    expect(topOpen(d.leads, packs, rates, DEFAULT_CHANCES).map((x) => [x.lead.name, x.kwh])).toEqual([['Lakshmi', 10.08], ['Ravi', 5.76]]);
+    expect(topOpen(d.leads, packs, DEFAULT_CHANCES).map((x) => [x.lead.name, x.kwh])).toEqual([['Lakshmi', 10.08], ['Ravi', 5.76]]);
   });
 });
 
-describe('KAN-233: value quoted', () => {
-  it('latest price list per lead in the month, re-sends and lists without quantities left out, credited to the lead owner', async () => {
-    const { quoted } = await import('../../src/lib/salesDashboard/index.ts');
-    const pl = (id: string, lead: string, date: string, at: string, value: number | null, extra: object = {}) =>
-      ({ id, lead_id: lead, made_by: 'admin', made_by_name: 'A', made_at: at, list_date: date, valid_until: date, sent_how: 'shared', resent_from: null, lead_name: 'x', lead_company: null, lead_phone: '1', lead_location: null, lines: [], value_excl_gst: value, value_with_gst: value, kwh: value ? 2 : null, ...extra }) as never;
-    const lists = [
-      pl('a1', 'l1', '2027-01-05', '2027-01-05T05:00:00Z', 100000),
-      pl('a2', 'l1', '2027-01-09', '2027-01-09T05:00:00Z', 90000),
-      pl('a3', 'l1', '2027-01-10', '2027-01-10T05:00:00Z', 90000, { resent_from: 'a2' }),
-      pl('b1', 'l2', '2027-01-07', '2027-01-07T05:00:00Z', 50000),
-      pl('c1', 'l3', '2027-01-07', '2027-01-07T05:00:00Z', null),
-      pl('d1', 'l2', '2026-12-30', '2026-12-30T05:00:00Z', 70000),
-    ];
-    const leads = [
-      { id: 'l1', owner_id: 'anu' },
-      { id: 'l2', owner_id: 'bala' },
-      { id: 'l3', owner_id: 'anu' },
-    ];
-    const orders = [{ price_list_id: 'a2', value_excl_gst: 85000 }, { price_list_id: null, value_excl_gst: 1 }] as never;
-    expect(quoted(lists, leads, orders, 'anu', '2027-01-01')).toEqual({ value: 90000, kwh: 2, leads: 1, lists: 2, won: 85000 });
-    expect(quoted(lists, leads, orders, null, '2027-01-01')).toMatchObject({ value: 140000, leads: 2, lists: 3, won: 85000 });
+describe('KAN-275: goals first', () => {
+  const base: MonthData = {
+    month: '2026-12-01', today: '2026-12-16', targets: [target], packs, chances: DEFAULT_CHANCES, orders: [order({})], plans: [plan('approved')],
+    goals: [goal({}), goal({ id: 'g2', lead_id: 'l2', goal_kwh: 5, goal_revenue: 50000, added_status: 'waiting' }), goal({ id: 'g3', lead_id: 'l3', goal_kwh: 9, goal_revenue: 90000, added_status: 'declined' })],
+    leads: [lead({})], acts: [], challenges: [],
+  };
+  it('only approved goals are measured; waiting ones are named, declined ones left out', () => {
+    expect(personMonth('anu', base)).toMatchObject({ goalKwh: 14.4, goalRevenue: 144000, waitingKwh: 5, waitingRevenue: 50000, kwhPct: 69, revenuePct: 69 });
+  });
+  it('a plan not approved yet: nothing to measure against, all goals waiting', () => {
+    expect(personMonth('anu', { ...base, plans: [plan('draft')] })).toMatchObject({ goalKwh: 0, goalRevenue: 0, waitingKwh: 19.4, waitingRevenue: 194000, kwhPct: null, revenuePct: null, kwhLeft: null, kwhPerDay: null });
+  });
+  it('what is moving: pieces, kWh and leads per pack; own spec when no pack is chosen; lost and one-off customers out', () => {
+    const own = { ...need('x', 3), pack_id: null, voltage_v: 60, capacity_ah: 30, chemistry: null };
+    const leads = [lead({ id: 'a', needs: [need('a', 10)] }), lead({ id: 'b', needs: [need('b', 5), own] }), lead({ id: 'c', stage: 'lost' }), lead({ id: 'd', stage: 'customer' }), lead({ id: 'e', owner_id: 'bala', needs: [need('e', 1)] })];
+    expect(moving(leads, 'anu', packs).map((r) => [r.label, r.pack?.id ?? null, r.pieces, r.kwh, r.leads])).toEqual([
+      ['LFP 48 V 30 Ah', 'p', 15, 21.6, 2],
+      ['60 V 30 Ah', null, 3, 5.4, 1],
+    ]);
+    expect(moving(leads, null, packs)[0].pieces).toBe(16);
+    expect(moving([], null, packs)).toEqual([]);
   });
 });

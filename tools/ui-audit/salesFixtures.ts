@@ -247,7 +247,6 @@ export const todayApi: TodayApi = {
 // KAN-148
 export const dashboardApi: DashboardApi = {
   listPacks: goalsApi.listPacks,
-  listRates: goalsApi.listRates,
   listLeads: leadsApi.listLeads,
   listStageChances: leadsApi.listStageChances,
   listSalespeople: targetsApi.listSalespeople,
@@ -257,7 +256,6 @@ export const dashboardApi: DashboardApi = {
   listGoals: goalsApi.listGoals,
   listPlannedActivities: todayApi.listPlannedActivities,
   listChallenges: todayApi.listChallenges,
-  listPriceLists: async (from, to) => structuredClone(sentLists.filter((p) => p.list_date >= from && p.list_date < to)),
 };
 // KAN-260: the goal card on its own
 export const goalCardData = { packs, rates, leads, warranties };

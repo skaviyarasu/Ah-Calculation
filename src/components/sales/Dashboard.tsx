@@ -1,16 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import type { Pack, Rate } from '../../lib/priceCalculator/index.ts';
+import type { Pack } from '../../lib/priceCalculator/index.ts';
 import { inr } from '../../lib/priceCalculator/index.ts';
 import { kwhText, sumKwh } from '../../lib/energy/index.ts';
-import type { Lead, SentPriceList } from '../../lib/salesLeads/index.ts';
+import type { Lead } from '../../lib/salesLeads/index.ts';
 import type { StageChance } from '../../lib/salesLeads/needs.ts';
 import { DEFAULT_CHANCES, chanceMap } from '../../lib/salesLeads/needs.ts';
 import type { Order, Target } from '../../lib/salesTargets/index.ts';
 import { addMonths, monthEnd, monthName, thisMonth } from '../../lib/salesTargets/index.ts';
 import type { Goal, GoalPlan } from '../../lib/salesGoals/index.ts';
 import type { Activity, Challenge } from '../../lib/salesActivities/index.ts';
-import type { GoalStatus, MonthData, PersonMonth, Quoted, TopLead } from '../../lib/salesDashboard/index.ts';
-import { personMonth, teamMonth, topOpen, topWon } from '../../lib/salesDashboard/index.ts';
+import type { GoalStatus, MonthData, MovingRow, PersonMonth, TopLead } from '../../lib/salesDashboard/index.ts';
+import { moving, personMonth, teamMonth, topOpen, topWon } from '../../lib/salesDashboard/index.ts';
 import { PlanStatusPill } from './GoalPlan.tsx';
 import { StagePill } from './LeadNeeds.tsx';
 import { dateText, todayIso } from './Orders.tsx';
@@ -21,7 +21,6 @@ type Salesperson = { user_id: string; name: string };
 
 export interface DashboardApi {
   listPacks(): Promise<Pack[]>;
-  listRates(): Promise<Rate[]>;
   listLeads(): Promise<Lead[]>;
   listStageChances(): Promise<StageChance[]>;
   listSalespeople(): Promise<Salesperson[]>;
@@ -31,8 +30,6 @@ export interface DashboardApi {
   listGoals(month: string): Promise<Goal[]>;
   listPlannedActivities(): Promise<Activity[]>;
   listChallenges(leadId?: string): Promise<Challenge[]>;
-  /** KAN-233: price lists dated from `from` up to (not including) `to`. */
-  listPriceLists(from: string, to: string): Promise<SentPriceList[]>;
 }
 
 function Kpi({ label, value, caption, warn }: { label: string; value: React.ReactNode; caption?: React.ReactNode; warn?: boolean }) {
@@ -55,10 +52,8 @@ function Bar({ pct, label }: { pct: number | null; label: string }) {
   );
 }
 
-const pctText = (p: number | null) => (p === null ? 'no target' : `${p} %`);
-
 /**
- * KAN-148: sales dashboard. A salesperson sees their month against the target, goals on track or at risk, the
+ * KAN-148: sales dashboard. A salesperson sees the orders won against their goals, goals on track or at risk, the
  * weighted pipeline and what needs doing; the admin sees the team and each salesperson.
  */
 export default function Dashboard({ api, me, isAdmin, initial }: { api: DashboardApi; me: { id: string; name: string }; isAdmin: boolean; /** UI audit */ initial?: { month?: string; today?: string } }) {
@@ -72,9 +67,8 @@ export default function Dashboard({ api, me, isAdmin, initial }: { api: Dashboar
     setData(null);
     (async () => {
       try {
-        const [packs, rates, leads, ch, targets, orders, plans, goals, acts, challenges, people, priceLists] = await Promise.all([
+        const [packs, leads, ch, targets, orders, plans, goals, acts, challenges, people] = await Promise.all([
           api.listPacks(),
-          api.listRates(),
           api.listLeads(),
           api.listStageChances(),
           api.listTargets(month),
@@ -84,9 +78,8 @@ export default function Dashboard({ api, me, isAdmin, initial }: { api: Dashboar
           api.listPlannedActivities(),
           api.listChallenges(),
           isAdmin ? api.listSalespeople() : Promise.resolve([] as Salesperson[]),
-          api.listPriceLists(month, monthEnd(month)),
         ]);
-        if (!cancelled) setData({ month, today, packs, rates, leads, chances: ch.length ? chanceMap(ch) : DEFAULT_CHANCES, targets, orders, plans, goals, acts, challenges, people, priceLists });
+        if (!cancelled) setData({ month, today, packs, leads, chances: ch.length ? chanceMap(ch) : DEFAULT_CHANCES, targets, orders, plans, goals, acts, challenges, people });
       } catch (e) {
         if (!cancelled) setError(errorText(e));
       }
@@ -117,29 +110,90 @@ export default function Dashboard({ api, me, isAdmin, initial }: { api: Dashboar
   );
 }
 
-function TargetCards({ p }: { p: PersonMonth }) {
-  const a = p.achieved;
+/** What the bars measure: orders won against the approved goals, with the admin's target beside (KAN-275). */
+interface Against {
+  achieved: { kwh: number; revenue: number };
+  goalKwh: number;
+  goalRevenue: number;
+  waitingKwh: number;
+  waitingRevenue: number;
+  kwhPct: number | null;
+  revenuePct: number | null;
+}
+
+const goalText = (p: number | null) => (p === null ? 'no approved goals yet' : `${p} % of the goals`);
+
+function GoalCards({ p, target, who }: { p: Against; target: { kwh: number; revenue: number } | null; who: string }) {
+  const cover = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)} %` : 'all');
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      <div className="flex flex-col gap-2">
-        <Kpi label={p.target ? `kWh won of ${kwhText(p.target.kwh_target)}` : 'kWh won'} value={kwhText(a.kwh)} caption={p.target ? `${pctText(p.kwhPct)} · ${kwhText(p.kwhLeft ?? 0)} to go` : 'no target set'} />
-        <Bar pct={p.kwhPct} label="kWh against target" />
+    <>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="flex flex-col gap-2">
+          <Kpi label={p.goalKwh ? `kWh won of ${kwhText(p.goalKwh)} in goals` : 'kWh won'} value={kwhText(p.achieved.kwh)} caption={`${goalText(p.kwhPct)}${p.goalKwh ? ` · ${kwhText(Math.max(0, p.goalKwh - p.achieved.kwh))} to go` : ''}`} />
+          <Bar pct={p.kwhPct} label={`${who} kWh won against the goals`} />
+        </div>
+        <div className="flex flex-col gap-2">
+          <Kpi label={p.goalRevenue ? `Revenue won of ${inr(p.goalRevenue)} in goals` : 'Revenue won'} value={inr(p.achieved.revenue)} caption={`${goalText(p.revenuePct)}${p.goalRevenue ? ` · ${inr(Math.max(0, p.goalRevenue - p.achieved.revenue))} to go` : ''}`} />
+          <Bar pct={p.revenuePct} label={`${who} revenue won against the goals`} />
+        </div>
       </div>
-      <div className="flex flex-col gap-2">
-        <Kpi label={p.target ? `Revenue of ${inr(p.target.revenue_target)}` : 'Revenue (before GST)'} value={inr(a.revenue)} caption={p.target ? `${pctText(p.revenuePct)} · ${inr(p.revenueLeft ?? 0)} to go` : 'no target set'} />
-        <Bar pct={p.revenuePct} label="Revenue against target" />
-      </div>
-    </div>
+      {p.waitingKwh > 0 && (
+        <p className="text-sm text-genie-text-secondary">
+          Not counted yet: {kwhText(p.waitingKwh)}, {inr(p.waitingRevenue)} in goals that are not approved.
+        </p>
+      )}
+      <p className="text-sm text-genie-text-secondary">
+        {target ? (
+          <>
+            Target from the admin: {kwhText(target.kwh)}, {inr(target.revenue)}. The approved goals cover{' '}
+            <span className="font-semibold text-genie-text">
+              {cover(p.goalKwh, target.kwh)} of the kWh and {cover(p.goalRevenue, target.revenue)} of the revenue
+            </span>
+            .
+          </>
+        ) : (
+          'The admin has not set a target for this month.'
+        )}
+      </p>
+    </>
   );
 }
 
-/** KAN-233: the value quoted on price lists this month against the value won from them. */
-function QuotedKpis({ q }: { q: Quoted }) {
+/** KAN-275: which battery models open leads ask for. */
+function MovingCard({ leads, owner, packs }: { leads: Lead[]; owner: string | null; packs: Pack[] }) {
+  const rows = moving(leads, owner, packs);
+  const line = (r: MovingRow) => (
+    <li key={r.key} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-sm">
+      <span className="min-w-0 text-genie-text">
+        <span className="font-medium">{r.label}</span>
+        {!r.pack && <span className="text-genie-text-secondary"> · our pack not chosen</span>}
+      </span>
+      <span className="text-genie-text-secondary">
+        <span className="font-semibold text-genie-text">
+          {r.pieces.toLocaleString('en-IN')} {r.pieces === 1 ? 'battery' : 'batteries'}
+        </span>{' '}
+        · {kwhText(r.kwh)} · {r.leads} {r.leads === 1 ? 'lead' : 'leads'}
+      </span>
+    </li>
+  );
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      <Kpi label="Value quoted (before GST)" value={inr(q.value)} caption={q.leads ? `${q.leads} ${q.leads === 1 ? 'lead' : 'leads'} · ${kwhText(q.kwh)} · ${q.lists} ${q.lists === 1 ? 'price list' : 'price lists'}` : 'no price list with quantities yet'} />
-      <Kpi label="Won from these price lists" value={inr(q.won)} caption={q.value > 0 ? `${Math.round((q.won / q.value) * 100)} % of the value quoted` : 'orders placed from a price list'} />
-    </div>
+    <section className="genie-card">
+      <div>
+        <h3 className="genie-card-title">What is moving</h3>
+        <p className="text-xs text-genie-text-secondary">Batteries that open leads ask for now, most first. A dealer's quantity is for one month.</p>
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-sm text-genie-text-secondary">No need recorded on an open lead yet.</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-genie-border">{rows.slice(0, 10).map(line)}</ul>
+      )}
+      {rows.length > 10 && (
+        <details>
+          <summary className="flex min-h-12 cursor-pointer items-center text-sm font-medium text-genie-primary">Show {rows.length - 10} more</summary>
+          <ul className="flex flex-col divide-y divide-genie-border">{rows.slice(10).map(line)}</ul>
+        </details>
+      )}
+    </section>
   );
 }
 
@@ -237,12 +291,11 @@ function MyView({ d, me }: { d: MonthData; me: string }) {
           <h3 className="genie-card-title">My month</h3>
           <p className="text-xs text-genie-text-secondary">
             Orders count on the order date, before GST.
-            {p.daysLeft > 0 ? ` ${p.daysLeft} ${p.daysLeft === 1 ? 'day' : 'days'} left${p.kwhPerDay ? `: about ${kwhText(p.kwhPerDay)} a day to reach the kWh target` : ''}.` : ''}
+            {p.daysLeft > 0 ? ` ${p.daysLeft} ${p.daysLeft === 1 ? 'day' : 'days'} left${p.kwhPerDay ? `: about ${kwhText(p.kwhPerDay)} a day to reach the goals` : ''}.` : ''}
           </p>
         </div>
-        {!p.target && <KindNotice title={`No target for ${monthName(d.month)} yet`} next="The admin sets the month's kWh and revenue target." />}
-        <TargetCards p={p} />
-        <QuotedKpis q={p.quoted} />
+        {p.goalKwh === 0 && p.waitingKwh === 0 && <KindNotice title={`No goals for ${monthName(d.month)} yet`} next="Set them in Plan my month: choose the lead, the batteries and the warranty. The revenue is worked out without GST." />}
+        <GoalCards who="My" p={p} target={p.target ? { kwh: Number(p.target.kwh_target), revenue: Number(p.target.revenue_target) } : null} />
       </section>
 
       <section className="genie-card">
@@ -283,14 +336,15 @@ function MyView({ d, me }: { d: MonthData; me: string }) {
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Kpi label={`Weighted kWh of ${p.pipeline.leads} open ${p.pipeline.leads === 1 ? 'lead' : 'leads'}`} value={kwhText(p.pipeline.weightedKwh)} caption={`need ${kwhText(p.pipeline.kwh)} in all`} />
-          <Kpi label="Weighted revenue (before GST)" value={inr(p.pipeline.weightedRevenue)} />
+          <Kpi label="Batteries asked for" value={moving(d.leads, me, d.packs).reduce((a, r) => a + r.pieces, 0).toLocaleString('en-IN')} caption="by these leads" />
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <TopList title="Most kWh won this month" rows={topWon(d.orders.filter((o) => o.owner_id === me), myLeads, d.month)} empty="No orders yet this month." />
-          <TopList title="Biggest open leads (weighted)" rows={topOpen(myLeads, d.packs, d.rates, d.chances)} empty="No open leads with a need recorded." />
+          <TopList title="Biggest open leads (weighted)" rows={topOpen(myLeads, d.packs, d.chances)} empty="No open leads with a need recorded." />
         </div>
       </section>
 
+      <MovingCard leads={d.leads} owner={me} packs={d.packs} />
       <EnquiryCard leads={myLeads} />
       <MixCard p={p} />
     </>
@@ -305,19 +359,9 @@ function TeamView({ d }: { d: MonthData & { people: Salesperson[] } }) {
       <section className="genie-card">
         <div>
           <h3 className="genie-card-title">Team</h3>
-          <p className="text-xs text-genie-text-secondary">All salespeople against the sum of their targets. Orders count on the order date, before GST.</p>
+          <p className="text-xs text-genie-text-secondary">All orders won against the approved goals of all salespeople. Orders count on the order date, before GST.</p>
         </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="flex flex-col gap-2">
-            <Kpi label={t.kwhTarget ? `kWh won of ${kwhText(t.kwhTarget)}` : 'kWh won'} value={kwhText(t.achieved.kwh)} caption={pctText(t.kwhPct)} />
-            <Bar pct={t.kwhPct} label="Team kWh against target" />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Kpi label={t.revenueTarget ? `Revenue of ${inr(t.revenueTarget)}` : 'Revenue (before GST)'} value={inr(t.achieved.revenue)} caption={pctText(t.revenuePct)} />
-            <Bar pct={t.revenuePct} label="Team revenue against target" />
-          </div>
-        </div>
-        <QuotedKpis q={t.quoted} />
+        <GoalCards who="Team" p={t} target={t.kwhTarget || t.revenueTarget ? { kwh: t.kwhTarget, revenue: t.revenueTarget } : null} />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Kpi label="Orders to validate" value={toValidate} warn={toValidate > 0} caption="in Targets" />
           <Kpi label="Plans to approve" value={t.plansWaiting} warn={t.plansWaiting > 0} caption="in Plan my month" />
@@ -342,16 +386,16 @@ function TeamView({ d }: { d: MonthData & { people: Salesperson[] } }) {
                   <div className="flex flex-col gap-1">
                     <p className="text-sm text-genie-text-secondary">
                       <span className="font-semibold text-genie-text">{kwhText(p.achieved.kwh)}</span>
-                      {p.target ? ` of ${kwhText(p.target.kwh_target)} · ${pctText(p.kwhPct)}` : ' · no target'}
+                      {p.goalKwh ? ` of ${kwhText(p.goalKwh)} in goals · ${p.kwhPct} %` : ' won · no approved goals'}
                     </p>
-                    <Bar pct={p.kwhPct} label={`${p.name} kWh against target`} />
+                    <Bar pct={p.kwhPct} label={`${p.name} kWh won against the goals`} />
                   </div>
                   <div className="flex flex-col gap-1">
                     <p className="text-sm text-genie-text-secondary">
                       <span className="font-semibold text-genie-text">{inr(p.achieved.revenue)}</span>
-                      {p.target ? ` of ${inr(p.target.revenue_target)} · ${pctText(p.revenuePct)}` : ' · no target'}
+                      {p.goalRevenue ? ` of ${inr(p.goalRevenue)} in goals · ${p.revenuePct} %` : ' won · no approved goals'}
                     </p>
-                    <Bar pct={p.revenuePct} label={`${p.name} revenue against target`} />
+                    <Bar pct={p.revenuePct} label={`${p.name} revenue won against the goals`} />
                   </div>
                 </div>
                 <p className="text-sm text-genie-text-secondary">
@@ -360,7 +404,8 @@ function TeamView({ d }: { d: MonthData & { people: Salesperson[] } }) {
                   <span className={p.overdue ? 'font-semibold text-genie-warning-fg' : ''}>{p.overdue} overdue</span> · pipeline {kwhText(p.pipeline.weightedKwh)}
                 </p>
                 <p className="text-sm text-genie-text-secondary">
-                  Quoted <span className="font-semibold text-genie-text">{inr(p.quoted.value)}</span> to {p.quoted.leads} {p.quoted.leads === 1 ? 'lead' : 'leads'} · won from price lists {inr(p.quoted.won)}
+                  {p.target ? `Target ${kwhText(p.target.kwh_target)}, ${inr(p.target.revenue_target)}` : 'No target set'}
+                  {p.waitingKwh > 0 ? ` · not approved yet: ${kwhText(p.waitingKwh)}, ${inr(p.waitingRevenue)}` : ''}
                 </p>
               </li>
             ))}
@@ -372,11 +417,12 @@ function TeamView({ d }: { d: MonthData & { people: Salesperson[] } }) {
         <h3 className="genie-card-title">Top leads</h3>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <TopList title="Most kWh won this month" rows={topWon(d.orders, d.leads, d.month)} empty="No orders yet this month." />
-          <TopList title="Biggest open leads (weighted)" rows={topOpen(d.leads, d.packs, d.rates, d.chances)} empty="No open leads with a need recorded." />
+          <TopList title="Biggest open leads (weighted)" rows={topOpen(d.leads, d.packs, d.chances)} empty="No open leads with a need recorded." />
         </div>
         <p className="text-xs text-genie-text-secondary">Team pipeline: {kwhText(t.pipeline.weightedKwh)} weighted from {t.pipeline.leads} open leads.</p>
       </section>
 
+      <MovingCard leads={d.leads} owner={null} packs={d.packs} />
       <EnquiryCard leads={d.leads} />
       <MixCard p={{ achieved: t.achieved, deliveredKwh: sumKwh(t.people.map((p) => p.deliveredKwh)), paidKwh: sumKwh(t.people.map((p) => p.paidKwh)) }} />
     </>

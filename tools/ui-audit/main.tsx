@@ -166,6 +166,8 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   // KAN-258: a vehicle service lead, for someone who may make job cards
   'sales-lead-service': { label: 'Leads', render: () => <Leads api={leadsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} initial={{ openLeadId: 'ld3' }} onMakeJobCard={() => undefined} /> },
   'sales-dashboard': { label: 'Sales dashboard', render: () => <SalesDashboard api={dashboardApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} initial={{ month: '2026-12-01', today: '2026-12-16' }} /> },
+  // KAN-275: orders won against approved goals, with one goal still waiting
+  'sales-dashboard-goals': { label: 'Sales dashboard', render: () => <SalesDashboard api={{ ...dashboardApi, listPlans: addedGoalsApi().listPlans, listGoals: addedGoalsApi().listGoals }} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} initial={{ month: '2026-12-01', today: '2026-12-16' }} /> },
   'sales-dashboard-admin': { label: 'Sales dashboard', render: () => <SalesDashboard api={dashboardApi} me={{ id: 'u-admin', name: 'Kavi' }} isAdmin initial={{ month: '2026-12-01', today: '2026-12-16' }} /> },
   'sales-today': { label: 'Today', render: () => <Today api={todayApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} today="2026-12-16" /> },
   'sales-today-admin': { label: 'Today', render: () => <Today api={todayApi} me={{ id: 'u-admin', name: 'Kavi' }} isAdmin today="2026-12-16" /> },

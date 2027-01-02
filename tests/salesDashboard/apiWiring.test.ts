@@ -17,7 +17,7 @@ describe('Sales dashboard api wiring (KAN-253)', () => {
   it('salesDashboard has every DashboardApi call', () => {
     const iface = block(read('src/components/sales/Dashboard.tsx'), 'interface DashboardApi');
     const needed = [...iface.matchAll(/^\s+(\w+)\(/gm)].map((m) => m[1]);
-    expect(needed).toContain('listPriceLists');
+    expect(needed).toContain('listGoals');
     const impl = block(read('src/lib/supabase.js'), 'export const salesDashboard = {');
     const have = new Set([...impl.matchAll(/^\s+(?:async\s+)?(\w+)\s*[:(]/gm)].map((m) => m[1]));
     expect(needed.filter((k) => !have.has(k))).toEqual([]);

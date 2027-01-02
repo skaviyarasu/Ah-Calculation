@@ -194,7 +194,7 @@ function TeamPlans({ data, month, onOpen }: { data: Data; month: string; onOpen:
     const goals = data.goals.filter((g) => g.owner_id === p.user_id);
     const leads = new Map(data.leads.map((l) => [l.id, l]));
     const sum = summarize(
-      goals.filter(goalCounts).map((g) => ({ goal: g, check: checkGoal(g, leads.get(g.lead_id), data.packs, data.rates, data.chances, data.orders, today) })),
+      goals.filter(goalCounts).map((g) => ({ goal: g, check: checkGoal(g, leads.get(g.lead_id), data.packs, data.chances, data.orders, today) })),
       data.targets.find((t) => t.owner_id === p.user_id) ?? null
     );
     return { p, plan, sum, added: goals.filter((g) => g.added_status === 'waiting').length, target: data.targets.find((t) => t.owner_id === p.user_id) ?? null };
@@ -333,7 +333,7 @@ function PlanView({
   const target = data.targets.find((t) => t.owner_id === ownerId) ?? null;
   const goals = data.goals.filter((g) => g.owner_id === ownerId);
   const leads = useMemo(() => new Map(data.leads.map((l) => [l.id, l])), [data.leads]);
-  const checks = goals.map((g) => ({ goal: g, check: checkGoal(g, leads.get(g.lead_id), data.packs, data.rates, data.chances, data.orders, today) }));
+  const checks = goals.map((g) => ({ goal: g, check: checkGoal(g, leads.get(g.lead_id), data.packs, data.chances, data.orders, today) }));
   const sum = summarize(checks.filter((c) => goalCounts(c.goal)), target);
   const added = goals.filter((g) => g.added_status === 'waiting');
   const events = data.events.filter((e) => e.owner_id === ownerId);
