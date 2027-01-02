@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { loadErrorText, readWithRetry, unsavedText } from '../../lib/connection.ts';
 import type { Dispatch } from '../../lib/billing/index.ts';
-import { addressText, billed, customerInput, daysSince, dispatchTotal, invoiceText, toBill, todayInIndia } from '../../lib/billing/index.ts';
+import { addressText, billed, customerInput, daysSince, invoiceText, taxParts, taxPlace, toBill, todayInIndia, totalOf } from '../../lib/billing/index.ts';
 import { inr } from '../../lib/priceCalculator/index.ts';
 import { modelLabel } from '../../lib/production/index.ts';
 import { Tabs, showDate } from '../production/productionParts.tsx';
@@ -75,8 +75,8 @@ export default function Billing({ api, access, nowMs, initialTab }: { api: Billi
 
   const open = useMemo(() => toBill(list ?? []), [list]);
   const closed = useMemo(() => billed(list ?? []), [list]);
-  const openValue = open.reduce((n, d) => n + dispatchTotal(d.lines).total, 0);
-  const noPrice = open.filter((d) => dispatchTotal(d.lines).value === null).length;
+  const openValue = open.reduce((n, d) => n + totalOf(d).total, 0);
+  const noPrice = open.filter((d) => totalOf(d).value === null).length;
   const q = find.trim().toLowerCase();
   const shown = (tab === 'open' ? open : closed).filter((d) => !q || [d.number, d.order_number, d.customer_name, d.contact?.name, d.contact?.gstin, d.invoice_no, ...d.lines.flatMap((l) => l.serials)].some((v) => v?.toLowerCase().includes(q)));
 
@@ -125,7 +125,7 @@ export default function Billing({ api, access, nowMs, initialTab }: { api: Billi
 function DispatchCard({ d, api, access, busy, act, now, onDone }: { d: Dispatch; api: BillingApi; access: BillingAccess; busy: boolean; act: Act; now: number; onDone: (text: string) => void }) {
   const [form, setForm] = useState<'customer' | 'terms' | 'invoice' | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
-  const t = dispatchTotal(d.lines);
+  const t = totalOf(d);
   const days = daysSince(d.dispatched_at, now);
   const c = d.contact;
   const ready = t.value !== null;
@@ -178,7 +178,7 @@ function DispatchCard({ d, api, access, busy, act, now, onDone }: { d: Dispatch;
       </ul>
       {ready && (
         <p className="text-sm">
-          {inr(t.value ?? 0)} + GST {inr(t.gst)} = <span className="font-semibold">{inr(t.total)}</span>
+          {inr(t.value ?? 0)} + {taxParts(t.gst, taxPlace(c)).map((x) => `${x.label} ${inr(x.amount)}`).join(' + ')} = <span className="font-semibold">{inr(t.total)}</span>
         </p>
       )}
       {!ready && !(access.canPrice && form === 'terms') && (
