@@ -1,3 +1,4 @@
+-- atlas:import is_staff.sql
 -- atlas:import ../tables/inventory_cost_layers.sql
 
 -- create "get_lifo_cogs" function
@@ -7,6 +8,9 @@ DECLARE
   v_remaining_qty INTEGER := p_quantity;
   v_layer RECORD;
 BEGIN
+  IF NOT is_staff() THEN
+    RAISE EXCEPTION 'Only staff can use this.' USING ERRCODE = 'insufficient_privilege';
+  END IF;
   -- Get cost layers ordered by purchase date DESC (LIFO = newest first)
   FOR v_layer IN
     SELECT * FROM inventory_cost_layers

@@ -59,6 +59,9 @@ import Materials from '../../src/components/materials/Materials.tsx';
 import { materialsApi } from './materialsFixtures.ts';
 import Billing from '../../src/components/billing/Billing.tsx';
 import { BILLING_NOW, billingApi } from './billingFixtures.ts';
+import Dealers from '../../src/components/dealers/Dealers.tsx';
+import MyBatteries from '../../src/components/dealers/MyBatteries.tsx';
+import { DEALERS_NOW, dealerApi, dealersApi } from './dealerFixtures.ts';
 import Supermarket from '../../src/components/supermarket/Supermarket.tsx';
 import { EVERYTHING, PLANNER, SALES, SUPERMARKET_NOW, supermarketApi } from './supermarketFixtures.ts';
 import PullToRefresh from '../../src/components/PullToRefresh.tsx';
@@ -147,6 +150,15 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'billing-open': { label: 'Billing', render: () => <Billing api={billingApi} access={{ canBill: true, canPrice: false }} nowMs={BILLING_NOW} /> },
   'billing-admin': { label: 'Billing', render: () => <Billing api={billingApi} access={{ canBill: true, canPrice: true }} nowMs={BILLING_NOW} /> },
   'billing-billed': { label: 'Billing', render: () => <Billing api={billingApi} access={{ canBill: true, canPrice: false }} nowMs={BILLING_NOW} initialTab="billed" /> },
+  // Dealers: the dealer's own page, and the sales admin.
+  'dealer-follow-ups': { label: 'My batteries', render: () => <MyBatteries api={dealerApi} nowMs={DEALERS_NOW} /> },
+  'dealer-stock': { label: 'My batteries', render: () => <MyBatteries api={dealerApi} nowMs={DEALERS_NOW} initialTab="stock" initialSell="u1" /> },
+  'dealer-sold': { label: 'My batteries', render: () => <MyBatteries api={dealerApi} nowMs={DEALERS_NOW} initialTab="sold" /> },
+  'dealers-load': { label: 'Dealers', render: () => <Dealers api={dealersApi} nowMs={DEALERS_NOW} initialTab="load" initialDealer="c1" /> },
+  'dealers-load-pick': { label: 'Dealers', render: () => <Dealers api={dealersApi} nowMs={DEALERS_NOW} initialTab="load" /> },
+  'dealers-list': { label: 'Dealers', render: () => <Dealers api={dealersApi} nowMs={DEALERS_NOW} /> },
+  'dealers-customers': { label: 'Dealers', render: () => <Dealers api={dealersApi} nowMs={DEALERS_NOW} initialTab="customers" /> },
+  'dealers-logins': { label: 'Dealers', render: () => <Dealers api={dealersApi} nowMs={DEALERS_NOW} initialTab="logins" /> },
   'supermarket-store': { label: 'Supermarket', render: () => <Supermarket api={supermarketApi} access={PLANNER} meId="u-me" nowMs={SUPERMARKET_NOW} initialTab="store" /> },
   'pack-balancing': { label: 'Pack balancing', render: () => <PackBalancing initial={PACK_BALANCING_SAMPLE} /> },
   'pack-balancing-result': { label: 'Pack balancing', render: () => <PackBalancing initial={PACK_BALANCING_SAMPLE} iterateOnOpen /> },
