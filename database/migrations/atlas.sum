@@ -1,4 +1,4 @@
-h1:4P4rJFL3rBvThHAs5NC4DVXzVn0Mmh3EyHi4vyexVQo=
+h1:tKnT1sH0iniSQYz5snX0Uo22K9bHKnqOOeleKH2QIy8=
 20261207113121_baseline.sql h1:4MPvfJVF34sxPbj3B5957a5EBvwDEpdtRRNfJRJCMS4=
 20261209082929_function_privileges.sql h1:t8c5i3m83bm+o3wn6BkXYhjtXIDoHkA8pLrNyyLjMF8=
 20261209092601_vehicle_service.sql h1:fKc/qzeBJIRWBGAk35bL1tE+qkIu2R8Wr6MXP7Mn3R0=
@@ -65,6 +65,6 @@ h1:4P4rJFL3rBvThHAs5NC4DVXzVn0Mmh3EyHi4vyexVQo=
 20261230090000_supermarket.sql h1:Da0XkoUQMTm3/jmBVUM5dUR+OrG+ejKRpnkuv6y6dAM=
 20261230150000_materials_and_requests.sql h1:K8JPn6u/KMAx59+nFvsPTOK+PGq+H69z2xCPi0FXsUA=
 20261231090000_checklist_questions.sql h1:n7VGfeyqMAIfnqbBTnfJvmU4u3yRVUKdTGl4/PtrbRE=
-20270101080000_staff_only_accounting.sql h1:P8JPFZ84H1DQGjJTEZ2ZMMLJZlx/L3YsWRqqYsu+kO4=
-20270101090000_billing.sql h1:Wt2nXpefMZv/Yyr0la8YRtNRn2P2nospg8QVP626/tA=
-20270102090000_dealers.sql h1:ae3BKKJ0ZnF3wbqeLgCMhViv9bhY+GTjyoW3C3aC6dI=
+20270101090000_billing.sql h1:5mU5CMJB9O23iH9nwTI+D7D4ZSHhAxwjSFIIAqdG51M=
+20270102080000_staff_only_accounting.sql h1:g+xgTv54jQzI/mQVXTsOEiH8WAVbiHSKRmzf3LYw+eA=
+20270102090000_dealers.sql h1:j+Ow0SKbUo/KLJcyjNdwu8OS48FW2oSZgxRFPiG6bQk=
