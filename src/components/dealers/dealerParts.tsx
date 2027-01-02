@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { loadErrorText, readWithRetry, unsavedText } from '../../lib/connection.ts';
 import type { BuyerInput, ContactHow, ContactResult, DealerBattery, DealerData, DealerLogin, SoldBattery } from '../../lib/dealers/index.ts';
-import { HOW, RESULTS, buyerInput, buyerProblem, dueText, fullPhone, openProblem, showDay, whatsAppLink } from '../../lib/dealers/index.ts';
+import { HOW, RESULTS, buyerInput, buyerProblem, dueText, fullPhone, openProblem, showDay, warrantyNow, whatsAppLink } from '../../lib/dealers/index.ts';
 import { modelLabel } from '../../lib/production/index.ts';
 import type { CustomersApi } from '../billing/Terms.tsx';
 import { ErrorBox, Field, KindNotice, LinkButton, errorText, field } from '../vehicleService/ui.tsx';
@@ -21,7 +21,8 @@ export interface DealersApi extends CustomersApi {
   cancelSale(saleId: string, reason: string): Promise<void>;
   loadBatteries(dealerId: string, modelId: string, serials: string[]): Promise<void>;
   removeLoaded(batteryId: string): Promise<void>;
-  setWarranty(modelId: string, months: number): Promise<void>;
+  /** months of replacement, then months of service */
+  setWarranty(modelId: string, replacement: number, service: number): Promise<void>;
   logins(): Promise<DealerLogin[]>;
   /** contactId null = no longer linked */
   linkLogin(userId: string, contactId: string | null): Promise<void>;
@@ -186,7 +187,7 @@ export function SaleCard({ b, api, busy, act, today, manage }: { b: SoldBattery;
         <span>{batteryLine(b)}</span>
         <span className="break-words text-genie-text-secondary">{[s.phone, s.address, s.vehicle].filter(Boolean).join(' · ')}</span>
         <span className="text-xs text-genie-text-secondary">
-          Sold {showDay(s.sold_on)} · {s.warranty_until >= today ? 'warranty until' : 'warranty ended'} {showDay(s.warranty_until)}
+          Sold {showDay(s.sold_on)} · {warrantyNow(s, today)}
         </span>
       </div>
       {problem && <KindNotice title={`Problem reported on ${showDay(problem.on)}: ${problem.note ?? ''}`} next={manage ? 'Call the dealer and arrange the service.' : 'Ask Genie service for help. When it is solved, note a follow-up with "Battery works well".'} />}

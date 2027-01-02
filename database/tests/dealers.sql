@@ -77,7 +77,7 @@ SELECT pg_temp.be('a1');
 SELECT pg_temp.ok('a dealer sees the own batteries only', pg_temp.sees() = '123' AND dl_batteries()->>'dealer' = 'Dealer A');
 SELECT pg_temp.ok('a dealer cannot read the tables, prices or the customer list', (SELECT count(*) FROM dl_sales) + (SELECT count(*) FROM dl_logins) + (SELECT count(*) FROM sm_units) + (SELECT count(*) FROM bi_dispatches) + (SELECT count(*) FROM contacts) + (SELECT count(*) FROM sp_rates) + (SELECT count(*) FROM sp_packs) + (SELECT count(*) FROM dl_entered) = 0
   AND NOT EXISTS (SELECT 1 FROM bi_dispatch_list()) AND NOT EXISTS (SELECT 1 FROM bi_orders()) AND NOT EXISTS (SELECT 1 FROM sm_stock()));
-SELECT pg_temp.ok('a dealer sets no warranty', pg_temp.error_of($q$SELECT dl_set_warranty('40000000-0000-0000-0000-0000005c0001', 240)$q$) LIKE 'Only the sales admin%');
+SELECT pg_temp.ok('a dealer sets no warranty', pg_temp.error_of($q$SELECT dl_set_warranty('40000000-0000-0000-0000-0000005c0001', 240, 0)$q$) LIKE 'Only the sales admin%');
 SELECT pg_temp.ok('no sale while the warranty months are not set', pg_temp.error_of(pg_temp.sale(1)) LIKE 'Genie has not set the warranty of this battery%');
 RESET ROLE;
 INSERT INTO sp_packs (id, chemistry, voltage_v, capacity_ah) VALUES ('40000000-0000-0000-0000-0000005c0002', 'NMC', 49.3, 27);
@@ -87,8 +87,8 @@ DO $$ BEGIN IF to_regclass('storage.objects') IS NOT NULL THEN
 END IF; END $$;
 SET ROLE authenticated;
 SELECT pg_temp.be('b1');
-SELECT pg_temp.ok('the sales admin sets the warranty per battery', pg_temp.error_of($q$SELECT dl_set_warranty('40000000-0000-0000-0000-0000005c0001', 0)$q$) LIKE 'Type the warranty%'
-  AND pg_temp.error_of($q$SELECT dl_set_warranty('40000000-0000-0000-0000-0000005c0001', 36)$q$) IS NULL AND pg_temp.error_of($q$SELECT dl_set_warranty('40000000-0000-0000-0000-0000005c0002', 12)$q$) IS NULL);
+SELECT pg_temp.ok('the sales admin sets the warranty per battery', pg_temp.error_of($q$SELECT dl_set_warranty('40000000-0000-0000-0000-0000005c0001', 0, 0)$q$) LIKE 'Type the warranty%'
+  AND pg_temp.error_of($q$SELECT dl_set_warranty('40000000-0000-0000-0000-0000005c0001', 24, 12)$q$) IS NULL AND pg_temp.error_of($q$SELECT dl_set_warranty('40000000-0000-0000-0000-0000005c0002', 0, 12)$q$) IS NULL);
 SELECT pg_temp.be('a1');
 SELECT pg_temp.ok('another dealer''s battery is not found', pg_temp.error_of(pg_temp.sale(4)) = 'Battery not found.');
 SELECT pg_temp.ok('name, mobile, address and card photo are a must', pg_temp.error_of(pg_temp.sale(1, '{"name": " "}')) LIKE '%customer name%' AND pg_temp.error_of(pg_temp.sale(1, '{"phone": "12345"}')) LIKE '%mobile%'
@@ -101,6 +101,7 @@ SELECT pg_temp.ok('photo rights: own unsold battery only', dl_card_allowed(pg_te
 SELECT pg_temp.ok('a sale is registered', pg_temp.error_of(pg_temp.sale(1)) IS NULL);
 SELECT pg_temp.ok('the warranty runs 36 months from the sale; first follow-up after 3 months',
   pg_temp.bat(1)->'sale'->>'warranty_until' = (pg_temp.months(36) - 1)::text AND pg_temp.next(1) = pg_temp.months(3)::text AND pg_temp.bat(1)->'sale'->>'phone' = '9000000001');
+SELECT pg_temp.ok('replacement for the first 24 months, service after it', pg_temp.bat(1)->'sale'->>'replacement_until' = (pg_temp.months(24) - 1)::text);
 SELECT pg_temp.ok('a battery is sold once; its card is fixed', pg_temp.error_of(pg_temp.sale(1)) LIKE '%already registered%' AND NOT dl_card_allowed(pg_temp.card(1), true) AND dl_card_allowed(pg_temp.card(1), false));
 SELECT pg_temp.ok('a sale entered late starts with the next 3-month day, not a missed one', pg_temp.error_of(pg_temp.sale(2, jsonb_build_object('sold_on', pg_temp.day() - 200))) IS NULL
   AND pg_temp.next(2)::date BETWEEN pg_temp.day() AND pg_temp.months(3));
@@ -129,7 +130,7 @@ SELECT pg_temp.ok('spoken: the next is due 3 months on', pg_temp.fu('problem', '
   AND pg_temp.bat(1)->'sale'->'contacts'->0->>'note' = 'Range is low');
 RESET ROLE; SELECT pg_temp.due(pg_temp.day() - 75); SET ROLE authenticated;
 SELECT pg_temp.ok('a very late one is not asked again within 30 days', pg_temp.fu('ok') IS NULL AND pg_temp.next(1)::date > pg_temp.day() + 30);
-RESET ROLE; UPDATE dl_sales SET warranty_until = pg_temp.day() + 40, next_follow_up = pg_temp.day() WHERE id = (SELECT s1 FROM ids); SELECT pg_temp.due(pg_temp.day()); SET ROLE authenticated;
+RESET ROLE; UPDATE dl_sales SET warranty_until = pg_temp.day() + 40, replacement_until = pg_temp.day() + 40, next_follow_up = pg_temp.day() WHERE id = (SELECT s1 FROM ids); SELECT pg_temp.due(pg_temp.day()); SET ROLE authenticated;
 SELECT pg_temp.ok('none after the warranty ends', pg_temp.fu('ok') IS NULL AND pg_temp.next(1) IS NULL);
 RESET ROLE; SELECT pg_temp.due(pg_temp.day()); UPDATE dl_sales SET warranty_until = pg_temp.months(30) WHERE id = (SELECT s1 FROM ids); SET ROLE authenticated;
 SELECT pg_temp.ok('a customer who does not want it is left alone', pg_temp.fu('stop') IS NULL AND pg_temp.next(1) IS NULL);
@@ -167,6 +168,7 @@ SELECT pg_temp.be('a1');
 SELECT pg_temp.ok('the dealer sees them', pg_temp.b('OLD-1') IS NOT NULL AND pg_temp.b('OLD-3')->>'loaded_on' = pg_temp.day()::text);
 SELECT pg_temp.ok('an older sale is registered without the card; the warranty is that of the battery', pg_temp.sell('OLD-1', pg_temp.day() - 100) IS NULL AND (pg_temp.b('OLD-1')->'sale'->>'warranty_until')::date = (pg_temp.day() - 100 + interval '12 months' - interval '1 day')::date
   AND pg_temp.b('OLD-1')->'sale'->>'card_path' IS NULL AND pg_temp.b('OLD-1')->'sale'->>'next_follow_up' IS NOT NULL);
+SELECT pg_temp.ok('a battery with service only has no replacement day', pg_temp.b('OLD-1')->'sale'->>'replacement_until' IS NULL);
 SELECT pg_temp.ok('no follow-up when the warranty has already ended', pg_temp.sell('GN-T-8', pg_temp.day() - 2000) IS NULL AND pg_temp.b('GN-T-8')->'sale'->>'next_follow_up' IS NULL);
 SELECT pg_temp.ok('a sale from today on needs the card, also for a loaded battery', pg_temp.sell('old-2', pg_temp.day()) LIKE '%signed warranty card%');
 RESET ROLE;

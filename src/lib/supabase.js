@@ -4603,8 +4603,8 @@ export const dealers = {
     spData(await supabase.rpc('dl_unload', { p_unit: batteryId }))
   },
 
-  async setWarranty(modelId, months) {
-    spData(await supabase.rpc('dl_set_warranty', { p_model: modelId, p_months: months }))
+  async setWarranty(modelId, replacement, service) {
+    spData(await supabase.rpc('dl_set_warranty', { p_model: modelId, p_replacement: replacement, p_service: service }))
   },
 
   async addCard(saleId, cardPath) {

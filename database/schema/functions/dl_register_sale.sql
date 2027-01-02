@@ -24,6 +24,7 @@ DECLARE
   v_until date;
   v_entered date;
   v_months integer;
+  v_replace integer;
   v_id uuid;
 BEGIN
   IF v_dealer IS NULL THEN
@@ -34,7 +35,7 @@ BEGIN
   IF dl_unit_dealer(p_unit) IS DISTINCT FROM v_dealer THEN
     RAISE EXCEPTION 'Battery not found.' USING ERRCODE = 'no_data_found';
   END IF;
-  SELECT (timezone('Asia/Kolkata', d.dispatched_at))::date, (timezone('Asia/Kolkata', e.entered_at))::date, p.warranty_months INTO v_left, v_entered, v_months
+  SELECT (timezone('Asia/Kolkata', d.dispatched_at))::date, (timezone('Asia/Kolkata', e.entered_at))::date, p.warranty_months, p.replacement_months INTO v_left, v_entered, v_months, v_replace
     FROM sm_units u JOIN sp_packs p ON p.id = u.pack_model_id LEFT JOIN bi_dispatches d ON d.id = u.dispatch_id
     LEFT JOIN dl_entered e ON e.unit_id = u.id WHERE u.id = p_unit;
   IF EXISTS (SELECT 1 FROM dl_sales WHERE unit_id = p_unit AND cancelled_at IS NULL) THEN
@@ -61,8 +62,8 @@ BEGIN
     PERFORM dl_check_card(p_unit, v_card);
   END IF;
   v_until := (v_sold + make_interval(months => v_months) - interval '1 day')::date;
-  INSERT INTO dl_sales (unit_id, contact_id, customer_name, customer_phone, customer_address, vehicle, sold_on, warranty_months, warranty_until, card_path, next_follow_up)
-  VALUES (p_unit, v_dealer, v_name, v_phone, v_address, v_vehicle, v_sold, v_months, v_until, v_card, dl_next_follow_up(v_sold, GREATEST(v_sold, v_today - 1), v_until))
+  INSERT INTO dl_sales (unit_id, contact_id, customer_name, customer_phone, customer_address, vehicle, sold_on, warranty_months, warranty_until, replacement_until, card_path, next_follow_up)
+  VALUES (p_unit, v_dealer, v_name, v_phone, v_address, v_vehicle, v_sold, v_months, v_until, CASE WHEN v_replace > 0 THEN (v_sold + make_interval(months => v_replace) - interval '1 day')::date END, v_card, dl_next_follow_up(v_sold, GREATEST(v_sold, v_today - 1), v_until))
   RETURNING id INTO v_id;
   RETURN v_id;
 END;

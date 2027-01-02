@@ -3,9 +3,12 @@
 -- A dealer sees only their own batteries and customers. Batteries dispatched before billing (20270101090000) have no
 -- saved dealer: the sales admin loads them for the dealer by serial number. The warranty months are set per battery.
 
-ALTER TABLE "sp_packs" ADD COLUMN "warranty_months" integer NULL,
-  ADD CONSTRAINT "sp_packs_warranty_months_check" CHECK ((warranty_months >= 1) AND (warranty_months <= 240));
+ALTER TABLE "sp_packs" ADD COLUMN "warranty_months" integer NULL, ADD COLUMN "replacement_months" integer NULL,
+  ADD CONSTRAINT "sp_packs_warranty_months_check" CHECK ((warranty_months >= 1) AND (warranty_months <= 240)),
+  ADD CONSTRAINT "sp_packs_replacement_months_check" CHECK (((replacement_months IS NULL) = (warranty_months IS NULL)) AND (replacement_months >= 0) AND (replacement_months <= warranty_months));
 COMMENT ON COLUMN "sp_packs"."warranty_months" IS 'Warranty of this battery in months from the day a dealer sells it (null = not set, no sale can be registered). Set with dl_set_warranty.';
+
+COMMENT ON COLUMN "sp_packs"."replacement_months" IS 'The first part of the warranty, in months: the battery is replaced; after it, until warranty_months, it is serviced. Set together with warranty_months.';
 
 CREATE TABLE "dl_logins" (
   "user_id" uuid NOT NULL,
@@ -32,6 +35,7 @@ CREATE TABLE "dl_sales" (
   "sold_on" date NOT NULL,
   "warranty_months" integer NOT NULL,
   "warranty_until" date NOT NULL,
+  "replacement_until" date NULL,
   "card_path" text NULL,
   "next_follow_up" date NULL,
   "created_by" uuid NULL DEFAULT auth.uid(),
@@ -48,12 +52,12 @@ CREATE TABLE "dl_sales" (
   CONSTRAINT "dl_sales_customer_phone_check" CHECK (customer_phone ~ '^\+?[0-9]{10,15}$'::text),
   CONSTRAINT "dl_sales_customer_address_check" CHECK ((length(btrim(customer_address)) >= 1) AND (length(customer_address) <= 300)),
   CONSTRAINT "dl_sales_vehicle_check" CHECK (length(vehicle) <= 80),
-  CONSTRAINT "dl_sales_warranty_check" CHECK (warranty_until > sold_on),
+  CONSTRAINT "dl_sales_warranty_check" CHECK ((warranty_until > sold_on) AND (replacement_until <= warranty_until)),
   CONSTRAINT "dl_sales_cancel_check" CHECK (((cancelled_at IS NULL) = (cancel_reason IS NULL)) AND (length(cancel_reason) <= 500))
 );
 CREATE UNIQUE INDEX "dl_sales_unit_id_key" ON "dl_sales" ("unit_id") WHERE (cancelled_at IS NULL);
 CREATE INDEX "dl_sales_contact_id_idx" ON "dl_sales" ("contact_id");
-COMMENT ON TABLE "dl_sales" IS 'Dealers: a battery the dealer sold to a customer, with the photo of the signed warranty card (bucket dealer-warranty-cards). The warranty runs warranty_months from sold_on. card_path null = an older sale without the card. next_follow_up = when the dealer contacts the customer next, every 3 months until the warranty ends (null = no more). One sale per battery; a wrong one is cancelled with a reason by the sales admin. Read and written only by the dl_ functions.';
+COMMENT ON TABLE "dl_sales" IS 'Dealers: a battery the dealer sold to a customer, with the photo of the signed warranty card (bucket dealer-warranty-cards). The warranty runs warranty_months from sold_on: replacement until replacement_until (null = none), then service. card_path null = an older sale without the card. next_follow_up = when the dealer contacts the customer next, every 3 months until the warranty ends (null = no more). One sale per battery; a wrong one is cancelled with a reason by the sales admin. Read and written only by the dl_ functions.';
 ALTER TABLE "dl_sales" ENABLE ROW LEVEL SECURITY;
 
 CREATE TABLE "dl_follow_ups" (
@@ -164,6 +168,7 @@ DECLARE
   v_until date;
   v_entered date;
   v_months integer;
+  v_replace integer;
   v_id uuid;
 BEGIN
   IF v_dealer IS NULL THEN
@@ -174,7 +179,7 @@ BEGIN
   IF dl_unit_dealer(p_unit) IS DISTINCT FROM v_dealer THEN
     RAISE EXCEPTION 'Battery not found.' USING ERRCODE = 'no_data_found';
   END IF;
-  SELECT (timezone('Asia/Kolkata', d.dispatched_at))::date, (timezone('Asia/Kolkata', e.entered_at))::date, p.warranty_months INTO v_left, v_entered, v_months
+  SELECT (timezone('Asia/Kolkata', d.dispatched_at))::date, (timezone('Asia/Kolkata', e.entered_at))::date, p.warranty_months, p.replacement_months INTO v_left, v_entered, v_months, v_replace
     FROM sm_units u JOIN sp_packs p ON p.id = u.pack_model_id LEFT JOIN bi_dispatches d ON d.id = u.dispatch_id
     LEFT JOIN dl_entered e ON e.unit_id = u.id WHERE u.id = p_unit;
   IF EXISTS (SELECT 1 FROM dl_sales WHERE unit_id = p_unit AND cancelled_at IS NULL) THEN
@@ -201,8 +206,8 @@ BEGIN
     PERFORM dl_check_card(p_unit, v_card);
   END IF;
   v_until := (v_sold + make_interval(months => v_months) - interval '1 day')::date;
-  INSERT INTO dl_sales (unit_id, contact_id, customer_name, customer_phone, customer_address, vehicle, sold_on, warranty_months, warranty_until, card_path, next_follow_up)
-  VALUES (p_unit, v_dealer, v_name, v_phone, v_address, v_vehicle, v_sold, v_months, v_until, v_card, dl_next_follow_up(v_sold, GREATEST(v_sold, v_today - 1), v_until))
+  INSERT INTO dl_sales (unit_id, contact_id, customer_name, customer_phone, customer_address, vehicle, sold_on, warranty_months, warranty_until, replacement_until, card_path, next_follow_up)
+  VALUES (p_unit, v_dealer, v_name, v_phone, v_address, v_vehicle, v_sold, v_months, v_until, CASE WHEN v_replace > 0 THEN (v_sold + make_interval(months => v_replace) - interval '1 day')::date END, v_card, dl_next_follow_up(v_sold, GREATEST(v_sold, v_today - 1), v_until))
   RETURNING id INTO v_id;
   RETURN v_id;
 END;
@@ -342,21 +347,21 @@ END;
 $$;
 COMMENT ON FUNCTION "dl_unload" IS 'Dealers, sales admin: a battery loaded by mistake (wrong dealer, model or serial number), while its sale is not registered; it can be loaded again.';
 
-CREATE FUNCTION "dl_set_warranty" ("p_model" uuid, "p_months" integer) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET "search_path" = public AS $$
+CREATE FUNCTION "dl_set_warranty" ("p_model" uuid, "p_replacement" integer, "p_service" integer) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET "search_path" = public AS $$
 BEGIN
   IF NOT dl_can('manage') THEN
     RAISE EXCEPTION 'Only the sales admin sets the warranty.' USING ERRCODE = 'insufficient_privilege';
   END IF;
-  IF p_months IS NULL OR p_months NOT BETWEEN 1 AND 240 THEN
-    RAISE EXCEPTION 'Type the warranty in months (1 to 240).' USING ERRCODE = 'check_violation';
+  IF p_replacement IS NULL OR p_service IS NULL OR p_replacement NOT BETWEEN 0 AND 240 OR p_service NOT BETWEEN 0 AND 240 OR p_replacement + p_service NOT BETWEEN 1 AND 240 THEN
+    RAISE EXCEPTION 'Type the warranty in months (1 to 240 in all).' USING ERRCODE = 'check_violation';
   END IF;
-  UPDATE sp_packs SET warranty_months = p_months WHERE id = p_model;
+  UPDATE sp_packs SET warranty_months = p_replacement + p_service, replacement_months = p_replacement WHERE id = p_model;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Battery not found.' USING ERRCODE = 'no_data_found';
   END IF;
 END;
 $$;
-COMMENT ON FUNCTION "dl_set_warranty" IS 'Dealers, sales admin: warranty months of a battery model, for sales registered from now on; registered sales keep theirs.';
+COMMENT ON FUNCTION "dl_set_warranty" IS 'Dealers, sales admin: warranty of a battery model, months of replacement and then months of service, for sales registered from now on; registered sales keep theirs.';
 
 CREATE FUNCTION "dl_follow_up" ("p_sale" uuid, "p_how" text, "p_result" text, "p_note" text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET "search_path" = public AS $$
 DECLARE
@@ -424,15 +429,15 @@ WITH me AS MATERIALIZED (SELECT dl_dealer() AS dealer, dl_can('manage') AS manag
 SELECT jsonb_build_object(
   'dealer', (SELECT COALESCE(NULLIF(btrim(c.company_name), ''), c.contact_name) FROM contacts c, me WHERE c.id = me.dealer),
   'terms', (SELECT w.terms FROM sp_warranties w, me WHERE w.is_default AND w.active AND (me.manage OR me.dealer IS NOT NULL)),
-  'models', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', p.id, 'chemistry', p.chemistry, 'voltage_v', p.voltage_v, 'capacity_ah', p.capacity_ah, 'active', p.active, 'warranty_months', p.warranty_months)
+  'models', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', p.id, 'chemistry', p.chemistry, 'voltage_v', p.voltage_v, 'capacity_ah', p.capacity_ah, 'active', p.active, 'warranty_months', p.warranty_months, 'replacement_months', p.replacement_months)
                         ORDER BY p.chemistry, p.voltage_v, p.capacity_ah) FROM sp_packs p, me WHERE me.manage OR me.dealer IS NOT NULL), '[]'),
   'batteries', COALESCE((
-    SELECT jsonb_agg(jsonb_build_object('id', u.id, 'serial', COALESCE(u.serial, u.number), 'chemistry', p.chemistry, 'voltage_v', p.voltage_v, 'capacity_ah', p.capacity_ah, 'warranty_months', p.warranty_months,
+    SELECT jsonb_agg(jsonb_build_object('id', u.id, 'serial', COALESCE(u.serial, u.number), 'chemistry', p.chemistry, 'voltage_v', p.voltage_v, 'capacity_ah', p.capacity_ah, 'warranty_months', p.warranty_months, 'replacement_months', p.replacement_months,
              'dealer_id', c.id, 'dealer_name', COALESCE(NULLIF(btrim(c.company_name), ''), c.contact_name),
              'received_on', CASE WHEN e.id IS NULL THEN (timezone('Asia/Kolkata', d.dispatched_at))::date END,
              'loaded_on', (timezone('Asia/Kolkata', e.entered_at))::date,
              'sale', CASE WHEN s.id IS NOT NULL THEN jsonb_build_object('id', s.id, 'name', s.customer_name, 'phone', s.customer_phone, 'address', s.customer_address, 'vehicle', s.vehicle,
-               'sold_on', s.sold_on, 'warranty_until', s.warranty_until, 'card_path', s.card_path, 'next_follow_up', s.next_follow_up,
+               'sold_on', s.sold_on, 'warranty_until', s.warranty_until, 'replacement_until', s.replacement_until, 'card_path', s.card_path, 'next_follow_up', s.next_follow_up,
                'contacts', COALESCE((SELECT jsonb_agg(jsonb_build_object('on', (timezone('Asia/Kolkata', f.recorded_at))::date, 'how', f.how, 'result', f.result, 'note', f.note) ORDER BY f.recorded_at DESC)
                                        FROM dl_follow_ups f WHERE f.sale_id = s.id), '[]')) END)
              ORDER BY COALESCE(d.dispatched_at, e.entered_at), u.number)
@@ -458,7 +463,7 @@ REVOKE ALL ON FUNCTION dl_dealer(),
   dl_add_card(uuid, text),
   dl_load(uuid, uuid, text[]),
   dl_unload(uuid),
-  dl_set_warranty(uuid, integer),
+  dl_set_warranty(uuid, integer, integer),
   dl_change_customer(uuid, jsonb),
   dl_cancel_sale(uuid, text),
   dl_follow_up(uuid, text, text, text),
@@ -471,7 +476,7 @@ GRANT EXECUTE ON FUNCTION dl_can(text),
   dl_add_card(uuid, text),
   dl_load(uuid, uuid, text[]),
   dl_unload(uuid),
-  dl_set_warranty(uuid, integer),
+  dl_set_warranty(uuid, integer, integer),
   dl_change_customer(uuid, jsonb),
   dl_cancel_sale(uuid, text),
   dl_follow_up(uuid, text, text, text),

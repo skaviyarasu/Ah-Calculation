@@ -15,15 +15,15 @@ WITH me AS MATERIALIZED (SELECT dl_dealer() AS dealer, dl_can('manage') AS manag
 SELECT jsonb_build_object(
   'dealer', (SELECT COALESCE(NULLIF(btrim(c.company_name), ''), c.contact_name) FROM contacts c, me WHERE c.id = me.dealer),
   'terms', (SELECT w.terms FROM sp_warranties w, me WHERE w.is_default AND w.active AND (me.manage OR me.dealer IS NOT NULL)),
-  'models', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', p.id, 'chemistry', p.chemistry, 'voltage_v', p.voltage_v, 'capacity_ah', p.capacity_ah, 'active', p.active, 'warranty_months', p.warranty_months)
+  'models', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', p.id, 'chemistry', p.chemistry, 'voltage_v', p.voltage_v, 'capacity_ah', p.capacity_ah, 'active', p.active, 'warranty_months', p.warranty_months, 'replacement_months', p.replacement_months)
                         ORDER BY p.chemistry, p.voltage_v, p.capacity_ah) FROM sp_packs p, me WHERE me.manage OR me.dealer IS NOT NULL), '[]'),
   'batteries', COALESCE((
-    SELECT jsonb_agg(jsonb_build_object('id', u.id, 'serial', COALESCE(u.serial, u.number), 'chemistry', p.chemistry, 'voltage_v', p.voltage_v, 'capacity_ah', p.capacity_ah, 'warranty_months', p.warranty_months,
+    SELECT jsonb_agg(jsonb_build_object('id', u.id, 'serial', COALESCE(u.serial, u.number), 'chemistry', p.chemistry, 'voltage_v', p.voltage_v, 'capacity_ah', p.capacity_ah, 'warranty_months', p.warranty_months, 'replacement_months', p.replacement_months,
              'dealer_id', c.id, 'dealer_name', COALESCE(NULLIF(btrim(c.company_name), ''), c.contact_name),
              'received_on', CASE WHEN e.id IS NULL THEN (timezone('Asia/Kolkata', d.dispatched_at))::date END,
              'loaded_on', (timezone('Asia/Kolkata', e.entered_at))::date,
              'sale', CASE WHEN s.id IS NOT NULL THEN jsonb_build_object('id', s.id, 'name', s.customer_name, 'phone', s.customer_phone, 'address', s.customer_address, 'vehicle', s.vehicle,
-               'sold_on', s.sold_on, 'warranty_until', s.warranty_until, 'card_path', s.card_path, 'next_follow_up', s.next_follow_up,
+               'sold_on', s.sold_on, 'warranty_until', s.warranty_until, 'replacement_until', s.replacement_until, 'card_path', s.card_path, 'next_follow_up', s.next_follow_up,
                'contacts', COALESCE((SELECT jsonb_agg(jsonb_build_object('on', (timezone('Asia/Kolkata', f.recorded_at))::date, 'how', f.how, 'result', f.result, 'note', f.note) ORDER BY f.recorded_at DESC)
                                        FROM dl_follow_ups f WHERE f.sale_id = s.id), '[]')) END)
              ORDER BY COALESCE(d.dispatched_at, e.entered_at), u.number)

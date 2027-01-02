@@ -34,6 +34,8 @@ export interface Sale {
   vehicle: string | null;
   sold_on: string;
   warranty_until: string;
+  /** the battery is replaced until this day, serviced after it; null = service only */
+  replacement_until: string | null;
   /** null = an older sale without the card */
   card_path: string | null;
   /** null = no more follow-ups */
@@ -52,6 +54,8 @@ export interface DealerBattery {
   dealer_name: string;
   /** of this battery model; null = not set, no sale can be registered */
   warranty_months: number | null;
+  /** the first part of warranty_months */
+  replacement_months: number | null;
   /** the day it left Genie; null = sold to the dealer before the app */
   received_on: string | null;
   /** the day the sales admin loaded it, for a battery from before the app */
@@ -67,6 +71,8 @@ export interface BatteryModel {
   capacity_ah: number;
   active: boolean;
   warranty_months: number | null;
+  /** the first part of warranty_months */
+  replacement_months: number | null;
 }
 
 export interface DealerData {
@@ -114,8 +120,21 @@ export function serialList(typed: string): string[] {
   return [...seen.values()];
 }
 
-/** Warranty months typed by the sales admin, or null when it is not 1 to 240. */
-export const monthsValue = (typed: string): number | null => (/^\d{1,3}$/.test(typed.trim()) && Number(typed) >= 1 && Number(typed) <= 240 ? Number(typed) : null);
+/** Months typed by the sales admin (0 to 240), or null. */
+export const monthsValue = (typed: string): number | null => (/^\d{1,3}$/.test(typed.trim()) && Number(typed) <= 240 ? Number(typed) : null);
+
+const months = (n: number) => `${n} ${n === 1 ? 'month' : 'months'}`;
+/** "36 months: 24 months replacement, then 12 months service" */
+export function warrantyText(total: number, replacement: number): string {
+  if (replacement === 0) return `${months(total)} service`;
+  return replacement >= total ? `${months(total)} replacement` : `${months(total)}: ${months(replacement)} replacement, then ${months(total - replacement)} service`;
+}
+/** What the customer gets today, and until when. */
+export function warrantyNow(s: Sale, today: string): string {
+  if (s.warranty_until < today) return `warranty ended ${showDay(s.warranty_until)}`;
+  if (!s.replacement_until || s.replacement_until < today) return `service warranty until ${showDay(s.warranty_until)}`;
+  return s.replacement_until === s.warranty_until ? `replacement warranty until ${showDay(s.warranty_until)}` : `replacement until ${showDay(s.replacement_until)}, then service until ${showDay(s.warranty_until)}`;
+}
 
 /** Loaded for a dealer and not sold yet, the newest first. */
 export const loadedUnsold = (list: DealerBattery[]): DealerBattery[] => list.filter((b) => b.loaded_on && !b.sale).sort((a, b) => (b.loaded_on ?? '').localeCompare(a.loaded_on ?? ''));
@@ -162,7 +181,7 @@ export const showDay = longDate;
 export function whatsAppLink(b: SoldBattery): string {
   const text = [
     `Hello ${b.sale.name}, this is ${b.dealer_name}.`,
-    `We are checking on your Genie battery (${modelLabel(b)}, serial number ${b.serial}). Is it working well? Is there any problem with range or charging?`,
+    `It is time for the 3-month health check of your battery (${modelLabel(b)}, serial number ${b.serial}). Is it working well? Is there any problem with range or charging? This check every 3 months is part of your warranty.`,
     `Your warranty is valid until ${longDate(b.sale.warranty_until)}.`,
   ].join('\n');
   return `https://wa.me/${fullPhone(b.sale.phone)}?text=${encodeURIComponent(text)}`;

@@ -3,7 +3,7 @@ import { todayInIndia } from '../../lib/billing/index.ts';
 import type { Customer } from '../../lib/billing/index.ts';
 import { EMPTY_CUSTOMER, findCustomers } from '../../lib/billing/index.ts';
 import type { BatteryModel, DealerBattery, DealerLogin } from '../../lib/dealers/index.ts';
-import { dealerSummaries, findBatteries, isSold, loadedUnsold, monthsValue, openProblem, serialList } from '../../lib/dealers/index.ts';
+import { dealerSummaries, findBatteries, isSold, loadedUnsold, monthsValue, openProblem, serialList, warrantyText } from '../../lib/dealers/index.ts';
 import { modelLabel } from '../../lib/production/index.ts';
 import { CustomerForm } from '../billing/Terms.tsx';
 import { Tabs } from '../production/productionParts.tsx';
@@ -83,7 +83,7 @@ export default function Dealers({ api, nowMs, initialTab, initialDealer }: { api
         <>
           <p className="text-sm text-genie-text-secondary">Months from the day the dealer sells the battery. A change counts for sales registered from now on.</p>
           {data.models.filter((m) => m.active || data.batteries.some((b) => !b.sale && modelLabel(b) === modelLabel(m))).map((m) => (
-            <WarrantyRow key={`${m.id} ${m.warranty_months}`} model={m} api={api} busy={busy} act={act} />
+            <WarrantyRow key={`${m.id} ${m.warranty_months} ${m.replacement_months}`} model={m} api={api} busy={busy} act={act} />
           ))}
         </>
       )}
@@ -203,19 +203,29 @@ function LoadBatteries({ customers, models, loaded, api, busy, act, initialDeale
 }
 
 function WarrantyRow({ model, api, busy, act }: { model: BatteryModel; api: DealersApi; busy: boolean; act: Act }) {
-  const [typed, setTyped] = useState(model.warranty_months === null ? '' : String(model.warranty_months));
-  const months = monthsValue(typed);
+  const set = model.warranty_months !== null;
+  const [replace, setReplace] = useState(set ? String(model.replacement_months ?? 0) : '');
+  const [service, setService] = useState(set ? String((model.warranty_months ?? 0) - (model.replacement_months ?? 0)) : '');
+  const r = monthsValue(replace);
+  const v = monthsValue(service);
+  const total = (r ?? 0) + (v ?? 0);
+  const ok = r !== null && v !== null && total >= 1 && total <= 240;
+  const same = set && total === model.warranty_months && r === model.replacement_months;
   return (
     <section className="genie-card" aria-label={modelLabel(model)}>
+      <span className="text-base font-semibold">{modelLabel(model)}</span>
       <div className="flex flex-wrap items-end gap-3">
-        <Field label={`${modelLabel(model)}: warranty in months`}>
-          <input className={field} inputMode="numeric" maxLength={3} value={typed} onChange={(e) => setTyped(e.target.value)} />
+        <Field label="Replacement (months)" className="basis-40">
+          <input className={field} inputMode="numeric" maxLength={3} value={replace} onChange={(e) => setReplace(e.target.value)} />
         </Field>
-        <button type="button" className="genie-btn-secondary" disabled={busy || months === null || months === model.warranty_months} onClick={() => months !== null && act(() => api.setWarranty(model.id, months), `${modelLabel(model)}: ${months} months of warranty.`)}>
+        <Field label="Then service (months)" className="basis-40">
+          <input className={field} inputMode="numeric" maxLength={3} value={service} onChange={(e) => setService(e.target.value)} />
+        </Field>
+        <button type="button" className="genie-btn-secondary" disabled={busy || !ok || same} onClick={() => r !== null && v !== null && act(() => api.setWarranty(model.id, r, v), `${modelLabel(model)} saved: ${warrantyText(total, r)}.`)}>
           Save
         </button>
       </div>
-      {typed.trim() !== '' && months === null && <p className="text-sm text-genie-text-secondary">Type a number of months from 1 to 240.</p>}
+      <p className="text-sm text-genie-text-secondary">{ok && r !== null ? warrantyText(total, r) : 'Type the months of both, 0 when there is none. At most 240 in all.'}</p>
     </section>
   );
 }

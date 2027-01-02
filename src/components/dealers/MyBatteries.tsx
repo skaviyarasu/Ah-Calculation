@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { todayInIndia } from '../../lib/billing/index.ts';
 import type { DealerBattery, DealerData } from '../../lib/dealers/index.ts';
-import { EMPTY_BUYER, cardNeeded, dueNow, findBatteries, isSold, saleProblem, showDay } from '../../lib/dealers/index.ts';
+import { EMPTY_BUYER, cardNeeded, dueNow, findBatteries, isSold, saleProblem, showDay, warrantyText } from '../../lib/dealers/index.ts';
 import { modelLabel } from '../../lib/production/index.ts';
 import { Tabs } from '../production/productionParts.tsx';
 import { ErrorBox, Field, KindNotice, field } from '../vehicleService/ui.tsx';
@@ -96,7 +96,7 @@ function StockCard({ b, api, terms, busy, act, today, startOpen }: { b: DealerBa
           </Field>
           <CardPhoto picked={card} disabled={busy} onPick={(p) => { setCard(p); setCardPath(null); }} />
           <p className="text-sm text-genie-text-secondary">
-            Warranty: {b.warranty_months} months from the date of sale.{terms ? ` ${terms}` : ''} {cardNeeded(b, soldOn) ? 'The customer signs the warranty card before you take the photo.' : 'For this older sale you can add the card later if you do not have it now.'}
+            Warranty from the date of sale: {warrantyText(b.warranty_months ?? 0, b.replacement_months ?? 0)}.{terms ? ` ${terms}` : ''} {cardNeeded(b, soldOn) ? 'The customer signs the warranty card before you take the photo.' : 'For this older sale you can add the card later if you do not have it now.'}
           </p>
           {tried && problem && <KindNotice title="Not saved yet." next={problem} />}
           <div className="flex flex-wrap gap-2">
