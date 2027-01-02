@@ -7,8 +7,8 @@ import type { Chances, StageChance } from '../../lib/salesLeads/needs.ts';
 import { DEFAULT_CHANCES, chanceMap, leadTypeLabel } from '../../lib/salesLeads/needs.ts';
 import type { Order, OrderLineInput, Target } from '../../lib/salesTargets/index.ts';
 import { addMonths, monthEnd, monthName, thisMonth } from '../../lib/salesTargets/index.ts';
-import type { Goal, GoalInput, GoalPlan as Plan, GoalPreview, GoalRow, PlanEvent, PlanStatus } from '../../lib/salesGoals/index.ts';
-import { PLAN_STATUS_LABELS, canEditGoals, checkGoal, cleanGoal, goalLinesText, goalPreview, goalProblem, lastDay, plannableLeads, suggestGoal, summarize, toGoalInput } from '../../lib/salesGoals/index.ts';
+import type { AddedStatus, Goal, GoalInput, GoalPlan as Plan, GoalPreview, GoalRow, PlanEvent, PlanStatus } from '../../lib/salesGoals/index.ts';
+import { ADDED_STATUS_LABELS, PLAN_STATUS_LABELS, canAddGoals, canChangeGoal, checkGoal, cleanGoal, goalCounts, goalLinesText, goalPreview, goalProblem, lastDay, plannableLeads, suggestGoal, summarize, toGoalInput } from '../../lib/salesGoals/index.ts';
 import { StagePill } from './LeadNeeds.tsx';
 import type { ActivityWriteApi } from './Activities.tsx';
 import { GoalNext } from './Activities.tsx';
@@ -37,6 +37,8 @@ export interface GoalsApi extends ActivityWriteApi {
   addGoal(row: GoalRow): Promise<Goal>;
   updateGoal(id: string, change: Omit<GoalRow, 'month' | 'lead_id'>): Promise<Goal>;
   removeGoal(id: string): Promise<void>;
+  /** KAN-273: the admin decides a goal added after the plan was approved. */
+  decideAddedGoal(id: string, approve: boolean, comment: string | null, seenAt: string | null): Promise<void>;
   setPlanStatus(ownerId: string, month: string, status: PlanStatus, comment?: string | null): Promise<Plan>;
 }
 
@@ -50,6 +52,17 @@ export function PlanStatusPill({ status }: { status: PlanStatus | null }) {
           ? 'border-genie-info-border bg-genie-info-bg text-genie-info-fg'
           : 'border-genie-border bg-genie-muted text-genie-text-secondary';
   return <span className={`genie-pill ${look}`}>{status ? PLAN_STATUS_LABELS[status] : 'Not started'}</span>;
+}
+
+/** KAN-273: a goal added after the plan was approved. */
+export function AddedPill({ status }: { status: AddedStatus }) {
+  const look =
+    status === 'approved'
+      ? 'border-genie-success-border bg-genie-success-bg text-genie-success-fg'
+      : status === 'declined'
+        ? 'border-genie-warning-border bg-genie-warning-bg text-genie-warning-fg'
+        : 'border-genie-info-border bg-genie-info-bg text-genie-info-fg';
+  return <span className={`genie-pill ${look}`}>{ADDED_STATUS_LABELS[status]}</span>;
 }
 
 interface Data {
@@ -159,6 +172,10 @@ export default function GoalPlan({ api, me, isAdmin, initial }: { api: GoalsApi;
             void reloadEvents().catch(() => undefined);
           }}
           onGoals={(goals) => patch({ goals })}
+          onDecided={async () => {
+            const [goals, events] = await Promise.all([api.listGoals(month), api.listPlanEvents(month)]);
+            patch({ goals, events });
+          }}
           onActs={(acts) => patch({ acts })}
           onError={setError}
           selfApprove={isAdmin && !review}
@@ -177,28 +194,29 @@ function TeamPlans({ data, month, onOpen }: { data: Data; month: string; onOpen:
     const goals = data.goals.filter((g) => g.owner_id === p.user_id);
     const leads = new Map(data.leads.map((l) => [l.id, l]));
     const sum = summarize(
-      goals.map((g) => ({ goal: g, check: checkGoal(g, leads.get(g.lead_id), data.packs, data.rates, data.chances, data.orders, today) })),
+      goals.filter(goalCounts).map((g) => ({ goal: g, check: checkGoal(g, leads.get(g.lead_id), data.packs, data.rates, data.chances, data.orders, today) })),
       data.targets.find((t) => t.owner_id === p.user_id) ?? null
     );
-    return { p, plan, sum, target: data.targets.find((t) => t.owner_id === p.user_id) ?? null };
+    return { p, plan, sum, added: goals.filter((g) => g.added_status === 'waiting').length, target: data.targets.find((t) => t.owner_id === p.user_id) ?? null };
   });
-  const waiting = rows.filter((r) => r.plan?.status === 'submitted').length;
+  const waiting = rows.filter((r) => r.plan?.status === 'submitted' || r.added > 0).length;
   return (
     <section className="genie-card">
       <div>
         <h3 className="genie-card-title">Goal plans for {monthName(month)}</h3>
-        <p className="text-xs text-genie-text-secondary">{waiting ? `${waiting} waiting for your approval. ` : ''}Goals count on the dashboard only once the plan is approved.</p>
+        <p className="text-xs text-genie-text-secondary">{waiting ? `${waiting} waiting for your approval. ` : ''}Goals count on the dashboard only once they are approved.</p>
       </div>
       {rows.length === 0 ? (
         <p className="text-sm text-genie-text-secondary">No salespeople yet.</p>
       ) : (
         <ul className="flex flex-col divide-y divide-genie-border">
-          {rows.map(({ p, plan, sum, target }) => (
+          {rows.map(({ p, plan, sum, added, target }) => (
             <li key={p.user_id}>
               <button type="button" className="flex min-h-12 w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-left hover:bg-genie-muted" onClick={() => onOpen(p.user_id)}>
                 <span className="font-medium text-genie-text">{p.name}</span>
                 <span className="flex flex-wrap items-center gap-2 text-sm text-genie-text-secondary">
                   <PlanStatusPill status={plan?.status ?? null} />
+                  {added > 0 && <span className="genie-pill border-genie-info-border bg-genie-info-bg text-genie-info-fg">{added} added {added === 1 ? 'goal' : 'goals'} to approve</span>}
                   {sum.goals} {sum.goals === 1 ? 'goal' : 'goals'} · weighted {kwhText(sum.weightedKwh)}
                   {target ? ` of ${kwhText(target.kwh_target)}` : ' · no target'} ›
                 </span>
@@ -212,12 +230,12 @@ function TeamPlans({ data, month, onOpen }: { data: Data; month: string; onOpen:
 }
 
 /** KAN-259: the three steps of a month's plan and where this plan is. */
-function PlanSteps({ status, goals, mine, ownerName, month, selfApprove }: { status: PlanStatus | null; goals: number; mine: boolean; ownerName: string; month: string; selfApprove?: boolean }) {
+function PlanSteps({ status, goals, added, mine, ownerName, month, selfApprove }: { status: PlanStatus | null; goals: number; /** KAN-273: added goals waiting for the admin. */ added: number; mine: boolean; ownerName: string; month: string; selfApprove?: boolean }) {
   const at = status === 'approved' ? 4 : status === 'submitted' ? 3 : goals > 0 ? 2 : 1;
   const steps = ['Add goals', 'Submit', selfApprove ? 'Approved' : 'Admin approves'];
   const now = mine
     ? status === 'approved'
-      ? 'Your plan is approved. Now work each goal: keep a next activity on every lead until the order comes.'
+      ? 'Your plan is approved. Now work each goal: keep a next activity on every lead until the order comes. You can still add goals below.'
       : status === 'submitted'
         ? 'Waiting for the admin to approve. Goals are locked until then.'
         : status === 'sent_back'
@@ -228,7 +246,9 @@ function PlanSteps({ status, goals, mine, ownerName, month, selfApprove }: { sta
     : status === 'submitted'
       ? `${ownerName} is waiting for your decision: check the goals below, then approve or send back.`
       : status === 'approved'
-        ? 'You approved this plan.'
+        ? added > 0
+          ? `You approved this plan. ${ownerName} added ${added} more ${added === 1 ? 'goal' : 'goals'}: approve or decline ${added === 1 ? 'it' : 'each one'} below.`
+          : 'You approved this plan.'
         : status
           ? `${ownerName} is still working on the plan.`
           : `${ownerName} has not started a plan for ${monthName(month)}.`;
@@ -284,6 +304,7 @@ function PlanView({
   onBack,
   onPlan,
   onGoals,
+  onDecided,
   onActs,
   onError,
 }: {
@@ -300,6 +321,8 @@ function PlanView({
   onBack?: () => void;
   onPlan: (p: Plan) => void;
   onGoals: (goals: Goal[]) => void;
+  /** KAN-273: an added goal was approved or declined. */
+  onDecided: () => Promise<void>;
   onActs: (acts: Activity[]) => void;
   onError: (m: string | null) => void;
 }) {
@@ -311,8 +334,8 @@ function PlanView({
   const goals = data.goals.filter((g) => g.owner_id === ownerId);
   const leads = useMemo(() => new Map(data.leads.map((l) => [l.id, l])), [data.leads]);
   const checks = goals.map((g) => ({ goal: g, check: checkGoal(g, leads.get(g.lead_id), data.packs, data.rates, data.chances, data.orders, today) }));
-  const sum = summarize(checks, target);
-  const editable = mode === 'own' && canEditGoals(plan);
+  const sum = summarize(checks.filter((c) => goalCounts(c.goal)), target);
+  const added = goals.filter((g) => g.added_status === 'waiting');
   const events = data.events.filter((e) => e.owner_id === ownerId);
   const mine = mode === 'own';
   const status = plan?.status ?? null;
@@ -350,13 +373,13 @@ function PlanView({
           <h3 className="genie-card-title">{mine ? `My plan for ${monthName(month)}` : `${ownerName}'s plan for ${monthName(month)}`}</h3>
           <PlanStatusPill status={status} />
         </div>
-        <PlanSteps status={status} goals={goals.length} mine={mine} ownerName={ownerName} month={month} selfApprove={selfApprove} />
+        <PlanSteps status={status} goals={goals.length} added={added.length} mine={mine} ownerName={ownerName} month={month} selfApprove={selfApprove} />
         {status === 'sent_back' && plan?.admin_comment && <KindNotice title="What the admin asked" next={plan.admin_comment} />}
         {status === 'approved' && plan?.admin_comment && <p className="text-sm text-genie-text-secondary">Admin's note: {plan.admin_comment}</p>}
         {mine && (status === 'submitted' || status === 'approved') && (
           <div>
-            <ConfirmButton link question={`Reopen the plan to change goals? It ${status === 'approved' ? 'stops counting until the admin approves it again' : 'goes back to draft'}.`} confirmLabel="Reopen plan" disabled={busy} onConfirm={() => move('draft')}>
-              Reopen plan to change goals
+            <ConfirmButton link question={status === 'approved' ? 'Reopen the plan to change approved goals? The whole plan stops counting until the admin approves it again. To add a goal you do not need to reopen.' : 'Reopen the plan to change goals? It goes back to draft.'} confirmLabel="Reopen plan" disabled={busy} onConfirm={() => move('draft')}>
+              {status === 'approved' ? 'Reopen plan to change approved goals' : 'Reopen plan to change goals'}
             </ConfirmButton>
           </div>
         )}
@@ -372,6 +395,11 @@ function PlanView({
               Revenue planned {inr(sum.weightedRevenue)} of {inr(target.revenue_target)} (before GST)
               {sum.wonKwh > 0 ? ` · won so far ${kwhText(sum.wonKwh)}, ${inr(sum.wonRevenue)}` : ''}
             </p>
+            {added.length > 0 && (
+              <p className="text-sm text-genie-text-secondary">
+                {added.length} added {added.length === 1 ? 'goal' : 'goals'} ({kwhText(added.reduce((a, g) => a + Number(g.goal_kwh), 0))}) not counted yet: waiting for approval.
+              </p>
+            )}
             {sum.gapKwh !== null && sum.gapKwh > 0 && (
               <p className="text-sm font-medium text-genie-warning-fg">
                 {kwhText(sum.gapKwh)} short.{' '}
@@ -391,8 +419,8 @@ function PlanView({
         </details>
       </section>
 
-      {/* 3. Add a goal (only while the plan can change) */}
-      {editable && <AddGoal api={api} data={data} month={month} ownerId={ownerId} goals={goals} startLead={startLead} onAdded={(g, p) => { onPlan(p); onGoals([...data.goals, g]); }} onError={onError} />}
+      {/* 3. Add a goal (not while the plan waits for approval) */}
+      {mine && canAddGoals(plan) && <AddGoal approved={status === 'approved'} selfApprove={selfApprove} api={api} data={data} month={month} ownerId={ownerId} goals={goals} startLead={startLead} onAdded={(g, p) => { onPlan(p); onGoals([...data.goals, g]); }} onError={onError} />}
 
       {/* 4. The goals, then the next step */}
       <section className="genie-card">
@@ -410,8 +438,9 @@ function PlanView({
                 lead={leads.get(goal.lead_id)}
                 data={data}
                 month={month}
-                editable={editable}
-                next={<GoalNext api={api} goal={goal} lead={leads.get(goal.lead_id)} activities={data.acts} today={today} editable={mine && check.wonKwh < Number(goal.goal_kwh)} onAdded={(rows) => onActs([...data.acts, ...rows])} onError={onError} />}
+                editable={mine && canChangeGoal(plan, goal)}
+                decide={!mine && status === 'approved' && goal.added_status === 'waiting' ? <DecideAdded api={api} goal={goal} onDecided={onDecided} onError={onError} /> : null}
+                next={goal.added_status === 'declined' ? null : <GoalNext api={api} goal={goal} lead={leads.get(goal.lead_id)} activities={data.acts} today={today} editable={mine && check.wonKwh < Number(goal.goal_kwh)} onAdded={(rows) => onActs([...data.acts, ...rows])} onError={onError} />}
                 onSaved={(g) => onGoals(data.goals.map((x) => (x.id === g.id ? g : x)))}
                 onRemoved={() => onGoals(data.goals.filter((x) => x.id !== goal.id))}
                 onError={onError}
@@ -578,6 +607,7 @@ function GoalItem({
   data,
   month,
   editable,
+  decide,
   next,
   onSaved,
   onRemoved,
@@ -590,6 +620,8 @@ function GoalItem({
   lead: Lead | undefined;
   month: string;
   editable: boolean;
+  /** KAN-273: approve or decline (admin). */
+  decide: React.ReactNode;
   next: React.ReactNode;
   onSaved: (g: Goal) => void;
   onRemoved: () => void;
@@ -626,11 +658,13 @@ function GoalItem({
       <span className="flex flex-wrap items-center gap-2 font-medium text-genie-text">
         {lead?.name ?? 'Lead no longer yours'}
         <StagePill stage={check.stage} />
+        {goal.added_status && <AddedPill status={goal.added_status} />}
         {dealer && <span className="text-sm font-normal text-genie-text-secondary">Dealer, per month</span>}
       </span>
       <GoalSummary goal={goal} />
+      {goal.added_status === 'declined' && goal.added_comment && <KindNotice title="Why the admin declined it" next={goal.added_comment} />}
       <p className="text-sm text-genie-text-secondary">
-        Counts {kwhText(check.weightedKwh)} ({check.chance} %){check.wonKwh > 0 ? ` · won ${kwhText(check.wonKwh)}` : ''}
+        {goalCounts(goal) ? 'Counts' : 'Not counted yet; would count'} {kwhText(check.weightedKwh)} ({check.chance} %){check.wonKwh > 0 ? ` · won ${kwhText(check.wonKwh)}` : ''}
       </p>
       {goal.note && <p className="text-sm text-genie-text-secondary">Note: {goal.note}</p>}
       {reached ? <p className="text-sm font-medium text-genie-success-fg">Goal reached.</p> : next}
@@ -639,6 +673,7 @@ function GoalItem({
           {w}
         </p>
       ))}
+      {decide}
       {editable && !draft && (
         <div className="flex flex-wrap items-center gap-x-4">
           <LinkButton onClick={() => setDraft(toGoalInput(goal, lead))}>Change</LinkButton>
@@ -663,9 +698,42 @@ function GoalItem({
   );
 }
 
+/** KAN-273: the admin approves or declines one goal added after the plan was approved. */
+function DecideAdded({ api, goal, onDecided, onError }: { api: GoalsApi; goal: Goal; onDecided: () => Promise<void>; onError: (m: string | null) => void }) {
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const decide = async (approve: boolean) => {
+    setBusy(true);
+    onError(null);
+    try {
+      await api.decideAddedGoal(goal.id, approve, reason.trim() || null, goal.updated_at ?? null);
+      await onDecided();
+    } catch (e) {
+      onError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-3 rounded-genie-md border border-genie-border p-3">
+      <Field label="Reason (needed to decline)" className="w-full">
+        <VoiceInput voiceLabel="Reason" value={reason} maxLength={300} autoComplete="off" placeholder="Why this goal is not accepted" onValueChange={(v) => setReason(v)} />
+      </Field>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => decide(true)}>
+          Approve goal
+        </button>
+        <button type="button" className="genie-btn-secondary" disabled={busy || !reason.trim()} onClick={() => decide(false)}>
+          Decline
+        </button>
+      </div>
+    </div>
+  );
+}
+
 const emptyGoal = (month: string): GoalInput => ({ lead_id: '', lines: [{ pack_id: '', quantity: '' }], warranty_id: '', revenue: '', close_by: lastDay(month), note: '' });
 
-function AddGoal({ api, data, month, ownerId, goals, startLead, onAdded, onError }: { api: GoalsApi; data: Data; month: string; ownerId: string; goals: Goal[]; startLead?: string; onAdded: (g: Goal, p: Plan) => void; onError: (m: string | null) => void }) {
+function AddGoal({ approved, selfApprove, api, data, month, ownerId, goals, startLead, onAdded, onError }: { /** KAN-273: the plan is approved already. */ approved: boolean; selfApprove?: boolean; api: GoalsApi; data: Data; month: string; ownerId: string; goals: Goal[]; startLead?: string; onAdded: (g: Goal, p: Plan) => void; onError: (m: string | null) => void }) {
   const options = plannableLeads(data.leads, ownerId, goals);
   const [draft, setDraft] = useState<GoalInput>(() => {
     const lead = startLead ? options.find((l) => l.id === startLead) : undefined;
@@ -709,6 +777,11 @@ function AddGoal({ api, data, month, ownerId, goals, startLead, onAdded, onError
       <div>
         <h3 className="genie-card-title">Add a goal</h3>
         <p className="text-sm text-genie-text-secondary">Choose a lead you expect to close in {monthName(month)}, then the batteries and warranty you expect to sell. kWh and price come from them.</p>
+        {approved && (
+          <p className="text-sm font-medium text-genie-text">
+            {selfApprove ? 'Your plan is approved already: a goal you add now counts at once.' : 'Your plan is approved already: a goal you add now goes to the admin and counts once approved. Your approved goals keep counting.'}
+          </p>
+        )}
       </div>
       <Field label="Lead" className="w-full">
         <select className={field} value={draft.lead_id} onChange={(e) => pick(e.target.value)}>

@@ -16,8 +16,8 @@ import { kwhText, sumKwh } from '../../lib/energy/index.ts';
 import { ConfirmButton, ErrorBox, Field, KindNotice, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
 import VoiceInput from '../VoiceInput.tsx';
 import type { Goal, GoalInput, GoalPlan as GoalPlanRow, GoalRow } from '../../lib/salesGoals/index.ts';
-import { PLAN_STATUS_LABELS, canEditGoals, cleanGoal, goalPreview, goalProblem, suggestGoal, toGoalInput } from '../../lib/salesGoals/index.ts';
-import { GoalFields, GoalSummary, PlanStatusPill } from './GoalPlan.tsx';
+import { PLAN_STATUS_LABELS, canAddGoals, canChangeGoal, canEditGoals, cleanGoal, goalPreview, goalProblem, suggestGoal, toGoalInput } from '../../lib/salesGoals/index.ts';
+import { AddedPill, GoalFields, GoalSummary, PlanStatusPill } from './GoalPlan.tsx';
 import { useWarranties } from './Orders.tsx';
 import { addMonths, monthName, thisMonth } from '../../lib/salesTargets/index.ts';
 import type { Activity } from '../../lib/salesActivities/index.ts';
@@ -900,7 +900,8 @@ export function LeadGoalCard({
   const { goal, plan } = byMonth[month] ?? { goal: null, plan: null };
   const patch = (p: Partial<{ goal: Goal; plan: GoalPlanRow }>) => setByMonth((d) => ({ ...d, [month]: { ...(d?.[month] ?? { goal: null, plan: null }), ...p } }));
 
-  const editable = mine && canEditGoals(plan);
+  // KAN-273: a goal can be added to an approved plan; the admin approves that goal
+  const editable = mine && (goal ? canChangeGoal(plan, goal) : canAddGoals(plan));
   const preview = draft ? goalPreview(draft, packs, warranties, rates) : null;
   const problem = draft && preview ? goalProblem(draft, month, preview) : null;
   const save = async () => {
@@ -955,7 +956,9 @@ export function LeadGoalCard({
 
       {goal && !draft && (
         <div>
+          {goal.added_status && <AddedPill status={goal.added_status} />}
           <GoalSummary goal={goal} />
+          {goal.added_status === 'declined' && goal.added_comment && <KindNotice title="Why the admin declined it" next={goal.added_comment} />}
           {goal.note && <p className="text-sm text-genie-text-secondary">Note: {goal.note}</p>}
         </div>
       )}
@@ -974,12 +977,15 @@ export function LeadGoalCard({
         </div>
       )}
 
+      {mine && !draft && editable && status === 'approved' && !goal && (
+        <p className="text-sm text-genie-text-secondary">Your plan is approved already: a goal you add now counts once it is approved. Your approved goals keep counting.</p>
+      )}
       {mine && !draft && editable && (
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" className="genie-btn-secondary" onClick={() => setDraft(goal ? toGoalInput(goal, lead) : suggestGoal(lead, month))}>
             {goal ? 'Change goal' : `Set a goal for ${monthName(month)}`}
           </button>
-          {goal && onOpenPlan && <LinkButton onClick={() => onOpenPlan(lead.id, month)}>Submit in Plan my month</LinkButton>}
+          {goal && canEditGoals(plan) && onOpenPlan && <LinkButton onClick={() => onOpenPlan(lead.id, month)}>Submit in Plan my month</LinkButton>}
         </div>
       )}
       {mine && !draft && !editable && (

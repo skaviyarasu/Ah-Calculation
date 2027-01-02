@@ -4168,7 +4168,7 @@ export const salesGoals = {
   },
 
   async listGoals(month) {
-    return (spData(await supabase.from('sp_goals').select('id, owner_id, month, lead_id, goal_kwh, goal_revenue, close_by, note, lines, warranty_id, warranty_name').eq('month', month).order('close_by')) || []).map(toGoal)
+    return (spData(await supabase.from('sp_goals').select('id, owner_id, month, lead_id, goal_kwh, goal_revenue, close_by, note, lines, warranty_id, warranty_name, added_status, added_comment, updated_at').eq('month', month).order('close_by')) || []).map(toGoal)
   },
 
   async listPlanEvents(month) {
@@ -4192,6 +4192,11 @@ export const salesGoals = {
 
   async removeGoal(id) {
     spData(await supabase.from('sp_goals').delete().eq('id', id))
+  },
+
+  /** KAN-273: the admin approves or declines a goal added after the plan was approved; seenAt = the version they looked at. */
+  async decideAddedGoal(id, approve, comment, seenAt) {
+    spData(await supabase.rpc('sp_decide_added_goal', { p_goal_id: id, p_approve: approve, p_comment: comment, p_seen_at: seenAt }))
   },
 
   /** Submit / reopen (salesperson) or approve / send back with a comment (admin). */

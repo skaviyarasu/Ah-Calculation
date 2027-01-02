@@ -3,7 +3,7 @@ import type { Pack, Rate, Warranty } from '../../src/lib/priceCalculator/index.t
 import type { Lead } from '../../src/lib/salesLeads/index.ts';
 import { DEFAULT_CHANCES } from '../../src/lib/salesLeads/needs.ts';
 import type { Order } from '../../src/lib/salesTargets/index.ts';
-import { canEditGoals, checkGoal, cleanGoal, goalLinesText, goalPreview, goalProblem, lastDay, plannableLeads, suggestGoal, summarize, toGoalInput } from '../../src/lib/salesGoals/index.ts';
+import { canAddGoals, canChangeGoal, canEditGoals, checkGoal, cleanGoal, goalCounts, goalLinesText, goalPreview, goalProblem, lastDay, plannableLeads, suggestGoal, summarize, toGoalInput } from '../../src/lib/salesGoals/index.ts';
 
 const packs: Pack[] = [{ id: 'a', chemistry: 'LFP', voltage_v: 48, capacity_ah: 30, active: true }];
 const rates: Rate[] = [{ chemistry: 'LFP', rate_per_wh: 10, gst_pct: 18, updated_at: '' }];
@@ -106,5 +106,18 @@ describe('checks', () => {
   it('plannable leads: own, not lost, without a goal', () => {
     const ls = [lead({ id: 'x', name: 'B' }), lead({ id: 'y', name: 'A' }), lead({ id: 'z', stage: 'lost' }), lead({ id: 'w', owner_id: 'bala' })];
     expect(plannableLeads(ls, 'anu', [{ lead_id: 'x' }]).map((l) => l.id)).toEqual(['y']);
+  });
+});
+
+describe('KAN-273: goals added after the plan is approved', () => {
+  it('can be added to an approved plan, not to one waiting for approval', () => {
+    expect([null, 'draft', 'sent_back', 'approved', 'submitted'].map((s) => canAddGoals(s ? { status: s as 'draft' } : null))).toEqual([true, true, true, true, false]);
+  });
+  it('approved goals stay locked; a waiting or declined one can change and does not count', () => {
+    const all = [{ added_status: null }, {}, { added_status: 'approved' as const }, { added_status: 'waiting' as const }, { added_status: 'declined' as const }];
+    expect(all.map((g) => canChangeGoal({ status: 'approved' }, g))).toEqual([false, false, false, true, true]);
+    expect(all.map((g) => canChangeGoal({ status: 'submitted' }, g))).toEqual([false, false, false, false, false]);
+    expect(all.map((g) => canChangeGoal({ status: 'draft' }, g))).toEqual([true, true, true, true, true]);
+    expect(all.map(goalCounts)).toEqual([true, true, true, false, false]);
   });
 });

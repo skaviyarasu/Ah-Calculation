@@ -255,6 +255,7 @@ function MyView({ d, me }: { d: MonthData; me: string }) {
           </div>
           <PlanStatusPill status={p.plan?.status ?? null} />
         </div>
+        {p.addedWaiting > 0 && <p className="text-sm text-genie-text-secondary">{p.addedWaiting} added {p.addedWaiting === 1 ? 'goal waits' : 'goals wait'} for the admin's approval.</p>}
         {p.goals.length > 0 && !p.goalsCounted && <KindNotice title="Goals do not count yet" next="They count once the admin approves your plan in Plan my month." />}
         {atRisk.length > 0 && <ul className="flex flex-col divide-y divide-genie-border">{atRisk.map((g) => <GoalRow key={g.goal.id} g={g} />)}</ul>}
         {others.length > 0 && (

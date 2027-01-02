@@ -39,7 +39,14 @@ export interface Goal {
   lines?: GoalLine[] | null;
   warranty_id?: string | null;
   warranty_name?: string | null;
+  /** KAN-273: added after the plan was approved: the admin decides it on its own. Null = part of the plan. */
+  added_status?: AddedStatus | null;
+  /** Why the admin declined it. */
+  added_comment?: string | null;
+  updated_at?: string;
 }
+export type AddedStatus = 'waiting' | 'approved' | 'declined';
+export const ADDED_STATUS_LABELS: Record<AddedStatus, string> = { waiting: 'Waiting for approval', approved: 'Added later, approved', declined: 'Declined' };
 
 export interface PlanEvent {
   id: string;
@@ -57,6 +64,13 @@ export interface PlanEvent {
 export const PLAN_STATUS_LABELS: Record<PlanStatus, string> = { draft: 'Draft', submitted: 'Waiting for approval', approved: 'Approved', sent_back: 'Sent back' };
 /** Goals can be changed while the plan is a draft or sent back (or before there is a plan). */
 export const canEditGoals = (plan: Pick<GoalPlan, 'status'> | null | undefined): boolean => !plan || plan.status === 'draft' || plan.status === 'sent_back';
+/** KAN-273: a goal can also be added to an approved plan (the admin approves that goal); not while the plan waits for approval. */
+export const canAddGoals = (plan: Pick<GoalPlan, 'status'> | null | undefined): boolean => canEditGoals(plan) || plan?.status === 'approved';
+/** In an approved plan only a goal added later that is waiting or declined can change. */
+export const canChangeGoal = (plan: Pick<GoalPlan, 'status'> | null | undefined, goal: Pick<Goal, 'added_status'>): boolean =>
+  canEditGoals(plan) || (plan?.status === 'approved' && !goalCounts(goal));
+/** A goal that belongs to the plan: not one added later that is still waiting, or was declined. */
+export const goalCounts = (goal: Pick<Goal, 'added_status'>): boolean => goal.added_status !== 'waiting' && goal.added_status !== 'declined';
 
 /** Last day of the month, "2027-01-31". */
 export const lastDay = (month: string): string => {

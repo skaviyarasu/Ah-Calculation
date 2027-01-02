@@ -3,7 +3,7 @@ import type { Lead } from '../../lib/salesLeads/index.ts';
 import type { Stage } from '../../lib/salesLeads/needs.ts';
 import { STAGES } from '../../lib/salesLeads/needs.ts';
 import type { Goal, GoalPlan } from '../../lib/salesGoals/index.ts';
-import { PLAN_STATUS_LABELS } from '../../lib/salesGoals/index.ts';
+import { PLAN_STATUS_LABELS, goalCounts } from '../../lib/salesGoals/index.ts';
 import type { Order, Target } from '../../lib/salesTargets/index.ts';
 import type { MeetingRow } from '../../lib/salesActivities/meeting.ts';
 import { meetingRow, meetingTotal } from '../../lib/salesActivities/meeting.ts';
@@ -694,7 +694,7 @@ function MyToday({ api, data, me, today, onActs, onChallenges, onError }: { api:
   const mine = data.acts.filter((a) => a.owner_id === me);
   const b = todayBuckets(mine, today);
   const leads = new Map(data.leads.map((l) => [l.id, l]));
-  const needing = goalsNeedingActivity(data.goals.filter((g) => g.owner_id === me), mine, today, reachedBy(data.orders));
+  const needing = goalsNeedingActivity(data.goals.filter((g) => g.owner_id === me && goalCounts(g)), mine, today, reachedBy(data.orders));
   const open = data.challenges.filter((c) => c.owner_id === me && c.status === 'open');
   return (
     <>
@@ -854,7 +854,7 @@ function MeetingPeople({ api, data, today, onError }: { api: TodayApi; data: Tod
     return {
       row: meetingRow(p, month, data),
       b: todayBuckets(acts, today),
-      needing: goalsNeedingActivity(data.goals.filter((g) => g.owner_id === p.user_id), acts, today, reached),
+      needing: goalsNeedingActivity(data.goals.filter((g) => g.owner_id === p.user_id && goalCounts(g)), acts, today, reached),
     };
   });
   const total = meetingTotal(rows.map((r) => r.row));
