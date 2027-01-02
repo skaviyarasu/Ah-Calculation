@@ -57,6 +57,8 @@ import ProductionLine from '../../src/components/production/ProductionLine.tsx';
 import { PRODUCTION_NOW, productionApi } from './productionFixtures.ts';
 import Materials from '../../src/components/materials/Materials.tsx';
 import { materialsApi } from './materialsFixtures.ts';
+import Billing from '../../src/components/billing/Billing.tsx';
+import { BILLING_NOW, billingApi } from './billingFixtures.ts';
 import Supermarket from '../../src/components/supermarket/Supermarket.tsx';
 import { EVERYTHING, PLANNER, SALES, SUPERMARKET_NOW, supermarketApi } from './supermarketFixtures.ts';
 import PullToRefresh from '../../src/components/PullToRefresh.tsx';
@@ -140,6 +142,10 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'supermarket-stock': { label: 'Supermarket', render: () => <Supermarket api={supermarketApi} access={SALES} meId="u-me" nowMs={SUPERMARKET_NOW} initialTab="stock" /> },
   'supermarket-my-blocks': { label: 'Supermarket', render: () => <Supermarket api={supermarketApi} access={SALES} meId="u-me" nowMs={SUPERMARKET_NOW} initialTab="blocks" /> },
   'supermarket-blocks': { label: 'Supermarket', render: () => <Supermarket api={supermarketApi} access={EVERYTHING} meId="u-me" nowMs={SUPERMARKET_NOW} initialTab="blocks" /> },
+  // Billing: accounts, and the sales admin.
+  'billing-open': { label: 'Billing', render: () => <Billing api={billingApi} access={{ canBill: true, canPrice: false }} nowMs={BILLING_NOW} /> },
+  'billing-admin': { label: 'Billing', render: () => <Billing api={billingApi} access={{ canBill: true, canPrice: true }} nowMs={BILLING_NOW} /> },
+  'billing-billed': { label: 'Billing', render: () => <Billing api={billingApi} access={{ canBill: true, canPrice: false }} nowMs={BILLING_NOW} initialTab="billed" /> },
   'supermarket-store': { label: 'Supermarket', render: () => <Supermarket api={supermarketApi} access={PLANNER} meId="u-me" nowMs={SUPERMARKET_NOW} initialTab="store" /> },
   'pack-balancing': { label: 'Pack balancing', render: () => <PackBalancing initial={PACK_BALANCING_SAMPLE} /> },
   'pack-balancing-result': { label: 'Pack balancing', render: () => <PackBalancing initial={PACK_BALANCING_SAMPLE} iterateOnOpen /> },

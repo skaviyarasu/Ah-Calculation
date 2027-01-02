@@ -1,5 +1,7 @@
 import type { SupermarketApi, SupermarketData } from '../../src/components/supermarket/Supermarket.tsx';
 
+import { billingApi } from './billingFixtures.ts';
+
 /** Supermarket sample data (not real): two battery models with stock, one without; a block, a confirmed order, an ended one. */
 export const SUPERMARKET_NOW = Date.parse('2026-12-30T08:30:00Z');
 const at = (min: number) => new Date(SUPERMARKET_NOW + min * 60000).toISOString();
@@ -39,13 +41,22 @@ const data: SupermarketData = {
     unit(7, 'm1', 'before_packing', { number: 'WO-2026-0004-01', reserved: true, mf_pack_id: 'p1', on_line: true }),
     ...[8, 9, 10, 11].map((n) => unit(n, 'm2', 'finished')),
   ],
+  terms: [
+    { block_id: 'b1', contact_id: null, contact_name: null, prices: {}, warranty: {}, dispatched: 0, billed: 0, invoices: null },
+    { block_id: 'b2', contact_id: 'c1', contact_name: 'Kumar Batteries', prices: { m1: 48500 }, warranty: { m1: { replacement: 24, service: 12 } }, dispatched: 2, billed: 1, invoices: 'G/2026-27/0412' },
+    { block_id: 'b4', contact_id: null, contact_name: null, prices: {}, warranty: {}, dispatched: 0, billed: 0, invoices: null },
+    { block_id: 'b3', contact_id: null, contact_name: null, prices: {}, warranty: {}, dispatched: 0, billed: 0, invoices: null },
+  ],
   names: { 'u-me': 'Anu', 'u-2': 'Bala' },
 };
 
 const noop = async () => undefined;
 export const supermarketApi: SupermarketApi = {
   load: async () => structuredClone(data),
-  block: async () => 'b9', confirm: noop, askWorkOrder: async () => 'b9', release: noop, extend: noop, loadStock: async (_m, _s, n) => n, markPacked: noop, dispatch: noop, remove: noop, free: noop,
+  customers: billingApi.customers,
+  saveCustomer: billingApi.saveCustomer,
+  setTerms: async (id, contact_id, prices, warranty) => void Object.assign(data.terms.find((t) => t.block_id === id) ?? {}, { contact_id, prices, warranty }),
+  block: async () => 'b9', confirm: async (id) => void Object.assign(data.blocks.find((b) => b.id === id) ?? {}, { status: 'confirmed' }), askWorkOrder: async () => 'b9', release: noop, extend: noop, loadStock: async (_m, _s, n) => n, markPacked: noop, dispatch: noop, remove: noop, free: noop,
 };
 export const SALES = { canBlock: true, canLead: false, canManage: false, canPack: false };
 export const PLANNER = { canBlock: false, canLead: false, canManage: true, canPack: true };

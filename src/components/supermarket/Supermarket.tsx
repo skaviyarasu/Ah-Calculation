@@ -4,6 +4,11 @@ import { modelLabel } from '../../lib/production/index.ts';
 import { loadErrorText, readWithRetry, unsavedText } from '../../lib/connection.ts';
 import type { Block, BlockLine, BlockRequest, BlockState, OrderLineInput, StockCount, StockRow, StockStage, Unit } from '../../lib/supermarket/index.ts';
 import { STAGE_LABEL, blockState, checkOrder, isOpenBlock, loadProblem, orderProblem, requestText, serialList, stockRows, timeLeft } from '../../lib/supermarket/index.ts';
+import type { OrderTerms, Warranty } from '../../lib/billing/index.ts';
+import { hasAllPrices, warrantyText } from '../../lib/billing/index.ts';
+import { inr } from '../../lib/priceCalculator/index.ts';
+import type { CustomersApi } from '../billing/Terms.tsx';
+import { TermsForm } from '../billing/Terms.tsx';
 import { Tabs, showDate } from '../production/productionParts.tsx';
 import { ConfirmButton, ErrorBox, Field, KindNotice, LinkButton, errorText, field } from '../vehicleService/ui.tsx';
 
@@ -16,15 +21,19 @@ export interface SupermarketData {
   /** work order requests of orders that were short */
   requests: BlockRequest[];
   units: Unit[];
+  /** customer, prices and billing of the orders (sales: the own ones; sales admin: all) */
+  terms: OrderTerms[];
   /** who blocked: user id -> name */
   names: Record<string, string>;
 }
 
-export interface SupermarketApi {
+export interface SupermarketApi extends CustomersApi {
   load(): Promise<SupermarketData>;
   block(customer: string, lines: { pack_model_id: string; wanted: number; block: number }[], note: string): Promise<string>;
   /** neededOn ('' = not said): for what is short, sent to the planner as a work order request */
   confirm(blockId: string, neededOn: string): Promise<void>;
+  /** customer, and price of one battery before GST and warranty for each model; also for what has left but is not billed */
+  setTerms(blockId: string, customerId: string, prices: Record<string, number>, warranty: Record<string, Warranty>): Promise<void>;
   /** nothing is free: the whole order goes to the planner */
   askWorkOrder(customer: string, lines: { pack_model_id: string; quantity: number }[], neededOn: string, note: string): Promise<string>;
   release(blockId: string, reason: string): Promise<void>;
@@ -152,7 +161,7 @@ export default function Supermarket({ api, access, meId, nowMs, initialTab }: { 
                 const ok = await act(() => api.block(customer, lines, note));
                 if (ok) {
                   setTab('blocks');
-                  setDone(`${count(lines.reduce((n, l) => n + l.block, 0))} blocked for 1 hour for ${customer}. Confirm the order before the time is over.`);
+                  setDone(`${count(lines.reduce((n, l) => n + l.block, 0))} blocked for 1 hour for ${customer}. Confirm the order with its price before the time is over.`);
                 }
                 return ok;
               }}
@@ -160,7 +169,7 @@ export default function Supermarket({ api, access, meId, nowMs, initialTab }: { 
                 const ok = await act(() => api.askWorkOrder(customer, lines, neededOn, note));
                 if (ok) {
                   setTab('blocks');
-                  setDone(`The order of ${count(lines.reduce((n, l) => n + l.quantity, 0))} for ${customer} went to the production planner.`);
+                  setDone(`The order of ${count(lines.reduce((n, l) => n + l.quantity, 0))} for ${customer} went to the production planner. Now add the dealer and the price below.`);
                 }
                 return ok;
               }}
@@ -316,6 +325,8 @@ const STATE_LABEL: Record<Exclude<BlockState, 'blocked'>, string> = { confirmed:
 
 function Blocks({ api, data, access, meId, seesAll, busy, act, now }: { api: SupermarketApi; data: SupermarketData; access: SupermarketAccess; meId: string | null; seesAll: boolean; busy: boolean; act: Act; now: number }) {
   const [show, setShow] = useState<'open' | 'ended'>('open');
+  /** the order whose customer and price are open to change */
+  const [pricing, setPricing] = useState<string | null>(null);
   const list = data.blocks.filter((b) => isOpenBlock(blockState(b, now)) === (show === 'open'));
   const nameOf = (id: string) => {
     const m = data.models.find((x) => x.id === id);
@@ -339,6 +350,10 @@ function Blocks({ api, data, access, meId, seesAll, busy, act, now }: { api: Sup
         const packed = units.filter((u) => u.stage === 'finished');
         const request = data.requests.find((r) => r.block_id === b.id);
         const short = lines.reduce((n, l) => n + l.wanted - l.blocked, 0);
+        const terms = data.terms.find((t) => t.block_id === b.id);
+        const priced = hasAllPrices(terms, lines.map((l) => l.pack_model_id));
+        const canPrice = mine && !!terms && (state === 'confirmed' || terms.billed < terms.dispatched);
+        const termsForm = { api, typedName: b.customer_name, customerId: terms?.contact_id ?? null, models: lines.map((l) => ({ id: l.pack_model_id, label: nameOf(l.pack_model_id), quantity: l.wanted })), prices: terms?.prices ?? {}, warranty: terms?.warranty ?? {}, busy };
         return (
           <section key={b.id} className="genie-card">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -355,9 +370,37 @@ function Blocks({ api, data, access, meId, seesAll, busy, act, now }: { api: Sup
               {lines.map((l) => (
                 <li key={l.pack_model_id}>
                   {nameOf(l.pack_model_id)}: {l.wanted} ordered, {l.blocked} from stock
+                  {terms?.prices[l.pack_model_id] !== undefined ? `, ${inr(terms.prices[l.pack_model_id])} each before GST` : ''}
+                  {terms?.warranty[l.pack_model_id] ? `; warranty ${warrantyText(terms.warranty[l.pack_model_id])}` : ''}
                 </li>
               ))}
             </ul>
+            {terms && terms.dispatched > 0 && (
+              <p className="text-xs text-genie-text-secondary">
+                {terms.dispatched} left, {terms.billed} billed{terms.invoices ? ` (invoice ${terms.invoices})` : ''}
+              </p>
+            )}
+            {canPrice && pricing === b.id && (
+              <TermsForm
+                {...termsForm}
+                saveLabel="Save these terms"
+                onBack={() => setPricing(null)}
+                onSave={async (customerId, prices, warranty) => (await act(() => api.setTerms(b.id, customerId, prices, warranty))) && setPricing(null)}
+              />
+            )}
+            {canPrice && pricing !== b.id && !priced && (
+              <>
+                <KindNotice title="Dealer, price or warranty missing." next="Accounts cannot bill it without them." />
+                <button type="button" className="genie-btn-secondary self-start" disabled={busy} onClick={() => setPricing(b.id)}>
+                  Add price and warranty
+                </button>
+              </>
+            )}
+            {canPrice && pricing !== b.id && priced && (
+              <div>
+                <LinkButton onClick={() => setPricing(b.id)}>Change dealer, price or warranty</LinkButton>
+              </div>
+            )}
             {isOpenBlock(state) && (
               <>
                 {units.length > 0 && (
@@ -374,7 +417,18 @@ function Blocks({ api, data, access, meId, seesAll, busy, act, now }: { api: Sup
                   short > 0 && <p className="text-sm font-semibold text-genie-danger-fg">{short} short: {state === 'blocked' ? 'goes to the production planner when you confirm' : 'needs a work order'}</p>
                 )}
                 <div className="flex flex-wrap gap-2">
-                  {mine && state === 'blocked' && <ConfirmOrder short={short} busy={busy} onConfirm={(neededOn) => act(() => api.confirm(b.id, neededOn))} />}
+                  {mine && state === 'blocked' && (
+                    <ConfirmOrder
+                      short={short}
+                      terms={termsForm}
+                      onConfirm={(customerId, prices, warranty, neededOn) =>
+                        act(async () => {
+                          await api.setTerms(b.id, customerId, prices, warranty);
+                          await api.confirm(b.id, neededOn);
+                        })
+                      }
+                    />
+                  )}
                   {access.canLead && state === 'blocked' && (
                     <button type="button" className="genie-btn-secondary" disabled={busy} onClick={() => act(() => api.extend(b.id))}>
                       Give 1 more hour
@@ -409,26 +463,20 @@ function NeededBy({ value, onChange }: { value: string; onChange: (v: string) =>
   );
 }
 
-/** Confirms at once; when batteries are short it first asks until when they are needed. */
-function ConfirmOrder({ short, busy, onConfirm }: { short: number; busy: boolean; onConfirm: (neededOn: string) => Promise<boolean> }) {
+/** Asks the customer, and the price and warranty of each battery first; when batteries are short, also until when they are needed. */
+function ConfirmOrder({ short, terms, onConfirm }: { short: number; terms: Omit<React.ComponentProps<typeof TermsForm>, 'saveLabel' | 'onSave' | 'onBack'>; onConfirm: (customerId: string, prices: Record<string, number>, warranty: Record<string, Warranty>, neededOn: string) => Promise<boolean> }) {
   const [asking, setAsking] = useState(false);
   const [neededOn, setNeededOn] = useState('');
   if (!asking)
     return (
-      <button type="button" className="genie-btn-primary" disabled={busy} onClick={() => (short ? setAsking(true) : onConfirm(''))}>
+      <button type="button" className="genie-btn-primary" disabled={terms.busy} onClick={() => setAsking(true)}>
         Confirm order
       </button>
     );
   return (
-    <div className="flex w-full flex-wrap items-end gap-2">
-      <NeededBy value={neededOn} onChange={setNeededOn} />
-      <button type="button" className="genie-btn-primary" disabled={busy} onClick={() => onConfirm(neededOn)}>
-        Confirm and send {short} to production
-      </button>
-      <button type="button" className="genie-btn-secondary" onClick={() => setAsking(false)}>
-        Back
-      </button>
-    </div>
+    <TermsForm {...terms} saveLabel={short ? `Confirm and send ${short} to production` : 'Confirm order'} onSave={(customerId, prices, warranty) => onConfirm(customerId, prices, warranty, neededOn)} onBack={() => setAsking(false)}>
+      {short > 0 && <NeededBy value={neededOn} onChange={setNeededOn} />}
+    </TermsForm>
   );
 }
 

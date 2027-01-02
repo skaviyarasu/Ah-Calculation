@@ -28,6 +28,7 @@ import PriceRates from "./components/sales/PriceRates";
 import Leads from "./components/sales/Leads";
 import ExpoLeads from "./components/marketing/ExpoLeads";
 import ProductionLine from "./components/production/ProductionLine";
+import Billing from "./components/billing/Billing";
 import Supermarket from "./components/supermarket/Supermarket";
 import Materials from "./components/materials/Materials";
 import Targets from "./components/sales/Targets";
@@ -44,11 +45,12 @@ import { useBranch } from "./hooks/useBranch";
 import { useCellGroupingAccess } from "./hooks/useCellGroupingAccess";
 import { useVehicleServiceAccess } from "./hooks/useVehicleServiceAccess";
 import { useSalesAccess } from "./hooks/useSalesAccess";
+import { useBillingAccess } from "./hooks/useBillingAccess";
 import { useMarketingAccess } from "./hooks/useMarketingAccess";
 import { useProductionAccess } from "./hooks/useProductionAccess";
 import { useJobOptimizerAccess } from "./hooks/useJobOptimizerAccess";
 import { landingView } from "./lib/landing";
-import { auth, cellGrouping, expoLeads, materials, priceCalculator, production, salesActivities, salesDashboard, salesGoals, salesLeads, salesTargets, supermarket, vehicleService } from "./lib/supabase";
+import { auth, billing, cellGrouping, expoLeads, materials, priceCalculator, production, salesActivities, salesDashboard, salesGoals, salesLeads, salesTargets, supermarket, vehicleService } from "./lib/supabase";
 import { ROLE_METADATA } from "./constants/rolePermissionMatrix";
 
 // Office-network restriction for Group cells (database/20_cell_grouping_office_network.sql)
@@ -226,6 +228,14 @@ function MainApp() {
     [canUsePriceCalculator, canAdminSales, canManageWorkOrders, canRecordProduction]
   );
 
+  // Billing (supermarket phase 3): accounts fills in the Busy invoice; the sales admin sees it too.
+  const { canBill, canPrice, loading: billingLoading } = useBillingAccess(isAdmin, loading);
+  const canViewBilling = canBill || canPrice;
+  useEffect(() => {
+    if (!billingLoading && currentView === "billing" && !canViewBilling) setCurrentView("ah-balancer");
+  }, [currentView, canViewBilling, billingLoading]);
+  const billingAccess = useMemo(() => ({ canBill, canPrice }), [canBill, canPrice]);
+
   // Redirect away from inventory/accounting views if user doesn't have permission
   useEffect(() => {
     const restrictedViews = ["inventory", "accounting"];
@@ -311,6 +321,7 @@ function MainApp() {
           ...(canUsePriceCalculator ? [{ id: "sales-plan", label: "Plan my month", description: "Goals on your leads toward the month's kWh target; admin approves (KAN-146)" }] : []),
           ...(canUsePriceCalculator ? [{ id: "sales-targets", label: "Targets", description: "Monthly kWh and revenue target against orders won (KAN-145)" }] : []),
           ...(canUsePriceCalculator ? [{ id: "supermarket", label: "Supermarket", description: "Batteries in stock: check an order, block stock for 1 hour, confirm or release" }] : []),
+          ...(canViewBilling ? [{ id: "billing", label: "Billing", description: "Batteries that left and are not billed yet; fill in the Busy invoice number" }] : []),
           ...(canUsePriceCalculator ? [{ id: "sales-price-lists", label: "Price lists", description: "Choose the lead, tick the batteries, send the price list; price lists sent (KAN-143)" }] : []),
           ...(canUsePriceCalculator ? [{ id: "sales-leads", label: "Leads", description: "Your leads, the batteries they want and their price lists (KAN-141)" }] : []),
           ...(canUsePriceCalculator ? [{ id: "sales-price-calculator", label: "Price calculator", description: "Price of LFP and NMC packs: V × Ah × price per Wh, with 18% GST" }] : []),
@@ -342,7 +353,7 @@ function MainApp() {
       },
     ].filter((group) => group.items.length > 0),
     touchOnly
-  ), [canViewInventory, isAdmin, canUseJobOptimizer, canAdminGrading, canUseCellGrouping, canViewJobCards, canManageJobCards, canManageServiceSetup, canRecordOwnWork, canSeeCost, canUsePriceCalculator, canManagePrices, canRecordExpoLeads, canViewProduction, canManageWorkOrders, touchOnly]);
+  ), [canViewInventory, isAdmin, canUseJobOptimizer, canAdminGrading, canUseCellGrouping, canViewJobCards, canManageJobCards, canManageServiceSetup, canRecordOwnWork, canSeeCost, canUsePriceCalculator, canManagePrices, canRecordExpoLeads, canViewProduction, canManageWorkOrders, canViewBilling, touchOnly]);
 
   // KAN-112: a page restored after a refresh that is not in the menu (any more) goes to the default page:
   // Job Optimizer when the person may use it (KAN-168), else the first page in their menu (on a phone or
@@ -559,6 +570,7 @@ function MainApp() {
             )}
             {currentView === "materials" && canManageWorkOrders && <Materials api={materials} />}
             {currentView === "supermarket" && canViewSupermarket && <Supermarket api={supermarket} access={supermarketAccess} meId={currentUser?.id ?? null} />}
+            {currentView === "billing" && canViewBilling && <Billing api={billing} access={billingAccess} />}
             {currentView === "production-line" && canViewProduction && <ProductionLine api={production} isAdmin={canAdminProduction} canRecord={canRecordProduction} canManageOrders={canManageWorkOrders} />}
             {currentView === "inventory" && <InventoryManagement />}
             {currentView === "accounting" && <AccountingDashboard />}

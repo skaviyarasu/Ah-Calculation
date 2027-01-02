@@ -4505,18 +4505,71 @@ const allRows = async (page) => {
 const newWorkOrder = async ({ kind, customer_name, customer_phone, promised_on, note, lines }, release, shortReason) =>
   spData(await supabase.rpc('mf_new_work_order', { p_kind: kind, p_customer: customer_name || null, p_phone: customer_phone || null, p_promised: promised_on, p_note: note || null, p_lines: lines, p_release: release, p_reason: shortReason || null }))
 
+/** The customer list (contacts), as billing shows it; archived ones left out. */
+const loadCustomers = async () => {
+  const rows = await allRows((from, to) =>
+    supabase.from('contacts').select('id, company_name, contact_name, phone, mobile, gstin, address_line1, address_line2, city, state, postal_code, status').eq('contact_type', 'customer').order('id').range(from, to)
+  )
+  return rows
+    .filter((c) => c.status !== 'archived')
+    .map((c) => ({
+      id: c.id, name: c.company_name?.trim() || c.contact_name, person: c.contact_name, phone: c.phone || c.mobile || null, gstin: c.gstin || null,
+      address: [c.address_line1, c.address_line2].filter(Boolean).join(', ') || null, city: c.city || null, state: c.state || null, pin: c.postal_code || null
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+const saveCustomer = async (id, customer) => spData(await supabase.rpc('bi_save_customer', { p_id: id, p_customer: customer }))
+
+// Billing (supermarket phase 3): every dispatch is one entry to bill; the invoice is made in Busy (migration 20270101090000_billing).
+export const billing = {
+  /** canBill: accounts fills in the invoice; canPrice: sales admin. */
+  async getAccess() {
+    const check = async (what) => {
+      const { data, error } = await supabase.rpc('bi_can', { p_what: what })
+      if (error) {
+        console.error(`Error checking billing ${what}:`, error)
+        return false
+      }
+      return Boolean(data)
+    }
+    const [canBill, canPrice] = await Promise.all([check('bill'), check('price')])
+    return { canBill, canPrice }
+  },
+
+  /** Still to bill, and billed in the last 120 days. */
+  async list() {
+    const rows = await allRows((from, to) => supabase.rpc('bi_dispatch_list').order('number').range(from, to))
+    return rows.map((d) => ({
+      ...d,
+      lines: (d.lines || []).map((l) => ({ ...l, voltage_v: Number(l.voltage_v), capacity_ah: Number(l.capacity_ah), unit_price: l.unit_price === null ? null : Number(l.unit_price), gst_pct: Number(l.gst_pct) }))
+    }))
+  },
+
+  customers: () => loadCustomers(),
+  saveCustomer: (id, customer) => saveCustomer(id, customer),
+
+  async markBilled(dispatchId, invoiceNo, date) {
+    spData(await supabase.rpc('bi_mark_billed', { p_dispatch: dispatchId, p_invoice: invoiceNo, p_date: date }))
+  },
+
+  async setDispatchTerms(dispatchId, customerId, prices, warranty) {
+    spData(await supabase.rpc('bi_set_dispatch_terms', { p_dispatch: dispatchId, p_contact: customerId, p_prices: prices, p_warranty: warranty }))
+  }
+}
+
 export const supermarket = {
   /** Stock per battery, the blocks and batteries the user may see (a salesperson: the own ones), and names. */
   async load() {
     const since = new Date(Date.now() - 30 * 86400000).toISOString()
-    const [models, stock, blocks, units, names, requests, progress] = await Promise.all([
+    const [models, stock, blocks, units, names, requests, progress, terms] = await Promise.all([
       supabase.from('sp_packs').select('id, chemistry, voltage_v, capacity_ah, active').order('chemistry').order('voltage_v').order('capacity_ah'),
       supabase.rpc('sm_stock'),
       supabase.from('sm_blocks').select('id, number, customer_name, note, status, expires_at, blocked_by, created_at, end_reason, sm_block_lines(block_id, pack_model_id, wanted, blocked)').or(`status.in.(blocked,confirmed),created_at.gte.${since}`).order('created_at', { ascending: false }),
       allRows((from, to) => supabase.from('sm_units').select(SM_UNIT_COLUMNS).eq('status', 'in_stock').order('number').range(from, to)),
       supabase.rpc('sm_people'),
       allRows((from, to) => supabase.from('mf_requests').select('id, block_id, status, cancel_reason, needed_on').not('block_id', 'is', null).order('number').range(from, to)),
-      allRows((from, to) => supabase.rpc('mf_request_progress').order('request_id').range(from, to))
+      allRows((from, to) => supabase.rpc('mf_request_progress').order('request_id').range(from, to)),
+      allRows((from, to) => supabase.rpc('bi_orders').order('block_id').range(from, to))
     ])
     const blockRows = spData(blocks) || []
     return {
@@ -4529,8 +4582,17 @@ export const supermarket = {
         return { ...r, short: !!p?.short, work_order: p?.work_order ?? null, promised_on: p?.promised_on ?? null, made: Number(p?.made ?? 0), total: Number(p?.total ?? 0) }
       }),
       units: units.map(({ mf_packs: pack, ...u }) => ({ ...u, on_line: pack?.status === 'in_line' })),
+      terms: terms.map((t) => ({ ...t, prices: Object.fromEntries(Object.entries(t.prices || {}).map(([id, p]) => [id, Number(p)])) })),
       names: Object.fromEntries((spData(names) || []).map((n) => [n.user_id, n.name]))
     }
+  },
+
+  customers: () => loadCustomers(),
+  saveCustomer: (id, customer) => saveCustomer(id, customer),
+
+  /** Salesperson or sales admin: customer, and price before GST and warranty of each battery. */
+  async setTerms(blockId, customerId, prices, warranty) {
+    spData(await supabase.rpc('bi_set_order_terms', { p_block: blockId, p_contact: customerId, p_prices: prices, p_warranty: warranty }))
   },
 
   /** Sales: hold free stock for 1 hour; lines [{ pack_model_id, wanted, block }]. Returns the block id. */
