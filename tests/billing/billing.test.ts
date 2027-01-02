@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Customer, Dispatch, DispatchLine, OrderTerms } from '../../src/lib/billing/index.ts';
-import { EMPTY_CUSTOMER, billed, customerInput, customerProblem, daysSince, dispatchTotal, findCustomers, hasAllPrices, invoiceText, priceValue, sameName, taxParts, taxPlace, termsProblem, toBill, todayInIndia } from '../../src/lib/billing/index.ts';
+import { EMPTY_CUSTOMER, billed, customerInput, customerProblem, daysSince, dispatchTotal, findCustomers, hasAllPrices, invoiceText, priceValue, sameName, taxParts, taxPlace, termsProblem, toBill, todayInIndia, warrantyOnInvoice, warrantyText, warrantyValue } from '../../src/lib/billing/index.ts';
 
-const line = (quantity: number, unit_price: number | null, gst_pct = 18, more: Partial<DispatchLine> = {}): DispatchLine => ({ pack_model_id: 'm1', chemistry: 'LFP', voltage_v: 60.8, capacity_ah: 30, quantity, unit_price, gst_pct, serials: ['GN-1', 'SM-00002'], ...more });
+const line = (quantity: number, unit_price: number | null, gst_pct = 18, more: Partial<DispatchLine> = {}): DispatchLine => ({ pack_model_id: 'm1', chemistry: 'LFP', voltage_v: 60.8, capacity_ah: 30, quantity, unit_price, gst_pct, replacement_months: unit_price === null ? null : 24, service_months: unit_price === null ? null : 12, serials: ['GN-1', 'SM-00002'], ...more });
 const ravi: Customer = { id: 'c1', name: 'Ravi Motors', person: 'Ravi', phone: '9840012345', gstin: '33ABCDE1234F1Z5', address: '12 Main Road', city: 'Salem', state: 'Tamil Nadu', pin: '636001' };
 const dispatch = (id: string, left: string, billedAt: string | null = null, lines = [line(2, 40000)]): Dispatch => ({
   id, number: `DS-${id}`, dispatched_at: left, block_id: 'b', order_number: 'BL-2027-0001', salesperson: 'Asha', customer_name: 'ravi', contact: ravi, lines, invoice_no: billedAt ? 'G/1' : null, invoice_date: null, billed_at: billedAt, billed_by: null,
@@ -13,10 +13,12 @@ describe('price and customer of an order', () => {
     expect(['42,500.50', '₹ 42500', '0', '', '12k', '1.234', '-5'].map(priceValue)).toEqual([42500.5, 42500, null, null, null, null, null]);
   });
   it('needs a saved customer and a price for every battery', () => {
-    expect(termsProblem('', ['a'], { a: '5' })).toMatch(/Choose the dealer/);
-    expect(termsProblem('c', ['a', 'b'], { a: '5' })).toMatch(/Type the price/);
-    expect(termsProblem('c', ['a', 'b'], { a: '5', b: '6' })).toBeNull();
-    const terms: OrderTerms = { block_id: 'b', contact_id: 'c', contact_name: 'X', prices: { a: 5 }, dispatched: 0, billed: 0, invoices: null };
+    expect(termsProblem('', ['a'], { a: '5' }, {})).toMatch(/Choose the dealer/);
+    expect(termsProblem('c', ['a', 'b'], { a: '5' }, {})).toMatch(/Type the price/);
+    const w = { replacement: '24', service: '12' };
+    expect(termsProblem('c', ['a', 'b'], { a: '5', b: '6' }, { a: w })).toMatch(/warranty months/);
+    expect(termsProblem('c', ['a', 'b'], { a: '5', b: '6' }, { a: w, b: { replacement: '0', service: '6' } })).toBeNull();
+    const terms: OrderTerms = { block_id: 'b', contact_id: 'c', contact_name: 'X', prices: { a: 5 }, warranty: { a: { replacement: 24, service: 12 } }, dispatched: 0, billed: 0, invoices: null };
     expect([hasAllPrices(terms, ['a']), hasAllPrices(terms, ['a', 'b']), hasAllPrices({ ...terms, contact_id: null }, ['a']), hasAllPrices(undefined, [])]).toEqual([true, false, false, false]);
   });
   it('checks only what is filled in; the name is a must', () => {
@@ -44,7 +46,7 @@ describe('a dispatch to bill', () => {
   });
   it('writes everything Busy needs', () => {
     expect(invoiceText(dispatch('1', '2027-01-01T05:00:00Z'))).toBe(
-      ['Ravi Motors', 'GSTIN: 33ABCDE1234F1Z5', '12 Main Road, Salem, Tamil Nadu, 636001', 'Phone: 9840012345', 'Dispatch DS-1, order BL-2027-0001', '', 'LFP 60.8 V 30 Ah x 2 @ 40000.00 = 80000.00 + 18% GST', 'Serial numbers: GN-1, SM-00002', '', 'Before GST: 80000.00', 'CGST: 7200.00', 'SGST: 7200.00', 'Total: 94400.00'].join('\n'),
+      ['Ravi Motors', 'GSTIN: 33ABCDE1234F1Z5', '12 Main Road, Salem, Tamil Nadu, 636001', 'Phone: 9840012345', 'Dispatch DS-1, order BL-2027-0001', '', 'LFP 60.8 V 30 Ah x 2 @ 40000.00 = 80000.00 + 18% GST', 'Serial numbers: GN-1, SM-00002', 'BATTERY COVERS 3 YEARS WARRANTY', '2 YEARS REPLACEMENT WARRANTY', '1 YEAR SERVICE WARRANTY', 'EVERY 3 MONTHS BATTERY HEALTH', 'NEED TO CHECK', 'NEED YOUR SUPPORT WITHOUT FAIL', 'IF NOT WARRANTY IS VOID', 'WARRANTY WILL NOT COVER', 'INCASE OF WATER LOGGED', 'SHORT CIRCUIT PACK OPENED', '', 'Before GST: 80000.00', 'CGST: 7200.00', 'SGST: 7200.00', 'Total: 94400.00'].join('\n'),
     );
   });
   it('lists the oldest to bill first and the newest billed first', () => {
@@ -63,5 +65,11 @@ describe('a dispatch to bill', () => {
     expect(taxParts(t.gst, 'same')).toEqual([{ label: 'CGST', amount: 2808 }, { label: 'SGST', amount: 2808 }]);
     expect(taxParts(t.gst, 'other')).toEqual([{ label: 'IGST', amount: 5616 }]);
     expect(dispatchTotal([line(1, 100.1)], 'same').gst).toBe(18.02);
+  });
+  it('reads the typed warranty and writes it as on the Busy invoice', () => {
+    expect([['24', '12'], ['0', '6'], ['0', '0'], ['24', ''], ['2y', '1'], ['200', '100']].map(([replacement, service]) => warrantyValue({ replacement, service }))).toEqual([{ replacement: 24, service: 12 }, { replacement: 0, service: 6 }, null, null, null, null]);
+    expect([warrantyText({ replacement: 24, service: 12 }), warrantyText({ replacement: 0, service: 1 }), warrantyText({ replacement: 12, service: 0 })]).toEqual(['24 months replacement, then 12 months service', '1 month service', '12 months replacement']);
+    expect(warrantyOnInvoice({ replacement: 12, service: 6 }).slice(0, 3)).toEqual(['BATTERY COVERS 18 MONTHS WARRANTY', '1 YEAR REPLACEMENT WARRANTY', '6 MONTHS SERVICE WARRANTY']);
+    expect(warrantyOnInvoice({ replacement: 0, service: 12 }).slice(0, 3)).toEqual(['BATTERY COVERS 1 YEAR WARRANTY', '1 YEAR SERVICE WARRANTY', 'EVERY 3 MONTHS BATTERY HEALTH']);
   });
 });

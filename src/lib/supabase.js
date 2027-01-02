@@ -4552,8 +4552,8 @@ export const billing = {
     spData(await supabase.rpc('bi_mark_billed', { p_dispatch: dispatchId, p_invoice: invoiceNo, p_date: date }))
   },
 
-  async setDispatchTerms(dispatchId, customerId, prices) {
-    spData(await supabase.rpc('bi_set_dispatch_terms', { p_dispatch: dispatchId, p_contact: customerId, p_prices: prices }))
+  async setDispatchTerms(dispatchId, customerId, prices, warranty) {
+    spData(await supabase.rpc('bi_set_dispatch_terms', { p_dispatch: dispatchId, p_contact: customerId, p_prices: prices, p_warranty: warranty }))
   }
 }
 
@@ -4590,9 +4590,9 @@ export const supermarket = {
   customers: () => loadCustomers(),
   saveCustomer: (id, customer) => saveCustomer(id, customer),
 
-  /** Salesperson or sales admin: customer and price before GST of each battery. */
-  async setTerms(blockId, customerId, prices) {
-    spData(await supabase.rpc('bi_set_order_terms', { p_block: blockId, p_contact: customerId, p_prices: prices }))
+  /** Salesperson or sales admin: customer, and price before GST and warranty of each battery. */
+  async setTerms(blockId, customerId, prices, warranty) {
+    spData(await supabase.rpc('bi_set_order_terms', { p_block: blockId, p_contact: customerId, p_prices: prices, p_warranty: warranty }))
   },
 
   /** Sales: hold free stock for 1 hour; lines [{ pack_model_id, wanted, block }]. Returns the block id. */
