@@ -3824,13 +3824,23 @@ export const priceCalculator = {
     return spData(await supabase.from('sp_rates').select('chemistry, gst_pct, updated_at')) || []
   },
 
-  /** KAN-232: warranty options (retired ones too), each with its price per Wh and GST % per chemistry. */
+  /**
+   * KAN-232: warranty options (retired ones too), each with its price per Wh and GST % per chemistry.
+   * KAN-272: and the packs hidden for that option.
+   */
   async listWarranties() {
-    const [rows, gst] = await Promise.all([
+    const [rows, gst, hidden] = await Promise.all([
       supabase.from('sp_warranties').select('id, name, months, terms, is_default, active, seq, sp_warranty_rates(chemistry, rate_per_wh, updated_at)').order('seq').order('name'),
-      priceCalculator.listGst()
+      priceCalculator.listGst(),
+      supabase.from('sp_warranty_hidden_packs').select('warranty_id, pack_id')
     ])
-    return (spData(rows) || []).map(({ sp_warranty_rates: r, ...w }) => ({ ...w, rates: warrantyRates(r || [], gst) }))
+    // PGRST205 or 42P01: the KAN-272 table is not in this database yet, so nothing is hidden per warranty
+    const hiddenPacks = ['PGRST205', '42P01'].includes(hidden.error?.code) ? [] : spData(hidden) || []
+    return (spData(rows) || []).map(({ sp_warranty_rates: r, ...w }) => ({
+      ...w,
+      rates: warrantyRates(r || [], gst),
+      hidden_pack_ids: hiddenPacks.filter((h) => h.warranty_id === w.id).map((h) => h.pack_id)
+    }))
   },
 
   /** Prices of the default warranty option (Price calculator, pipeline estimates, orders without a warranty). */
@@ -3843,6 +3853,13 @@ export const priceCalculator = {
     const row = { chemistry: pack.chemistry, voltage_v: pack.voltage_v, capacity_ah: pack.capacity_ah, active: pack.active }
     if (pack.id) return spData(await supabase.from('sp_packs').update(row).eq('id', pack.id).select().single())
     return spData(await supabase.from('sp_packs').insert(row).select().single())
+  },
+
+  /** KAN-272: hide a pack for one warranty option only, or sell it with that option again. */
+  async setPackOffered(warrantyId, packId, offered) {
+    const table = supabase.from('sp_warranty_hidden_packs')
+    if (offered) spData(await table.delete().eq('warranty_id', warrantyId).eq('pack_id', packId))
+    else spData(await table.upsert({ warranty_id: warrantyId, pack_id: packId }, { onConflict: 'warranty_id,pack_id', ignoreDuplicates: true }))
   },
 
   /** A chemistry's GST %. Every change goes into the history. */
@@ -4557,7 +4574,7 @@ export const billing = {
   }
 }
 
-// Dealers (supermarket phase 4): own batteries, sales with the signed warranty card, follow-ups (migration 20270102090000_dealers).
+// Dealers (supermarket phase 4): own batteries, sales with the signed warranty card, follow-ups (migration 20270102110000_dealers).
 export const dealers = {
   /** isDealer: the Dealer role; canManage: sales admin. */
   async getAccess() {

@@ -4,7 +4,7 @@ import { modelLabel } from '../production/index.ts';
 /**
  * Dealers (supermarket phase 4): a dealer sees the batteries sent to them, registers the sale of each with the signed
  * warranty card, and follows up with the customer every 3 months until the warranty ends.
- * The database decides (functions dl_*, migration 20270102090000_dealers).
+ * The database decides (functions dl_*, migration 20270102110000_dealers).
  */
 export type ContactHow = 'call' | 'whatsapp' | 'visit';
 export type ContactResult = 'ok' | 'problem' | 'no_answer' | 'stop';

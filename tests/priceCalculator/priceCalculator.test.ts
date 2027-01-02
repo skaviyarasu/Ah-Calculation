@@ -166,3 +166,20 @@ describe('KAN-232: warranty options', () => {
     expect(m.cleanWarranty({ name: ' 5 years ', months: '60', terms: ' ' })).toEqual({ name: '5 years', months: 60, terms: null });
   });
 });
+
+describe('KAN-272: packs hidden for chosen warranty options', () => {
+  const w5 = { name: '5 years', hidden_pack_ids: ['p1', 'p2', 'p6'] };
+  it('offers a pack with the other options only; a pack hidden for all is never offered', async () => {
+    const { isOffered } = await import('../../src/lib/priceCalculator/index.ts');
+    expect(packs.filter((p) => isOffered(p, w5)).map((p) => p.id)).toEqual(['p3', 'p4', 'p5', 'p7']);
+    expect(packs.filter((p) => isOffered(p, { hidden_pack_ids: [] })).map((p) => p.id)).toEqual(['p1', 'p2', 'p3', 'p4', 'p5', 'p7']);
+    expect(isOffered(packs[0], null)).toBe(true);
+    expect(isOffered(packs[5], {})).toBe(false);
+  });
+  it('names the packs that are not sold with the option', async () => {
+    const { notSoldWith } = await import('../../src/lib/priceCalculator/index.ts');
+    expect(notSoldWith(['p1', 'p2', 'p3', ''], packs, w5)).toBe('LFP 48 V 24 Ah, LFP 48 V 30 Ah are not sold with 5 years: choose another battery or warranty.');
+    expect(notSoldWith(['p3'], packs, w5)).toBeNull();
+    expect(notSoldWith(['p1'], packs, null)).toBeNull();
+  });
+});

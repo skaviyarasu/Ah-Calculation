@@ -216,6 +216,20 @@ export interface Warranty {
   seq: number;
   /** Price per Wh per chemistry with the chemistry's GST % (only chemistries with a price and a GST %). */
   rates: Rate[];
+  /** KAN-272: packs the admin does not sell with this option (hidden only here). */
+  hidden_pack_ids?: string[];
+}
+
+/** KAN-272: sold with this warranty option: in use, and not hidden for it. Without an option, every pack in use. */
+export const isOffered = (p: Pick<Pack, 'id' | 'active'>, w: Pick<Warranty, 'hidden_pack_ids'> | null | undefined): boolean =>
+  p.active && !(w?.hidden_pack_ids ?? []).includes(p.id);
+
+/** KAN-272: why these packs cannot go with the warranty option, or null. Packs hidden for every option are not judged here. */
+export function notSoldWith(packIds: string[], packs: Pack[], w: Pick<Warranty, 'name' | 'hidden_pack_ids'> | null | undefined): string | null {
+  const hidden = new Set(w?.hidden_pack_ids ?? []);
+  const out = sortPacks(packs.filter((p) => hidden.has(p.id) && packIds.includes(p.id)));
+  if (!w || out.length === 0) return null;
+  return `${out.map(packLabel).join(', ')} ${out.length === 1 ? 'is' : 'are'} not sold with ${w.name}: choose another battery or warranty.`;
 }
 
 /** Active options in the admin's order, the default first when the order is equal. */

@@ -127,6 +127,7 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   // KAN-139: sales price calculator (LFP and NMC packs added) and price per Wh + pack lists.
   'sales-price-calculator': { label: 'Price calculator', render: () => <PriceCalculator api={salesApi} initial={{ lines: [{ packId: 'sp2', quantity: 2 }, { packId: 'sp5', quantity: 1 }], forWhom: 'Sri Balaji EV Motors' }} /> },
   'sales-price-rates': { label: 'Price per Wh', render: () => <PriceRates api={salesApi} /> },
+  'sales-price-rates-pack': { label: 'Price per Wh', render: () => <PriceRates api={salesApi} initial={{ packId: 'sp1' }} /> },
   // KAN-141: leads (admin view: all salespeople) and one lead with models and its price list.
   'marketing-expo-leads': { label: 'Expo leads', render: () => (localStorage.setItem('genie.expoLeads.tab', 'record'), <ExpoLeads api={expoLeadsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} />) },
   'marketing-expo-leads-list': { label: 'Expo leads', render: () => (localStorage.setItem('genie.expoLeads.tab', 'leads'), <ExpoLeads api={expoLeadsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} />) },

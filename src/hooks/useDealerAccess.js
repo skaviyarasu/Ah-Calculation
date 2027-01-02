@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { dealers } from '../lib/supabase';
 
 /**
- * Dealers access for the signed-in user (migration 20270102090000_dealers):
+ * Dealers access for the signed-in user (migration 20270102110000_dealers):
  *   isDealer  - Dealer role: My batteries
  *   canManage - sales admin, administrator: all dealers, their logins, cancel a sale
  */

@@ -239,6 +239,10 @@ describe('KAN-232 / KAN-233: warranty, quantities and orders from a price list',
   });
   it('says which warranty has no price', () => {
     expect(priceList(['p2'], packs, rateMap([rates[0]]), {}, '3 years').left.map((x) => x.why)).toEqual(['no NMC price for 3 years yet']);
+    // KAN-272: p1 is hidden for this warranty only
+    const part = priceList(['p1', 'p2'], packs, rateMap(rates), {}, '5 years', ['p1']);
+    expect(part.left.map((x) => x.why)).toEqual(['not sold with 5 years']);
+    expect(part.lines.map((l) => l.pack.id)).toEqual(['p2']);
   });
   it('starts the quantities from the lead needs, else 1', async () => {
     const { startQuantities } = await import('../../src/lib/salesLeads/index.ts');

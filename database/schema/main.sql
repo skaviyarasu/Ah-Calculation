@@ -517,6 +517,7 @@
 -- atlas:import tables/sp_packs.sql
 -- atlas:import tables/sp_warranties.sql
 -- atlas:import tables/sp_warranty_rates.sql
+-- atlas:import tables/sp_warranty_hidden_packs.sql
 -- atlas:import tables/sp_rates.sql
 -- atlas:import tables/sp_rate_history.sql
 -- atlas:import functions/sp_rates_stamp.sql
@@ -532,6 +533,8 @@
 -- atlas:import policies/warranties_changed.sql
 -- atlas:import policies/warranty_rates_readable.sql
 -- atlas:import policies/warranty_rates_managed.sql
+-- atlas:import policies/warranty_hidden_packs_readable.sql
+-- atlas:import policies/warranty_hidden_packs_managed.sql
 -- atlas:import tables/sp_leads.sql
 -- atlas:import tables/sp_lead_packs.sql
 -- atlas:import functions/sp_is_salesperson.sql
