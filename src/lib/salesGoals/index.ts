@@ -6,7 +6,7 @@
  */
 import { sumKwh } from '../energy/index.ts';
 import type { Chemistry, Pack, Rate, Warranty } from '../priceCalculator/index.ts';
-import { defaultWarranty, packLabel, parsePrice } from '../priceCalculator/index.ts';
+import { defaultWarranty, notSoldWith, packLabel, parsePrice } from '../priceCalculator/index.ts';
 import type { Lead } from '../salesLeads/index.ts';
 import type { Chances, Stage } from '../salesLeads/needs.ts';
 import { leadTotals } from '../salesLeads/needs.ts';
@@ -96,6 +96,8 @@ export interface GoalPreview {
   listValue: number | null;
   count: number;
   warranty: Warranty | null;
+  /** KAN-272: a battery that is not sold with the warranty chosen, in words; null when all are. */
+  notSold: string | null;
 }
 
 /** The warranty chosen, or the default one. */
@@ -105,16 +107,17 @@ export const goalWarranty = (g: Pick<GoalInput, 'warranty_id'>, warranties: Warr
 /** kWh and price-list value of the chosen batteries; without warranty options, the plain price per Wh. */
 export function goalPreview(g: Pick<GoalInput, 'lines' | 'warranty_id'>, packs: Pack[], warranties: Warranty[], rates: Rate[]): GoalPreview {
   const warranty = goalWarranty(g, warranties);
-  return { ...orderPreview(g.lines, packs, warranties.length ? warranty?.rates ?? [] : rates), warranty };
+  return { ...orderPreview(g.lines, packs, warranties.length ? warranty?.rates ?? [] : rates), warranty, notSold: notSoldWith(g.lines.map((l) => l.pack_id), packs, warranty) };
 }
 
-export function goalProblem(g: GoalInput, month: string, preview: Pick<GoalPreview, 'kwh' | 'listValue'>): string | null {
+export function goalProblem(g: GoalInput, month: string, preview: Pick<GoalPreview, 'kwh' | 'listValue' | 'notSold'>): string | null {
   if (!g.lead_id) return 'Choose the lead.';
   const used = g.lines.filter((l) => l.pack_id);
   if (used.length === 0) return 'Choose at least one battery.';
   if (new Set(used.map((l) => l.pack_id)).size !== used.length) return 'A battery is chosen twice; add the quantities together.';
   for (const l of used) if (!/^\d+$/.test(l.quantity.trim()) || Number(l.quantity) < 1) return 'Type how many of each battery (1 or more).';
   if (!(preview.kwh > 0)) return 'Choose at least one battery.';
+  if (preview.notSold) return preview.notSold;
   if (g.revenue.trim() !== '' && parsePrice(g.revenue) === null) return 'Type the revenue before GST in rupees, or leave it empty to use the price list.';
   if (g.revenue.trim() === '' && preview.listValue === null) return 'There is no price per Wh for one of the batteries with this warranty: type the revenue before GST.';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(g.close_by) || !inMonth(g.close_by, month)) return `Choose a close-by date in ${monthName(month)}.`;

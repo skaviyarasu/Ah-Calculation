@@ -265,7 +265,7 @@ export interface PriceListLine {
 
 export interface PriceList {
   lines: PriceListLine[];
-  /** Chosen packs not priced: no price for the chemistry and warranty yet, or the pack is hidden by the admin. */
+  /** Chosen packs not priced: no price for the chemistry and warranty yet, or the pack is hidden by the admin (KAN-272: for this warranty). */
   left: { pack: Pack; why: string }[];
   /** KAN-233: the value of the quantities quoted. */
   amount: number;
@@ -280,7 +280,7 @@ const paise = (r: number) => Math.round(Number(r) * 100);
  * The chosen packs, LFP before NMC, by voltage and capacity, priced with the rates given (KAN-232: the chosen
  * warranty's), with the quantity of each (KAN-233; 1 when not given) and the totals.
  */
-export function priceList(packIds: string[], packs: Pack[], rates: Map<Chemistry, Rate>, quantities: Record<string, number> = {}, warrantyName?: string): PriceList {
+export function priceList(packIds: string[], packs: Pack[], rates: Map<Chemistry, Rate>, quantities: Record<string, number> = {}, warrantyName?: string, hiddenPackIds: string[] = []): PriceList {
   const chosen = new Set(packIds);
   const out: PriceList = { lines: [], left: [], amount: 0, gst: 0, withGst: 0, kwh: 0 };
   let amountP = 0;
@@ -289,6 +289,7 @@ export function priceList(packIds: string[], packs: Pack[], rates: Map<Chemistry
   for (const pack of sortPacks(packs.filter((p) => chosen.has(p.id)))) {
     const rate = rates.get(pack.chemistry);
     if (!pack.active) out.left.push({ pack, why: 'no longer offered' });
+    else if (hiddenPackIds.includes(pack.id)) out.left.push({ pack, why: `not sold with ${warrantyName ?? 'this warranty'}` });
     else if (!rate) out.left.push({ pack, why: warrantyName ? `no ${pack.chemistry} price for ${warrantyName} yet` : `no ${pack.chemistry} price yet` });
     else {
       const price = packPrice(pack, rate.rate_per_wh);

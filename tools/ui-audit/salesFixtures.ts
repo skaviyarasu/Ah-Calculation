@@ -21,7 +21,7 @@ const warranties: Warranty[] = [
     { chemistry: 'LFP', rate_per_wh: 12.6, gst_pct: 18, updated_at: '2026-12-25T03:00:00Z' },
     { chemistry: 'NMC', rate_per_wh: 13.5, gst_pct: 18, updated_at: '2026-12-25T03:00:00Z' },
   ] },
-  { id: 'w5', name: '5 years', months: 60, terms: null, is_default: false, active: true, seq: 30, rates: [{ chemistry: 'LFP', rate_per_wh: 13.4, gst_pct: 18, updated_at: '2026-12-25T03:00:00Z' }] },
+  { id: 'w5', name: '5 years', months: 60, terms: null, is_default: false, active: true, seq: 30, rates: [{ chemistry: 'LFP', rate_per_wh: 13.4, gst_pct: 18, updated_at: '2026-12-25T03:00:00Z' }], hidden_pack_ids: ['sp1', 'sp2'] },
   { id: 'w0', name: '6 months', months: 6, terms: null, is_default: false, active: false, seq: 5, rates: [] },
 ];
 const history: RateChange[] = [
@@ -33,13 +33,13 @@ const history: RateChange[] = [
 
 export const salesApi: PriceRatesApi = {
   listPacks: async () => structuredClone(packs),
-  listRates: async () => structuredClone(rates),
   listRateHistory: async () => structuredClone(history),
   savePack: async (p) => ({ id: 'new', ...p }) as Pack,
   listGst: async () => rates.map((r) => ({ chemistry: r.chemistry, gst_pct: r.gst_pct, updated_at: r.updated_at })),
   setGst: async () => null,
   listWarranties: async () => structuredClone(warranties),
   setWarrantyRate: async () => null,
+  setPackOffered: async () => undefined,
   saveWarranty: async () => null,
   setDefaultWarranty: async () => undefined,
 };
