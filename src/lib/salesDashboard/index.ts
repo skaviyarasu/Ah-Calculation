@@ -11,6 +11,7 @@ import { leadTotals } from '../salesLeads/needs.ts';
 import type { Achieved, Order, Target } from '../salesTargets/index.ts';
 import { achieved, inMonth, monthEnd, percentOf, remaining } from '../salesTargets/index.ts';
 import type { Goal, GoalPlan } from '../salesGoals/index.ts';
+import { goalCounts } from '../salesGoals/index.ts';
 import type { Activity, Challenge } from '../salesActivities/index.ts';
 import { nextForGoal, todayBuckets } from '../salesActivities/index.ts';
 
@@ -85,6 +86,8 @@ export interface PersonMonth {
   deliveredKwh: number;
   paidKwh: number;
   plan: GoalPlan | null;
+  /** KAN-273: goals added after the plan was approved, waiting for the admin. */
+  addedWaiting: number;
   /** Goals count only once the plan is approved. */
   goalsCounted: boolean;
   goals: GoalStatus[];
@@ -162,7 +165,7 @@ export function personMonth(ownerId: string, d: MonthData): PersonMonth {
   const plan = d.plans.find((p) => p.owner_id === ownerId && p.month === d.month) ?? null;
   const leads = new Map(d.leads.map((l) => [l.id, l]));
   const acts = d.acts.filter((x) => x.owner_id === ownerId);
-  const goals = d.goals.filter((g) => g.owner_id === ownerId && g.month === d.month).map((g) => goalStatus(g, leads.get(g.lead_id), d.orders, acts, d.today));
+  const goals = d.goals.filter((g) => g.owner_id === ownerId && g.month === d.month && goalCounts(g)).map((g) => goalStatus(g, leads.get(g.lead_id), d.orders, acts, d.today));
   const days = daysLeft(d.month, d.today);
   const kwhLeft = target ? remaining(a.kwh, target.kwh_target) : null;
   const b = todayBuckets(acts, d.today);
@@ -180,6 +183,7 @@ export function personMonth(ownerId: string, d: MonthData): PersonMonth {
     deliveredKwh: sumKwh(mine.filter((o) => o.delivered_on).map((o) => Number(o.kwh))),
     paidKwh: sumKwh(mine.filter((o) => o.paid_on).map((o) => Number(o.kwh))),
     plan,
+    addedWaiting: d.goals.filter((g) => g.owner_id === ownerId && g.month === d.month && g.added_status === 'waiting').length,
     goalsCounted: plan?.status === 'approved',
     goals,
     reached: goals.filter((g) => g.state === 'reached').length,
@@ -201,6 +205,7 @@ export interface TeamMonth {
   achieved: Achieved;
   kwhPct: number | null;
   revenuePct: number | null;
+  /** Plans submitted, or approved with added goals waiting (KAN-273). */
   plansWaiting: number;
   goalsAtRisk: number;
   overdue: number;
@@ -221,7 +226,7 @@ export function teamMonth(people: { user_id: string; name: string }[], d: MonthD
     achieved: a,
     kwhPct: percentOf(a.kwh, kwhTarget),
     revenuePct: percentOf(a.revenue, revenueTarget),
-    plansWaiting: rows.filter((r) => r.plan?.status === 'submitted').length,
+    plansWaiting: rows.filter((r) => r.plan?.status === 'submitted' || r.addedWaiting > 0).length,
     goalsAtRisk: rows.reduce((s, r) => s + (r.goalsCounted ? r.atRisk : 0), 0),
     overdue: rows.reduce((s, r) => s + r.overdue, 0),
     waitingReply: rows.reduce((s, r) => s + r.waitingReply, 0),

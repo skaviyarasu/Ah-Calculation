@@ -182,8 +182,17 @@ export const goalsApi: GoalsApi = {
   addGoal: async (row) => ({ ...row, id: 'new-goal', owner_id: 'u-me' }),
   updateGoal: async (id, change) => ({ ...(goals.find((g) => g.id === id) as Goal), ...change }),
   removeGoal: async () => undefined,
+  decideAddedGoal: async () => undefined,
   setPlanStatus: async (ownerId, month, status, comment) => ({ ...(plans.find((p) => p.owner_id === ownerId) as Plan), status, admin_comment: comment ?? null }),
 };
+
+// KAN-273: the plan is approved; goals added later: one waiting, one declined
+const addedGoals: Goal[] = [goals[0], { ...goals[1], added_status: 'waiting' }, { ...goals[1], id: 'g4', lead_id: 'ld3', added_status: 'declined', added_comment: 'The customer has not confirmed the quantity: ask first.' }];
+export const addedGoalsApi = (): GoalsApi => ({
+  ...goalsApi,
+  listPlans: async () => [{ ...plans[0], status: 'approved', admin_comment: null }],
+  listGoals: async () => structuredClone(addedGoals),
+});
 
 // KAN-147: sample activities and challenges (today in the audit = 2026-12-16).
 const act = (a: Partial<Activity> & Pick<Activity, 'id' | 'owner_id' | 'lead_id' | 'kind' | 'due_on'>): Activity => ({

@@ -68,6 +68,11 @@ describe('month figures', () => {
     const t = teamMonth([{ user_id: 'anu', name: 'Anu' }, { user_id: 'bala', name: 'Bala' }], d);
     expect([t.kwhTarget, t.revenueTarget, t.achieved.kwh, t.kwhPct, t.goalsAtRisk, t.overdue, t.waitingReply]).toEqual([40, 400000, 20, 50, 1, 1, 1]);
     expect(teamMonth([{ user_id: 'anu', name: 'Anu' }], { ...d, plans: [plan('submitted')] })).toMatchObject({ goalsAtRisk: 0, plansWaiting: 1 });
+    // KAN-273: a goal added after approval waits for the admin and is left out until then
+    const added = { ...d, goals: [...d.goals, { ...goal({ id: 'g3', lead_id: 'l9' }), added_status: 'waiting' as const }, { ...goal({ id: 'g4', lead_id: 'l8' }), added_status: 'declined' as const }] };
+    expect(personMonth('anu', added).goals.map((g) => g.goal.id).sort()).toEqual(['g1', 'g2']);
+    expect(teamMonth([{ user_id: 'anu', name: 'Anu' }], added)).toMatchObject({ goalsAtRisk: 1, plansWaiting: 1 });
+    expect(teamMonth([{ user_id: 'anu', name: 'Anu' }], d).plansWaiting).toBe(0);
   });
   it('top leads', () => {
     expect(topWon(d.orders, d.leads, '2026-12-01').map((x) => [x.lead.name, x.kwh])).toEqual([['Ravi', 10], ['Lakshmi', 6], ['Kumar', 4]]);

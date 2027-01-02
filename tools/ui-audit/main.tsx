@@ -46,7 +46,7 @@ import GoalPlan from '../../src/components/sales/GoalPlan.tsx';
 import Today from '../../src/components/sales/Activities.tsx';
 import SalesDashboard from '../../src/components/sales/Dashboard.tsx';
 import PriceLists from '../../src/components/sales/PriceLists.tsx';
-import { dashboardApi, goalCardData, goalsApi, leadsApi, salesApi, targetsApi, todayApi } from './salesFixtures.ts';
+import { dashboardApi, goalCardData, addedGoalsApi, goalsApi, leadsApi, salesApi, targetsApi, todayApi } from './salesFixtures.ts';
 import ExpoLeads from '../../src/components/marketing/ExpoLeads.tsx';
 import PackBalancing from '../../src/components/cellMatching/PackBalancing.tsx';
 import ResetPassword from '../../src/components/admin/ResetPassword.tsx';
@@ -182,6 +182,10 @@ export const SCREENS: Record<string, { label: string; render: () => React.ReactN
   'sales-goal-card-admin': { label: 'Leads', render: () => <div className="flex flex-col gap-4"><LeadGoalCard api={leadsApi} lead={goalCardData.leads.find((l) => l.id === 'ld1')!} meId="u-admin" ownerName="Anu" packs={goalCardData.packs} rates={goalCardData.rates} onReviewPlan={() => undefined} onError={() => undefined} /></div> },
   // KAN-261: an admin's own plan (My plan tab)
   'sales-plan-admin-mine': { label: 'Plan my month', render: () => <GoalPlan api={goalsApi} me={{ id: 'u-me', name: 'Anu' }} isAdmin initial={{ month: '2026-12-01', mine: true }} /> },
+  // KAN-273: goals added after the plan was approved
+  'sales-plan-added': { label: 'Plan my month', render: () => <GoalPlan api={addedGoalsApi()} me={{ id: 'u-me', name: 'Anu' }} isAdmin={false} initial={{ month: '2026-12-01' }} /> },
+  'sales-plan-added-team': { label: 'Plan my month', render: () => <GoalPlan api={addedGoalsApi()} me={{ id: 'u-admin', name: 'Kavi' }} isAdmin initial={{ month: '2026-12-01' }} /> },
+  'sales-plan-added-review': { label: 'Plan my month', render: () => <GoalPlan api={addedGoalsApi()} me={{ id: 'u-admin', name: 'Kavi' }} isAdmin initial={{ month: '2026-12-01', review: 'u-me' }} /> },
   // KAN-263: the goal form: batteries, warranty, kWh and price worked out
   'sales-goal-form': { label: 'Leads', render: () => <GoalFormDemo /> },
   'sales-plan-team': { label: 'Plan my month', render: () => <GoalPlan api={goalsApi} me={{ id: 'u-admin', name: 'Kavi' }} isAdmin initial={{ month: '2026-12-01' }} /> },

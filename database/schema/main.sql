@@ -668,6 +668,7 @@
 -- atlas:import functions/admin_disabled_users.sql
 -- atlas:import functions/mk_give_expo_leads.sql
 -- atlas:import functions/sp_send_lead_comment.sql
+-- atlas:import functions/sp_decide_added_goal.sql
 -- atlas:import tables/sm_blocks.sql
 -- atlas:import tables/sm_block_lines.sql
 -- atlas:import tables/sm_units.sql

@@ -7,6 +7,7 @@ import type { Lead } from '../salesLeads/index.ts';
 import type { Stage } from '../salesLeads/needs.ts';
 import { STAGES } from '../salesLeads/needs.ts';
 import type { Goal, GoalPlan, PlanStatus } from '../salesGoals/index.ts';
+import { goalCounts } from '../salesGoals/index.ts';
 import type { Order, Target } from '../salesTargets/index.ts';
 import { inMonth } from '../salesTargets/index.ts';
 import type { Activity } from './index.ts';
@@ -50,7 +51,7 @@ export function meetingRow(
   const open = leads.filter(isOpenLead);
   const noActivityLeads = open.filter((l) => !withStep.has(l.id)).sort((a, b) => a.name.localeCompare(b.name));
   const target = d.targets.find((t) => t.owner_id === id && t.month === month) ?? null;
-  const goals = d.goals.filter((g) => g.owner_id === id && g.month === month);
+  const goals = d.goals.filter((g) => g.owner_id === id && g.month === month && goalCounts(g));
   const won = d.orders.filter((o) => o.owner_id === id && inMonth(o.order_date, month));
   const actualKwh = sumKwh(won.map((o) => Number(o.kwh)));
   const actualRevenue = money(won.map((o) => Number(o.value_excl_gst)));
