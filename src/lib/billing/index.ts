@@ -105,8 +105,19 @@ export interface DispatchTotal {
   total: number;
 }
 
-/** Before GST, GST (worked out on the value of each rate) and with GST. */
-export function dispatchTotal(lines: DispatchLine[]): DispatchTotal {
+/** same = the customer is in our state (CGST + SGST), other = another state (IGST), null = not known yet. */
+export type TaxPlace = 'same' | 'other' | null;
+/** The seller's GST state: Tamil Nadu. */
+const OUR_STATE = { code: '33', name: 'tamilnadu' };
+/** From the first two numbers of the GSTIN, else the state of the address. */
+export function taxPlace(c: Customer | null): TaxPlace {
+  if (c?.gstin) return c.gstin.startsWith(OUR_STATE.code) ? 'same' : 'other';
+  const state = c?.state?.toLowerCase().replace(/[^a-z]/g, '');
+  return state ? (state === OUR_STATE.name || state === 'tn' ? 'same' : 'other') : null;
+}
+
+/** Before GST, GST (worked out on the value of each rate; CGST and SGST each rounded, as Busy does) and with GST. */
+export function dispatchTotal(lines: DispatchLine[], place: TaxPlace = null): DispatchTotal {
   const quantity = lines.reduce((n, l) => n + l.quantity, 0);
   if (lines.some((l) => l.unit_price === null)) return { quantity, value: null, gst: 0, total: 0 };
   const paise = (n: number) => Math.round(n * 100);
@@ -116,16 +127,24 @@ export function dispatchTotal(lines: DispatchLine[]): DispatchTotal {
   let gst = 0;
   for (const [pct, v] of byRate) {
     value += v;
-    gst += paise(gstOn(v / 100, pct));
+    gst += place === 'same' ? 2 * paise(gstOn(v / 100, pct / 2)) : paise(gstOn(v / 100, pct));
   }
   return { quantity, value: value / 100, gst: gst / 100, total: (value + gst) / 100 };
 }
+
+/** The GST as it stands on the invoice. */
+export function taxParts(gst: number, place: TaxPlace): { label: string; amount: number }[] {
+  if (place === 'same') return [{ label: 'CGST', amount: gst / 2 }, { label: 'SGST', amount: gst / 2 }];
+  return [{ label: place === 'other' ? 'IGST' : 'GST', amount: gst }];
+}
+/** The total of a dispatch, with the tax of its customer's state. */
+export const totalOf = (d: Dispatch): DispatchTotal => dispatchTotal(d.lines, taxPlace(d.contact));
 
 export const addressText = (c: Customer): string => [c.address, c.city, c.state, c.pin].filter(Boolean).join(', ');
 
 /** Everything needed to make the invoice in Busy, as plain text. */
 export function invoiceText(d: Dispatch): string {
-  const t = dispatchTotal(d.lines);
+  const t = totalOf(d);
   const c = d.contact;
   const money = (n: number) => n.toFixed(2);
   return [
@@ -136,7 +155,7 @@ export function invoiceText(d: Dispatch): string {
     `Dispatch ${d.number}, order ${d.order_number}`,
     '',
     ...d.lines.map((l) => `${modelLabel(l)} x ${l.quantity}${l.unit_price === null ? '' : ` @ ${money(l.unit_price)} = ${money((Math.round(l.unit_price * 100) * l.quantity) / 100)} + ${l.gst_pct}% GST`}\nSerial numbers: ${l.serials.join(', ')}`),
-    ...(t.value === null ? [] : ['', `Before GST: ${money(t.value)}`, `GST: ${money(t.gst)}`, `Total: ${money(t.total)}`]),
+    ...(t.value === null ? [] : ['', `Before GST: ${money(t.value)}`, ...taxParts(t.gst, taxPlace(c)).map((x) => `${x.label}: ${money(x.amount)}`), `Total: ${money(t.total)}`]),
   ].join('\n');
 }
 
