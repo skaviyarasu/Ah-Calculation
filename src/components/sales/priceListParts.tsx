@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { Chemistry, Pack, Rate, Warranty } from '../../lib/priceCalculator/index.ts';
-import { CHEMISTRIES, defaultWarranty, gstOn, inr, offeredWarranties, packLabel, packPrice, packWh, rateMap, sortPacks, warrantyText, whText } from '../../lib/priceCalculator/index.ts';
+import type { Chemistry, Pack, Warranty } from '../../lib/priceCalculator/index.ts';
+import { CHEMISTRIES, defaultWarranty, gstOn, inr, isOffered, offeredWarranties, packLabel, packPrice, packWh, rateMap, sortPacks, warrantyText, whText } from '../../lib/priceCalculator/index.ts';
 import { kwhText } from '../../lib/energy/index.ts';
 import type { Lead, NewPriceList, SentHow, SentPriceList } from '../../lib/salesLeads/index.ts';
 import { PRICE_LIST_VALID_DAYS, dateText, fromIsoDate, isExpired, newPriceList, orderBlock, orderLinesOf, pdfInput, priceList, priceListFileName, quoteIdOf, resend, startQuantities } from '../../lib/salesLeads/index.ts';
@@ -115,7 +115,7 @@ export function PriceListBuilder({
         )}
         {warranty?.terms && <p className="whitespace-pre-wrap text-sm text-genie-text-secondary">{warranty.terms}</p>}
       </section>
-      <BatteryPicker api={api} lead={lead} packs={packs} rates={warranty?.rates ?? []} warrantyName={warranty?.name} onChanged={onChanged} onError={onError} />
+      <BatteryPicker api={api} lead={lead} packs={packs} warranty={warranty} onChanged={onChanged} onError={onError} />
       <PriceListMaker api={api} lead={lead} packs={packs} warranty={warranty} preparedBy={preparedBy} onSent={onSent} onError={onError} />
     </>
   );
@@ -127,23 +127,23 @@ export function BatteryPicker({
   api,
   lead,
   packs,
-  rates,
-  warrantyName,
+  warranty,
   onChanged,
   onError,
 }: {
   api: PriceListsApi;
   lead: Lead;
   packs: Pack[];
-  rates: Rate[];
-  warrantyName?: string;
+  /** KAN-232: its prices; KAN-272: only the packs sold with it are listed. */
+  warranty: Warranty | null;
   onChanged: (lead: Lead) => void;
   onError: (m: string | null) => void;
 }) {
   const [chemistry, setChemistry] = useState<Chemistry>('LFP');
   const [busy, setBusy] = useState(false);
-  const byChemistry = useMemo(() => rateMap(rates), [rates]);
-  const offered = sortPacks(packs.filter((p) => p.active && p.chemistry === chemistry));
+  const warrantyName = warranty?.name;
+  const byChemistry = useMemo(() => rateMap(warranty?.rates ?? []), [warranty]);
+  const offered = sortPacks(packs.filter((p) => isOffered(p, warranty) && p.chemistry === chemistry));
   const chosen = new Set(lead.pack_ids);
 
   const toggle = async (packId: string) => {
@@ -181,7 +181,7 @@ export function BatteryPicker({
       </div>
       {!byChemistry.get(chemistry) && <KindNotice title={`No ${chemistry} price${warrantyName ? ` for ${warrantyName}` : ''} yet`} next={`Next: ask the admin to set the ${chemistry} price per Wh${warrantyName ? ` for ${warrantyName}` : ''}.`} />}
       {offered.length === 0 ? (
-        <KindNotice title={`No ${chemistry} packs listed`} next="Next: ask the admin to add the packs in Price per Wh." />
+        <KindNotice title={`No ${chemistry} packs${warrantyName ? ` with ${warrantyName}` : ' listed'}`} next="Next: ask the admin to add the packs in Price per Wh." />
       ) : (
         <ul className="grid gap-x-4 sm:grid-cols-2 lg:grid-cols-3">
           {offered.map((p) => {
@@ -239,8 +239,8 @@ export function PriceListMaker({
     }
     return out;
   }, [lead.pack_ids, typed, start]);
-  const badQty = lead.pack_ids.some((id) => !(quantities[id] >= 1 && quantities[id] <= 100000));
-  const list = useMemo(() => priceList(lead.pack_ids, packs, rateMap(warranty?.rates ?? []), quantities, warranty?.name), [lead.pack_ids, packs, warranty, quantities]);
+  const list = useMemo(() => priceList(lead.pack_ids, packs, rateMap(warranty?.rates ?? []), quantities, warranty?.name, warranty?.hidden_pack_ids), [lead.pack_ids, packs, warranty, quantities]);
+  const badQty = list.lines.some((l) => !(quantities[l.pack.id] >= 1 && quantities[l.pack.id] <= 100000));
   const share = canShareFiles();
 
   const send = async (how: SentHow) => {

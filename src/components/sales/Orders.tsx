@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { Pack, Rate, Warranty } from '../../lib/priceCalculator/index.ts';
-import { defaultWarranty, inr, offeredWarranties, packLabel, sortPacks, warrantyText } from '../../lib/priceCalculator/index.ts';
+import { defaultWarranty, inr, isOffered, notSoldWith, offeredWarranties, packLabel, sortPacks, warrantyText } from '../../lib/priceCalculator/index.ts';
 import { kwhText } from '../../lib/energy/index.ts';
 import type { Lead } from '../../lib/salesLeads/index.ts';
 import type { Order, OrderInput, OrderLineInput, OrderRow, Validation } from '../../lib/salesTargets/index.ts';
@@ -242,9 +242,9 @@ export function LeadOrdersCard({
     setOrders(next);
     onOrdersChanged(next.length);
   };
-  const offered = sortPacks(packs.filter((p) => p.active || draft?.lines.some((l) => l.pack_id === p.id)));
+  const offered = sortPacks(packs.filter((p) => isOffered(p, chosenW) || draft?.lines.some((l) => l.pack_id === p.id)));
   const preview = draft ? orderPreview(draft.lines, packs, priceRates) : null;
-  const problem = draft ? orderProblem(draft, todayIso()) : null;
+  const problem = draft ? orderProblem(draft, todayIso()) ?? notSoldWith(draft.lines.map((l) => l.pack_id), packs, chosenW) : null;
   const noListValue = !!draft && !problem && draft.value.trim() === '' && preview?.listValue === null;
   const setLine = (i: number, line: OrderLineInput) => draft && setDraft({ ...draft, lines: draft.lines.map((l, j) => (j === i ? line : l)) });
 

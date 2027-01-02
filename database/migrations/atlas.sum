@@ -1,4 +1,4 @@
-h1:WjApH/DbK5At2n8tu7v6AMA3OfbDXADAf2RhtIWroWI=
+h1:nwb08PsNeYAL3o9izs6+xs+Uzv3Pfb4CXbYUk4783hc=
 20261207113121_baseline.sql h1:4MPvfJVF34sxPbj3B5957a5EBvwDEpdtRRNfJRJCMS4=
 20261209082929_function_privileges.sql h1:t8c5i3m83bm+o3wn6BkXYhjtXIDoHkA8pLrNyyLjMF8=
 20261209092601_vehicle_service.sql h1:fKc/qzeBJIRWBGAk35bL1tE+qkIu2R8Wr6MXP7Mn3R0=
@@ -66,3 +66,4 @@ h1:WjApH/DbK5At2n8tu7v6AMA3OfbDXADAf2RhtIWroWI=
 20261230150000_materials_and_requests.sql h1:K8JPn6u/KMAx59+nFvsPTOK+PGq+H69z2xCPi0FXsUA=
 20261231090000_checklist_questions.sql h1:n7VGfeyqMAIfnqbBTnfJvmU4u3yRVUKdTGl4/PtrbRE=
 20270101090000_billing.sql h1:5mU5CMJB9O23iH9nwTI+D7D4ZSHhAxwjSFIIAqdG51M=
+20270102090000_warranty_hidden_packs.sql h1:nFOJFcb7LC9YhNIdCX4G9d9qOHQ6ru/zcEFRuqUE9p0=

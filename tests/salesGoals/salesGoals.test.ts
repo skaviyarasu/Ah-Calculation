@@ -33,6 +33,10 @@ describe('goal input', () => {
     expect(goalPreview({ ...ok, warranty_id: 'w2' }, packs, warranties, rates).listValue).toBe(144000);
     expect(goalPreview(ok, packs, [], rates).listValue).toBe(144000);
     expect(goalProblem(ok, '2026-12-01', p)).toBeNull();
+    // KAN-272: the battery is hidden for 1 year only
+    const hidden = warranties.map((w) => (w.id === 'w2' ? { ...w, hidden_pack_ids: ['a'] } : w));
+    expect(goalProblem(ok, '2026-12-01', goalPreview(ok, packs, hidden, rates))).toBeNull();
+    expect(goalProblem(ok, '2026-12-01', goalPreview({ ...ok, warranty_id: 'w2' }, packs, hidden, rates))).toBe('LFP 48 V 30 Ah is not sold with 1 year: choose another battery or warranty.');
     expect(goalProblem({ ...ok, lead_id: '' }, '2026-12-01', p)).toMatch(/lead/);
     expect(goalProblem({ ...ok, lines: [{ pack_id: '', quantity: '' }] }, '2026-12-01', p)).toMatch(/battery/);
     expect(goalProblem({ ...ok, lines: [{ pack_id: 'a', quantity: '0' }] }, '2026-12-01', p)).toMatch(/how many/);

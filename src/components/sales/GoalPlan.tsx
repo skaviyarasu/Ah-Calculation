@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { Pack, Rate, Warranty } from '../../lib/priceCalculator/index.ts';
-import { inr, offeredWarranties, packLabel, sortPacks, warrantyText } from '../../lib/priceCalculator/index.ts';
+import { inr, isOffered, offeredWarranties, packLabel, sortPacks, warrantyText } from '../../lib/priceCalculator/index.ts';
 import { kwhText } from '../../lib/energy/index.ts';
 import type { Lead } from '../../lib/salesLeads/index.ts';
 import type { Chances, StageChance } from '../../lib/salesLeads/needs.ts';
@@ -486,7 +486,7 @@ export function GoalFields({
   warranties: Warranty[];
   preview: GoalPreview;
 }) {
-  const offered = sortPacks(packs.filter((p) => p.active || draft.lines.some((l) => l.pack_id === p.id)));
+  const offered = sortPacks(packs.filter((p) => isOffered(p, preview.warranty) || draft.lines.some((l) => l.pack_id === p.id)));
   const offeredW = offeredWarranties(warranties);
   const setLine = (i: number, line: OrderLineInput) => setDraft({ ...draft, lines: draft.lines.map((l, j) => (j === i ? line : l)) });
   const w = preview.warranty;

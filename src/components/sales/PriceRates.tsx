@@ -8,7 +8,8 @@ export interface PriceRatesApi extends PriceCalculatorApi {
   savePack(pack: Partial<Pack> & Pick<Pack, 'chemistry' | 'voltage_v' | 'capacity_ah' | 'active'>): Promise<Pack>;
   listGst(): Promise<{ chemistry: Chemistry; gst_pct: number; updated_at: string }[]>;
   setGst(chemistry: Chemistry, gstPct: number): Promise<unknown>;
-  listWarranties(): Promise<Warranty[]>;
+  /** KAN-272: sell a pack with a warranty option, or hide it for that option only. */
+  setPackOffered(warrantyId: string, packId: string, offered: boolean): Promise<void>;
   setWarrantyRate(warrantyId: string, chemistry: Chemistry, ratePerWh: number | null): Promise<unknown>;
   saveWarranty(w: { id?: string; name: string; months: number | null; terms: string | null; seq?: number; active?: boolean }): Promise<unknown>;
   setDefaultWarranty(id: string): Promise<void>;
@@ -22,9 +23,10 @@ const emptyDraft: WarrantyDraft = { name: '', months: '', terms: '' };
  * KAN-139 / KAN-140: the admin keeps a separate list of packs (voltage, Ah) for each chemistry and the GST % per
  * chemistry. KAN-232: warranty options (name, months, terms printed on the price list) each with its own price
  * per Wh for LFP and NMC; the salesperson picks the warranty and the price follows. One option is the default:
- * the Price calculator and pipeline estimates use it. An option is retired, never deleted.
+ * the Price calculator and pipeline estimates use it. An option is retired, never deleted. KAN-272: a pack can be
+ * hidden for chosen warranty options only, or for all.
  */
-export default function PriceRates({ api }: { api: PriceRatesApi }) {
+export default function PriceRates({ api, initial }: { api: PriceRatesApi; /** UI audit: open with this pack's warranties shown. */ initial?: { packId?: string } }) {
   const [packs, setPacks] = useState<Pack[]>([]);
   const [warranties, setWarranties] = useState<Warranty[]>([]);
   const [gst, setGst] = useState<{ chemistry: Chemistry; gst_pct: number; updated_at: string }[]>([]);
@@ -36,6 +38,7 @@ export default function PriceRates({ api }: { api: PriceRatesApi }) {
   const [tried, setTried] = useState(false);
   const [showRetired, setShowRetired] = useState(false);
   const [newPack, setNewPack] = useState<Record<Chemistry, { voltage: string; capacity: string }>>({ LFP: { voltage: '', capacity: '' }, NMC: { voltage: '', capacity: '' } });
+  const [openPack, setOpenPack] = useState<string | null>(initial?.packId ?? null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -157,6 +160,13 @@ export default function PriceRates({ api }: { api: PriceRatesApi }) {
       await api.savePack({ ...p, active: on });
       await load();
     });
+
+  const setOffered = (w: Warranty, p: Pack, on: boolean) =>
+    run(async () => {
+      await api.setPackOffered(w.id, p.id, on);
+      await load();
+    });
+  const isHiddenFor = (p: Pack, w: Warranty) => (w.hidden_pack_ids ?? []).includes(p.id);
 
   const warrantyForm = (
     <div className="flex flex-col gap-3 rounded-genie-md border border-genie-border p-3">
@@ -319,7 +329,7 @@ export default function PriceRates({ api }: { api: PriceRatesApi }) {
             <div>
               <h3 className="genie-card-title">{c} packs</h3>
               <p className="text-xs text-genie-text-secondary">
-                The {c} voltages and capacities the sales team can pick. A hidden pack is not offered. Prices shown{def ? ` with ${def.name}` : ''}.
+                The {c} voltages and capacities the sales team can pick. Use Warranties to choose which warranty options a pack is sold with; Hide for all removes it from every one. Prices shown{def ? ` with ${def.name}` : ''}.
               </p>
             </div>
             {list.length === 0 ? (
@@ -340,19 +350,30 @@ export default function PriceRates({ api }: { api: PriceRatesApi }) {
                   <tbody>
                     {list.map((p) => {
                       const price = r ? packPrice(p, r.rate_per_wh) : null;
+                      const hiddenFor = p.active ? active.filter((w) => isHiddenFor(p, w)) : [];
+                      const open = openPack === p.id && p.active;
                       return (
-                        <tr key={p.id} className={`border-t border-genie-border ${p.active ? '' : 'text-genie-text-secondary'}`}>
+                        <React.Fragment key={p.id}>
+                        <tr className={`border-t border-genie-border ${p.active ? '' : 'text-genie-text-secondary'}`}>
                           <td className="py-2 pr-3">{Number(p.voltage_v)} V</td>
                           <td className="py-2 pr-3">
                             {Number(p.capacity_ah)} Ah{!p.active && <span className="ml-2 text-xs">(hidden)</span>}
+                            {hiddenFor.length > 0 && (
+                              <span className="block text-xs text-genie-warning-fg">{hiddenFor.length === active.length ? 'Hidden for every warranty' : `Hidden for ${hiddenFor.map((w) => w.name).join(', ')}`}</span>
+                            )}
                           </td>
                           <td className="hidden py-2 pr-3 sm:table-cell">{whText(packWh(p))}</td>
                           <td className="py-2 pr-3 text-right">{price === null ? '—' : inr(price)}</td>
                           <td className="hidden py-2 pr-3 text-right sm:table-cell">{price === null || !r ? '—' : inr(price + gstOn(price, r.gst_pct))}</td>
                           <td className="py-2 text-right">
+                            {p.active && active.length > 0 && (
+                              <LinkButton disabled={busy} onClick={() => setOpenPack(open ? null : p.id)}>
+                                {open ? 'Close' : 'Warranties'}
+                              </LinkButton>
+                            )}
                             {p.active ? (
-                              <ConfirmButton link danger disabled={busy} question={`Hide ${c} ${Number(p.voltage_v)} V ${Number(p.capacity_ah)} Ah?`} confirmLabel="Hide" onConfirm={() => setActive(p, false)}>
-                                Hide
+                              <ConfirmButton link danger disabled={busy} question={`Hide ${c} ${Number(p.voltage_v)} V ${Number(p.capacity_ah)} Ah for every warranty option?`} confirmLabel="Hide" onConfirm={() => setActive(p, false)}>
+                                Hide for all
                               </ConfirmButton>
                             ) : (
                               <LinkButton disabled={busy} onClick={() => setActive(p, true)}>
@@ -361,6 +382,26 @@ export default function PriceRates({ api }: { api: PriceRatesApi }) {
                             )}
                           </td>
                         </tr>
+                        {open && (
+                          <tr>
+                            <td colSpan={6} className="pb-3">
+                              <fieldset className="rounded-genie-md border border-genie-border p-3" disabled={busy}>
+                                <legend className="px-1 text-xs text-genie-text-secondary">
+                                  {c} {Number(p.voltage_v)} V {Number(p.capacity_ah)} Ah is sold with
+                                </legend>
+                                <div className="grid gap-x-4 sm:grid-cols-2 lg:grid-cols-3">
+                                  {active.map((w) => (
+                                    <label key={w.id} className="flex min-h-12 cursor-pointer items-center gap-3">
+                                      <input type="checkbox" className="h-5 w-5 shrink-0 accent-genie-primary" checked={!isHiddenFor(p, w)} onChange={(e) => setOffered(w, p, e.target.checked)} />
+                                      <span className="min-w-0 break-words">{w.name}</span>
+                                    </label>
+                                  ))}
+                                </div>
+                              </fieldset>
+                            </td>
+                          </tr>
+                        )}
+                        </React.Fragment>
                       );
                     })}
                   </tbody>

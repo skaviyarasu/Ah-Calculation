@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { CalcLine, Chemistry, Pack, Rate } from '../../lib/priceCalculator/index.ts';
-import { CHEMISTRIES, calcText, calculate, capacitiesFor, findPack, inr, inrRate, packLabel, packPrice, packWh, rateMap, voltagesFor, whText } from '../../lib/priceCalculator/index.ts';
+import type { CalcLine, Chemistry, Pack, Rate, Warranty } from '../../lib/priceCalculator/index.ts';
+import { CHEMISTRIES, calcText, calculate, capacitiesFor, defaultWarranty, findPack, inr, inrRate, isOffered, packLabel, packPrice, packWh, rateMap, voltagesFor, whText } from '../../lib/priceCalculator/index.ts';
 import { ErrorBox, Field, KindNotice, LinkButton, errorText, field, formatDateTime } from '../vehicleService/ui.tsx';
 import VoiceInput from '../VoiceInput.tsx';
 
 export interface PriceCalculatorApi {
   listPacks(): Promise<Pack[]>;
-  listRates(): Promise<Rate[]>;
+  /** Warranty options with their prices; the calculator uses the default one. */
+  listWarranties(): Promise<Warranty[]>;
 }
 
 /**
@@ -32,10 +33,11 @@ export default function PriceCalculator({ api, initial }: { api: PriceCalculator
     let cancelled = false;
     (async () => {
       try {
-        const [p, r] = await Promise.all([api.listPacks(), api.listRates()]);
+        const [p, w] = await Promise.all([api.listPacks(), api.listWarranties()]);
         if (cancelled) return;
-        setPacks(p);
-        setRates(r);
+        const def = defaultWarranty(w);
+        setPacks(p.map((x) => ({ ...x, active: isOffered(x, def) }))); // KAN-272: only what is sold with the default warranty
+        setRates(def?.rates ?? []);
       } catch (e) {
         if (!cancelled) setError(errorText(e));
       } finally {
